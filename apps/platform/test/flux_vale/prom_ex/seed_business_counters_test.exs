@@ -29,11 +29,11 @@ defmodule FluxVale.PromEx.SeedBusinessCountersTest do
     # reason exactly. The direct start mirrors the bare-module child
     # the app supervisor starts; supervision adds nothing to a
     # :temporary process that has already exited.
-    Process.flag(:trap_exit, true)
+    previous = Process.flag(:trap_exit, true)
     {:ok, seeder} = SeedBusinessCounters.start_link([])
 
     assert_receive {:EXIT, ^seeder, :normal}
-    Process.flag(:trap_exit, false)
+    Process.flag(:trap_exit, previous)
 
     scrape = PromEx.get_metrics(FluxVale.PromEx)
 
