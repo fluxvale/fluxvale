@@ -36,6 +36,8 @@ defmodule FluxVale.Docs.LoaderTest do
 
     test "renders markdown once, with GFM extensions and no raw HTML", %{dir: dir} do
       body = """
+      ## A section
+
       A paragraph with **bold** and a [link](https://fluxvale.com).
 
       | Col | Val |
@@ -51,10 +53,19 @@ defmodule FluxVale.Docs.LoaderTest do
       [page] = Loader.loaded()
 
       assert page.html =~ "<strong>bold</strong>"
+      assert page.html =~ ~s(<h2 id="a-section">)
       assert page.html =~ ~s(<a href="https://fluxvale.com">link</a>)
       assert page.html =~ "<table>"
       # comrak's safe default: raw HTML in bodies never reaches the DOM.
       refute page.html =~ "<script>"
+    end
+
+    test "the served terraform guide carries the heading id the custom-domains link points at" do
+      Loader.load!()
+
+      page = Docs.get("automation", "terraform")
+
+      assert page.html =~ ~s(id="wire-a-cloudflare-domain-end-to-end")
     end
 
     test "sorts by section order, then page order, then slug", %{dir: dir} do
