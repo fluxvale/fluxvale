@@ -3799,6 +3799,69 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_needs_attention_row_without_serving_keeps_its_own_code() {
+        // The healing arm answers before the token stamp and the claim,
+        // and its code never renames: a healing row is not "verified",
+        // so neither no_api_token nor no_serving_addresses can speak
+        // for it.
+        let domain = json!({"data": {"type": "access_domain", "id": "d1",
+            "attributes": {"id": "d1", "domain": "apps.fluxvale.com",
+                           "kind": "custom", "state": "needs_attention",
+                           "organization_id": "01JORG1",
+                           "public_serving": false, "private_serving": false}}})
+        .to_string();
+
+        // Active, tokenless, claiming nothing — not a token verdict.
+        let tokenless = json!({"data": {"type": "access_gateway", "id": "g1",
+            "attributes": {"id": "g1", "state": "active", "api_token_set": false,
+                           "claimed_domains": []}}})
+        .to_string();
+        let server = testapi::serve(&[
+            ("/api/v1/access-domains/d1", 200, domain.clone()),
+            (
+                "/api/v1/organizations/01JORG1/access-gateway",
+                200,
+                tokenless,
+            ),
+        ]);
+        let (_, body) = tools_call(
+            &app(&server),
+            PAT_FULL,
+            "custom_domain",
+            json!({"action": "verify", "id": "d1"}),
+        )
+        .await;
+        let structured = &result(&body)["structuredContent"];
+        assert_eq!(structured["live"], false);
+        assert_eq!(structured["serving"]["reason_code"], "needs_attention");
+
+        // Active and claiming the domain, yet nothing serves — the
+        // "verified and claimed" insertion cannot fire here either.
+        let claiming = json!({"data": {"type": "access_gateway", "id": "g1",
+            "attributes": {"id": "g1", "state": "active", "api_token_set": true,
+                           "claimed_domains": ["apps.fluxvale.com"]}}})
+        .to_string();
+        let server = testapi::serve(&[
+            ("/api/v1/access-domains/d1", 200, domain),
+            (
+                "/api/v1/organizations/01JORG1/access-gateway",
+                200,
+                claiming,
+            ),
+        ]);
+        let (_, body) = tools_call(
+            &app(&server),
+            PAT_FULL,
+            "custom_domain",
+            json!({"action": "verify", "id": "d1"}),
+        )
+        .await;
+        let structured = &result(&body)["structuredContent"];
+        assert_eq!(structured["live"], false);
+        assert_eq!(structured["serving"]["reason_code"], "needs_attention");
+    }
+
+    #[tokio::test]
     async fn a_row_without_the_plane_fields_keeps_the_private_lanes_verdict() {
         // A platform predating the plane fields: the claim alone
         // decides, exactly the private lane's old semantics.

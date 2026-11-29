@@ -873,6 +873,16 @@ fn domain_serving(
             }
             match gate {
                 Err((code, reason)) => (code, reason, false, planes),
+                // The healing row keeps its own code, as before: today's
+                // arm fired ahead of the token stamp and the claim, and
+                // a healing row is not "verified", so neither
+                // no_serving_addresses nor no_api_token can speak for it.
+                _ if healing => (
+                    "needs_attention",
+                    "the certificate is not ready; the domain serves only while its retained claim is active or its public addresses answer",
+                    false,
+                    planes,
+                ),
                 Ok((_, true)) => (
                     "no_serving_addresses",
                     "the domain is verified and claimed, but no instance holds a live address under it yet; add an address on an instance to make the domain serve",
@@ -884,13 +894,6 @@ fn domain_serving(
                         (
                             "no_api_token",
                             "the gateway holds no Tailscale API token, so the domain cannot be claimed",
-                            false,
-                            planes,
-                        )
-                    } else if healing {
-                        (
-                            "needs_attention",
-                            "the certificate is not ready; the domain serves only while its retained claim is active or its public addresses answer",
                             false,
                             planes,
                         )

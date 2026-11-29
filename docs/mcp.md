@@ -240,7 +240,7 @@ the enforcement, so mint the union):
 ### 2026-11-29 — the custom_domain verdict reads both planes (#935)
 
 - `live` is two-plane: an address under the domain serves when a public instance's custom address answers on the public internet or an attached private instance's answers on the tailnet — the custom-domains guide's rule, so the field no longer says "not serving" for a domain whose public addresses answer (#935's gap).
-- New reason codes: `public_serving` (the public lane carries the answer) and `no_serving_addresses` (routable, claimed, but no instance holds a live address under it yet — the next step is to add an address on an instance; a claimed empty domain reported `live` before). Every other code keeps its meaning; rows carry the per-plane breakdown in `serving.planes`.
+- New reason codes: `public_serving` (the public lane carries the answer) and `no_serving_addresses` (verified and claimed, but no instance holds a live address under it yet — the next step is to add an address on an instance; a claimed empty domain reported `live` before). Every other code keeps its meaning; rows carry the per-plane breakdown in `serving.planes`.
 - The platform's access-domain rows carry `public_serving` and `private_serving` under `gateways:read`; a platform without them keeps the old private-lane verdict.
 
 ### 2026-11-27 — the custom_domain tool's docs cover public serving (#929)
