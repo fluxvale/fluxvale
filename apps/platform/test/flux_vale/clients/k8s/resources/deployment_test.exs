@@ -1,5 +1,9 @@
 defmodule FluxVale.Clients.K8s.Resources.DeploymentTest do
-  use ExUnit.Case, async: true
+  # Not async: the success-path test opens the global Logger level to
+  # capture the applied-object line — a node-global; a parallel
+  # module's on_exit restore can land inside the window and drop the
+  # line at the primary filter (the poll_device_code_test posture).
+  use ExUnit.Case, async: false
   use Mimic
 
   alias FluxVale.Clients.K8s.Error

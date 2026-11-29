@@ -5,7 +5,11 @@ defmodule FluxVale.Identity.Operations.MintPatTest do
   # (asserted against logs below); the row carries the SHA-256 hash and
   # nothing recoverable.
 
-  use FluxVale.DataCase, async: true
+  # Not async: the audit-log test opens the global Logger level to
+  # capture the info lines — a node-global; a parallel module's
+  # on_exit restore can land inside the window and drop the line at
+  # the primary filter (the poll_device_code_test posture).
+  use FluxVale.DataCase, async: false
 
   import ExUnit.CaptureLog
 
