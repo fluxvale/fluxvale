@@ -21,6 +21,12 @@ defmodule FluxVale.GettextFreshnessTest do
   # start a line, so both are naturally excluded.
   @msgid_line ~r/^msgid(?:_plural)? "([^"]+)"$/m
 
+  # Every msgid/msgid_plural line, any shape — the file header's
+  # single empty msgid included. The strict @msgid_line must account
+  # for all but that one, or an unmatched shape (a multi-line msgid,
+  # an escaped quote) would bypass the gate in both files silently.
+  @loose_msgid_line ~r/^msgid(?:_plural)? /m
+
   test "every locale's po msgid set equals its pot's, both directions" do
     locales = locale_dirs()
     domains = pot_domains()
@@ -34,8 +40,11 @@ defmodule FluxVale.GettextFreshnessTest do
 
       assert File.exists?(po), "#{po} is missing — every locale carries every domain"
 
-      po_ids = active_msgids(File.read!(po))
-      pot_ids = active_msgids(File.read!(pot))
+      po_content = File.read!(po)
+      pot_content = File.read!(pot)
+
+      po_ids = active_msgids(po_content)
+      pot_ids = active_msgids(pot_content)
 
       missing = MapSet.difference(pot_ids, po_ids)
       extra = MapSet.difference(po_ids, pot_ids)
@@ -49,6 +58,23 @@ defmodule FluxVale.GettextFreshnessTest do
              "#{po} carries entries the pot no longer has: " <>
                Enum.join(extra, ", ") <>
                " — run mix gettext.merge priv/gettext and commit (merge drops removed entries)"
+
+      assert count_msgid_lines(po_content) ==
+               count_strict_lines(po_content) + count_headers(po_content),
+             "#{po} carries msgid lines the strict pattern does not account for — " <>
+               "a multi-line msgid or an escaped quote bypasses the gate; widen @msgid_line"
+
+      assert count_msgid_lines(pot_content) ==
+               count_strict_lines(pot_content) + count_headers(pot_content),
+             "#{pot} carries msgid lines the strict pattern does not account for — " <>
+               "a multi-line msgid or an escaped quote bypasses the gate; widen @msgid_line"
+    end
+
+    for locale <- locales, po <- locale_po_files(locale) do
+      domain = Path.basename(po, ".po")
+
+      assert domain in domains,
+             "#{po} has no #{domain}.pot — a po without its pot is never compared"
     end
   end
 
@@ -71,5 +97,37 @@ defmodule FluxVale.GettextFreshnessTest do
     ids = Regex.scan(@msgid_line, content, capture: :all_but_first)
     flat = List.flatten(ids)
     MapSet.new(flat)
+  end
+
+  defp count_msgid_lines(content) do
+    matches = Regex.scan(@loose_msgid_line, content)
+    length(matches)
+  end
+
+  defp count_strict_lines(content) do
+    matches = Regex.scan(@msgid_line, content)
+    length(matches)
+  end
+
+  # The one msgid line the strict pattern may miss is a header's
+  # empty msgid: `msgid ""` whose next line is its msgstr. A
+  # multi-line msgid opens with the same `msgid ""` but is followed
+  # by a continuation, so the peek keeps it outside the budget —
+  # the budget self-adjusts to however many genuine headers a file
+  # carries (errors.pot has none today).
+  defp count_headers(content) do
+    lines = String.split(content, "\n")
+    indexed = Enum.with_index(lines)
+
+    Enum.count(indexed, fn {line, i} ->
+      next = Enum.at(lines, i + 1, "")
+      line == "msgid \"\"" and String.starts_with?(next, "msgstr")
+    end)
+  end
+
+  defp locale_po_files(locale) do
+    dir = Path.join([@gettext_dir, locale, "LC_MESSAGES"])
+    glob = Path.join(dir, "*.po")
+    Path.wildcard(glob)
   end
 end
