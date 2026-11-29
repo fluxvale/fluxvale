@@ -937,9 +937,13 @@ verify pass's replica sync enumerates public namespaces too, so a
 renewal rotation converges within its cadence. `apply_public_for_status/2`
 is the one dispatch; the domain funnels (suspend/resume, the verify
 pass's promotion) gain their public limbs; the verify pass gains a
-drift limb — per verified custom domain, public ⇒ re-apply the public
-arms (idempotent SSA), private ⇒ delete the custom routes. The drift
-bound is the pass's ~15-minute cadence, the same bound Am. 6 accepts.
+drift limb in two halves — the ROW-keyed re-arm (per verified custom
+domain, a justified public row's public arms are re-applied, idempotent
+SSA, and a private row's custom routes deleted) and the ROUTE-keyed
+sweep (the pass walks the actual `custom-*` routes and deletes any with
+no live justification — a row-less orphan, an instance gone private).
+The drift bound is the pass's ~15-minute cadence, the same bound Am. 6
+accepts.
 
 **§6's host-CNAME sketch is superseded by the proxied-A-at-origin
 shape.** The host record the customer adds is a proxied A at the
