@@ -26,6 +26,10 @@ pub struct AccessDomainAttributes {
     pub kind: AccessDomainAttributesKind,
     ///Field included by default.
     pub organization_id: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub private_serving: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub public_serving: ::std::option::Option<bool>,
     ///Field included by default.
     pub state: AccessDomainAttributesState,
 }
@@ -1417,6 +1421,12 @@ pub struct AccessDomainType {
     pub kind: AccessDomainTypeKind,
     ///Field included by default.
     pub organization_id: ::std::string::String,
+    ///Field included by default.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub private_serving: ::std::option::Option<bool>,
+    ///Field included by default.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub public_serving: ::std::option::Option<bool>,
     ///Field included by default.
     pub state: AccessDomainTypeState,
 }

@@ -16,8 +16,10 @@ defmodule FluxVale.Infrastructure.AccessDomain do
     cluster has not reported.
 
     Wildcard-of-subzone is the only self-serve shape (no per-hostname
-    certs), and custom domains are private-first: nothing here models
-    public serving.
+    certs), and custom domains serve both planes: the row's
+    `public_serving`/`private_serving` calculations answer which
+    carriers (the public internet, the claimed tailnet) currently have
+    a serving instance under the domain.
 
   `cert_secret_ref` names the Secret cert-manager writes the issued
   wildcard into — written only by the verify pass, from the Certificate
@@ -41,8 +43,19 @@ defmodule FluxVale.Infrastructure.AccessDomain do
   # attributes only; cert_secret_ref is an internal k8s object name,
   # not API surface — off every list. organization_id is the org
   # reference the provider wants on the wire. dns_records is a
-  # calculation (the delegation set), not a column.
-  @domain_fields [:id, :domain, :kind, :state, :organization_id, :dns_records]
+  # calculation (the delegation set), not a column;
+  # public_serving/private_serving are calculations (the domain's two
+  # serving planes), not columns.
+  @domain_fields [
+    :id,
+    :domain,
+    :kind,
+    :state,
+    :organization_id,
+    :dns_records,
+    :public_serving,
+    :private_serving
+  ]
 
   # The registration grammar, shared by the attribute and the
   # pre-registration delegation preview. Dot-separated DNS labels,
@@ -656,6 +669,18 @@ defmodule FluxVale.Infrastructure.AccessDomain do
         ]
       )
 
+      public?(true)
+    end
+
+    # The domain's serving planes (#935): which carriers answer under
+    # this row right now. The custom_domain tool reads them here —
+    # its gateways:read scope cannot see instances or routes, and the
+    # row's read already fenced the caller's org membership.
+    calculate :public_serving, :boolean, FluxVale.Infrastructure.AccessDomain.PublicServing do
+      public?(true)
+    end
+
+    calculate :private_serving, :boolean, FluxVale.Infrastructure.AccessDomain.PrivateServing do
       public?(true)
     end
   end

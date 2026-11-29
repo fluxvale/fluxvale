@@ -69,6 +69,28 @@
                 "format": "uuid",
                 "type": "string"
               },
+              "private_serving": {
+                "anyOf": [
+                  {
+                    "nullable": true,
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "public_serving": {
+                "anyOf": [
+                  {
+                    "nullable": true,
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "state": {
                 "description": "Field included by default.",
                 "enum": [
@@ -601,6 +623,30 @@
             "description": "Field included by default.",
             "format": "uuid",
             "type": "string"
+          },
+          "private_serving": {
+            "anyOf": [
+              {
+                "nullable": true,
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Field included by default."
+          },
+          "public_serving": {
+            "anyOf": [
+              {
+                "nullable": true,
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Field included by default."
           },
           "state": {
             "description": "Field included by default.",
@@ -10961,6 +11007,30 @@
                               "format": "uuid",
                               "type": "string"
                             },
+                            "private_serving": {
+                              "anyOf": [
+                                {
+                                  "nullable": true,
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Field included by default."
+                            },
+                            "public_serving": {
+                              "anyOf": [
+                                {
+                                  "nullable": true,
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Field included by default."
+                            },
                             "state": {
                               "description": "Field included by default.",
                               "enum": [
@@ -11231,6 +11301,30 @@
                               "description": "Field included by default.",
                               "format": "uuid",
                               "type": "string"
+                            },
+                            "private_serving": {
+                              "anyOf": [
+                                {
+                                  "nullable": true,
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Field included by default."
+                            },
+                            "public_serving": {
+                              "anyOf": [
+                                {
+                                  "nullable": true,
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Field included by default."
                             },
                             "state": {
                               "description": "Field included by default.",
@@ -11510,6 +11604,30 @@
                               "description": "Field included by default.",
                               "format": "uuid",
                               "type": "string"
+                            },
+                            "private_serving": {
+                              "anyOf": [
+                                {
+                                  "nullable": true,
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Field included by default."
+                            },
+                            "public_serving": {
+                              "anyOf": [
+                                {
+                                  "nullable": true,
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Field included by default."
                             },
                             "state": {
                               "description": "Field included by default.",
@@ -22382,6 +22500,30 @@
                                 "description": "Field included by default.",
                                 "format": "uuid",
                                 "type": "string"
+                              },
+                              "private_serving": {
+                                "anyOf": [
+                                  {
+                                    "nullable": true,
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Field included by default."
+                              },
+                              "public_serving": {
+                                "anyOf": [
+                                  {
+                                    "nullable": true,
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Field included by default."
                               },
                               "state": {
                                 "description": "Field included by default.",
