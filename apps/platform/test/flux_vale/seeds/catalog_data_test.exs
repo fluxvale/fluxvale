@@ -417,7 +417,12 @@ defmodule FluxVale.Seeds.CatalogDataTest do
       # The image presets the SQLite path /db/vikunja.db, so the PVC
       # lands at /db with files redirected under it.
       assert version.storage_mount_path == "/db"
-      assert version.default_env_vars == %{"VIKUNJA_FILES_BASEPATH" => "/db/files"}
+
+      assert version.default_env_vars == %{
+               "VIKUNJA_FILES_BASEPATH" => "/db/files",
+               "VIKUNJA_SERVICE_PUBLICURL" => "http://localhost:3456/"
+             }
+
       # CORS builds its allowlist from service.publicurl — the deploy
       # op fills the instance's public URL (the ROOT_URL pattern).
       assert version.instance_url_env == "VIKUNJA_SERVICE_PUBLICURL"

@@ -297,6 +297,27 @@ defmodule FluxVale.Infrastructure.InstanceTest do
       refute Map.has_key?(instance.env_vars, "FORGEJO__service__DISABLE_REGISTRATION")
     end
 
+    test "a version carrying its own instance_url_env key seeds the stand-in (#937)" do
+      # Vikunja's row shape: the operator default IS the stand-in URL —
+      # service.publicurl's interface default — so a private instance
+      # boots before its first real address exists.
+      version =
+        InstanceFixtures.app_version!(
+          instance_url_env: "VIKUNJA_SERVICE_PUBLICURL",
+          default_env_vars: %{"VIKUNJA_SERVICE_PUBLICURL" => "http://localhost:3456/"}
+        )
+
+      InstanceFixtures.local_cluster!()
+
+      instance =
+        Instance.create!(
+          %{name: "Vikunja", app_version_id: version.id, env_vars: %{}},
+          actor: user()
+        )
+
+      assert instance.env_vars["VIKUNJA_SERVICE_PUBLICURL"] == "http://localhost:3456/"
+    end
+
     test "rejects user values naming a contract key — loudly, both halves (#181)" do
       attrs = build_attrs()
 
