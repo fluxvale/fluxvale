@@ -908,6 +908,62 @@ derivation, owner-ruled for stability over recency:
   automatically: the owner re-runs the wiring or edits the client in
   Pocket ID — the one manual step.
 
+## Amendment 8 (2026-11-27): the public serving arm
+
+The owner's Nov 27 ruling reopens public serving — §2's private-first
+ruling is superseded for this arm (the registry serves both planes, as
+§2 itself promised). His settled words: a public app's custom address
+needs a **proxied** Cloudflare record at the platform's origin,
+`159.195.151.119`; the origin accepts web traffic only through
+Cloudflare, so a DNS-only record will not serve; serving from a zone
+that is not on Cloudflare is a LATER feature, out of this lane; a
+public app with a live custom address is told that address — the
+oldest live one, links and sign-on callback included. The zone's SSL
+mode must be Full (strict), as it must already be for any FluxVale
+app. Tracked as
+[#929](https://github.com/fluxvale/fluxvale/issues/929).
+
+**The design reuses everything the private arm built and adds one
+route family.** Per custom `InstanceHostname` row, a
+`custom-<short-tail>` IngressRoute (+ its `-dav` sibling) in the
+instance's namespace on the existing `websecure` entrypoint, minted by
+the public arms (`serving_apply`/`wake_apply`), deleted by
+`apply_private`, keyed on the instance's CURRENT exposure — the same
+dispatch the default hostname already uses. The platform row is
+deliberately excluded from the public mint, so no second router ever
+stands beside `app-ingress`. TLS rides the SAME wildcard Certificate
+and its per-namespace replica (`ensure_access_cert_secret`), and the
+verify pass's replica sync enumerates public namespaces too, so a
+renewal rotation converges within its cadence. `apply_public_for_status/2`
+is the one dispatch; the domain funnels (suspend/resume, the verify
+pass's promotion) gain their public limbs; the verify pass gains a
+drift limb in two halves — the ROW-keyed re-arm (per verified custom
+domain, a justified public row's public arms are re-applied, idempotent
+SSA) and the ROUTE-keyed sweep (the pass walks the actual `custom-*`
+routes and deletes any with no live justification — a row-less orphan,
+an instance gone private).
+The drift bound is the pass's ~15-minute cadence, the same bound Am. 6
+accepts.
+
+**§6's host-CNAME sketch is superseded by the proxied-A-at-origin
+shape.** The host record the customer adds is a proxied A at the
+origin, not a CNAME: the origin is Cloudflare-only by firewall
+(measured live on Nov 27), a proxied CNAME whose target is itself
+proxied is the orange-to-orange case Cloudflare does not reliably
+serve, and a plain CNAME from a non-Cloudflare zone resolves to edge
+IPs that answer no unknown SNI. The `_acme-challenge` CNAME stays
+DNS-only, as today.
+
+**The URL derivation gains its public arm — Am. 7's sibling.** A
+public row's live custom address needs no pairing, no claim, no
+gateway: the domain is `:custom`, org-owned, in a routable state — the
+same state mirror the TLS clause routes. The URL is the oldest live
+custom address (created_at, then id), else the default hostname; the
+private arm keeps its claims-gated variant verbatim. The sign-on
+callback follows the same derivation, so a public instance's wiring
+registers at its custom address; an already-wired client keeps the old
+callback until the wiring is re-run (Am. 7's one manual step).
+
 ## References
 
 - Source-pinned facts: `tailscale/tailscale` `ipn/ipnlocal/serve.go`

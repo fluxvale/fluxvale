@@ -1287,7 +1287,7 @@ msgstr ""
 msgid "No invitation"
 msgstr ""
 
-#: lib/flux_vale_web/components/admin_resource.ex:615
+#: lib/flux_vale_web/components/admin_resource.ex:614
 #: lib/flux_vale_web/live/admin_live/moderation.ex:1380
 #: lib/flux_vale_web/live/admin_live/moderation.ex:1476
 #: lib/flux_vale_web/live/admin_live/moderation.ex:1529
@@ -2091,7 +2091,7 @@ msgstr ""
 msgid "Next"
 msgstr ""
 
-#: lib/flux_vale_web/components/admin_resource.ex:196
+#: lib/flux_vale_web/components/admin_resource.ex:195
 #, elixir-autogen, elixir-format, fuzzy
 msgid "No"
 msgstr ""
@@ -2101,7 +2101,7 @@ msgstr ""
 msgid "No rows yet."
 msgstr ""
 
-#: lib/flux_vale_web/components/admin_resource.ex:308
+#: lib/flux_vale_web/components/admin_resource.ex:307
 #, elixir-autogen, elixir-format, fuzzy
 msgid "Not set"
 msgstr ""
@@ -2146,7 +2146,7 @@ msgstr ""
 msgid "View"
 msgstr ""
 
-#: lib/flux_vale_web/components/admin_resource.ex:196
+#: lib/flux_vale_web/components/admin_resource.ex:195
 #, elixir-autogen, elixir-format
 msgid "Yes"
 msgstr ""
@@ -2177,7 +2177,7 @@ msgstr ""
 msgid "Every write runs through the resource policies with your account as the actor. Invalid fields say so beside themselves."
 msgstr ""
 
-#: lib/flux_vale_web/components/admin_resource.ex:553
+#: lib/flux_vale_web/components/admin_resource.ex:552
 #, elixir-autogen, elixir-format
 msgid "New"
 msgstr ""
@@ -2852,11 +2852,6 @@ msgstr ""
 msgid "Does it stop when nobody uses it?"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_content.ex:65
-#, elixir-autogen, elixir-format
-msgid "Every instance gets a fluxvale.app address and a certificate. Custom domains ride the private-access lane."
-msgstr ""
-
 #: lib/flux_vale_web/components/catalog_page_content.ex:75
 #, elixir-autogen, elixir-format
 msgid "Everything runs in Nuremberg, EU. More regions are planned."
@@ -3506,7 +3501,7 @@ msgstr ""
 msgid "Every recorded change on the business resources, newest first. Each row names the actor, the action, and what moved. Destroyed records keep their history."
 msgstr ""
 
-#: lib/flux_vale_web/components/admin_resource.ex:599
+#: lib/flux_vale_web/components/admin_resource.ex:598
 #, elixir-autogen, elixir-format
 msgid "History"
 msgstr ""
@@ -3909,13 +3904,13 @@ msgstr ""
 msgid "Unreachable"
 msgstr ""
 
-#: lib/flux_vale_web/components/admin_resource.ex:244
-#: lib/flux_vale_web/components/admin_resource.ex:287
+#: lib/flux_vale_web/components/admin_resource.ex:243
+#: lib/flux_vale_web/components/admin_resource.ex:286
 #, elixir-autogen, elixir-format
 msgid "JSON"
 msgstr ""
 
-#: lib/flux_vale_web/components/admin_resource.ex:255
+#: lib/flux_vale_web/components/admin_resource.ex:254
 #, elixir-autogen, elixir-format
 msgid "map"
 msgstr ""
@@ -4215,4 +4210,9 @@ msgstr ""
 #: lib/flux_vale_web/components/catalog_page_content.ex:192
 #, elixir-autogen, elixir-format, fuzzy
 msgid "No. You pick the name and resources. FluxVale handles the servers and keeps it running."
+msgstr ""
+
+#: lib/flux_vale_web/components/catalog_page_content.ex:65
+#, elixir-autogen, elixir-format, fuzzy
+msgid "Every instance gets a fluxvale.app address and a certificate. Custom domains work for both: private apps on your tailnet, public apps on the internet."
 msgstr ""

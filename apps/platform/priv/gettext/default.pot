@@ -2840,11 +2840,6 @@ msgstr ""
 msgid "Does it stop when nobody uses it?"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_content.ex:65
-#, elixir-autogen, elixir-format
-msgid "Every instance gets a fluxvale.app address and a certificate. Custom domains ride the private-access lane."
-msgstr ""
-
 #: lib/flux_vale_web/components/catalog_page_content.ex:75
 #, elixir-autogen, elixir-format
 msgid "Everything runs in Nuremberg, EU. More regions are planned."
@@ -4203,4 +4198,9 @@ msgstr ""
 #: lib/flux_vale_web/components/catalog_page_content.ex:192
 #, elixir-autogen, elixir-format
 msgid "No. You pick the name and resources. FluxVale handles the servers and keeps it running."
+msgstr ""
+
+#: lib/flux_vale_web/components/catalog_page_content.ex:65
+#, elixir-autogen, elixir-format
+msgid "Every instance gets a fluxvale.app address and a certificate. Custom domains work for both: private apps on your tailnet, public apps on the internet."
 msgstr ""

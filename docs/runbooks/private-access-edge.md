@@ -59,6 +59,27 @@ every minute) is the record that it ran.
 - `has no running pod` in the log while the pod is up: compare the pod's
   `fluxvale.io/gateway` label with the row.
 
+## The public arm answers; its private sibling stays dark
+
+From an off-tailnet path ([ADR-0040](../adr/00040-strong-private-access-and-custom-domains.md)
+Am. 8): a public instance's custom name answers through Cloudflare while a
+private sibling under the same domain answers nothing — one glance at both
+the public arm and the private wall:
+
+```sh
+dig +short <public-custom-name> @1.1.1.1    # Cloudflare addresses
+dig +short <private-sibling-name> @1.1.1.1  # empty — no public record
+curl -sS --connect-timeout 8 https://<public-custom-name>/    # answers
+curl -sS --connect-timeout 8 https://<private-sibling-name>/  # fails to resolve
+```
+
+A missing public record, or any public answer for a private name, is
+customer-managed DNS — fix the zone first; no platform route work repairs
+either. A record that resolves while the public name still does not answer
+is a route failure: read the platform log and let the verify pass's drift
+limb (`VerifyAccessDomains`, ~15-minute cadence) converge before touching
+routes by hand.
+
 ## Rollback
 
 Revert the PR ([ADR-0014](../adr/00014-rollback-protocol.md)). The previous build drops the

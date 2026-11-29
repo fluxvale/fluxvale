@@ -530,12 +530,17 @@ sole membership. Reads need `gateways:read`; attach/detach need \
     }
 
     #[tool(
-        description = "Custom domains for the org's private access lane: `action` is \
+        description = "Custom domains for the org, serving on both planes: a public \
+instance's custom address serves on the public internet (one proxied \
+Cloudflare host record at the platform origin), a private instance's on \
+the tailnet through the gateway's claim. `action` is \
 `list` (the default), `create`, `verify`, or `delete`. Create registers \
 a domain (pending until certificate issuance); verify re-reads one \
 domain's state (issuance is the only verifier and this action triggers \
 nothing); delete removes the row (the server refuses a domain still \
-serving hostnames). Every row carries `live` (serving right now), \
+serving hostnames). Every row carries `live` (serving right now — the \
+domain verdict reads the private lane's claim posture, so a public \
+instance's address serves regardless of its row's claim state), \
 `healthy` (the certificate/registration is untroubled — `live` is what \
 says it serves), and a machine-readable `serving.reason_code`: `platform`, \
 `pending`, `failed`, `needs_attention`, `suspended`, `no_gateway`, \

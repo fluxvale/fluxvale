@@ -220,7 +220,11 @@ defmodule FluxVale.Infrastructure.InstanceHostname do
       description("""
       Adds a custom address under a verified custom domain owned by the
       instance's organization. Refuses a foreign domain, a platform
-      domain, and an unverified one.
+      domain, and an unverified one. The address serves per the
+      instance's exposure: a public instance's address serves on the
+      public internet through the customer's proxied Cloudflare host
+      record, a private instance's only on the tailnet once the gateway
+      claims the domain.
       """)
 
       argument(:instance_id, :uuid, allow_nil?: false, public?: true)

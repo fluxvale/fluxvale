@@ -1848,6 +1848,122 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
                "the app is told it, and a running app restarts to pick it up"
     end
 
+    test "the page's canonical address is the one the app is told", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      pending = create_instance!(version, user)
+
+      instance =
+        pending
+        |> InstanceFixtures.pin!(namespace: "fluxvale-app-#{pending.id}")
+        |> InstanceFixtures.walk_to!(:running)
+
+      domain = verified_custom_domain!(instance, user)
+      _hostname = custom_hostname!(instance, domain, "git")
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      # #929: the header and the Open link read the SAME derivation the
+      # app is told — the live custom address, not the default hostname.
+      url = "https://git.#{domain.domain}/"
+
+      assert has_element?(view, "[data-testid=instance-url]", url)
+      assert render(element(view, "[data-testid=open-instance]")) =~ url
+    end
+
+    test "the canonical address falls back to the default when the derivation answers nil", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      # A private UNATTACHED row: no pairing, no claims, and the public
+      # arm never fires — the derivation answers nil and the page's
+      # canonical address is the default hostname.
+      pending = create_instance!(version, user)
+
+      instance =
+        pending
+        |> InstanceFixtures.pin!(namespace: "fluxvale-app-#{pending.id}")
+        |> InstanceFixtures.pin!(exposure: :private)
+        |> InstanceFixtures.walk_to!(:running)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      base = Application.fetch_env!(:flux_vale, :instances_base_domain)
+      state = :sys.get_state(view.pid)
+
+      assert state.socket.assigns.canonical_url == "https://#{instance.slug}.#{base}/"
+    end
+
+    test "the header refreshes after a custom address is removed", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      # The panel-only posture (the remove's cluster limb skips on a
+      # namespace-less row); the header is the pinned surface.
+      instance = create_instance!(version, user)
+      domain = verified_custom_domain!(instance, user)
+      _hostname = custom_hostname!(instance, domain, "git")
+
+      stub(RenderAccessDNS, :call, fn -> :ok end)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      base = Application.fetch_env!(:flux_vale, :instances_base_domain)
+      custom_url = "https://git.#{domain.domain}/"
+      default_url = "https://#{instance.slug}.#{base}/"
+
+      assert has_element?(view, "[data-testid=instance-url]", custom_url)
+
+      view
+      |> element("[data-testid='hostname-remove']")
+      |> render_click()
+
+      # Re-derived with the new rows: the header never keeps the
+      # removed address.
+      assert has_element?(view, "[data-testid=instance-url]", default_url)
+      refute has_element?(view, "[data-testid=instance-url]", custom_url)
+    end
+
+    test "the header refreshes after an exposure change", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      instance = create_instance!(version, user)
+      domain = verified_custom_domain!(instance, user)
+      _hostname = custom_hostname!(instance, domain, "git")
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      base = Application.fetch_env!(:flux_vale, :instances_base_domain)
+      custom_url = "https://git.#{domain.domain}/"
+      default_url = "https://#{instance.slug}.#{base}/"
+
+      assert has_element?(view, "[data-testid=instance-url]", custom_url)
+
+      # Going private recomputes the assign: the row is unattached, so
+      # the derivation answers nil and the canonical address falls back
+      # to the default (the header's :if hides it while private).
+      view
+      |> element("[data-testid=exposure-toggle]")
+      |> render_click()
+
+      refute has_element?(view, "[data-testid=instance-url]")
+      state = :sys.get_state(view.pid)
+      assert state.socket.assigns.canonical_url == default_url
+
+      # Back to public: the live custom address is canonical again.
+      view
+      |> element("[data-testid=exposure-toggle]")
+      |> render_click()
+
+      assert has_element?(view, "[data-testid=instance-url]", custom_url)
+    end
+
     test "a verified but unclaimed domain names the fix; claiming clears it", %{
       conn: conn,
       user: user,

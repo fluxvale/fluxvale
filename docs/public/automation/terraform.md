@@ -228,9 +228,12 @@ Write-only inputs need Terraform 1.12+ or OpenTofu 1.13+ and provider 0.4.0+. Ex
 
 ### Wire a Cloudflare domain end to end
 
-A custom domain needs one DNS record for private access: the
+A custom domain needs one DNS record: the
 `_acme-challenge` delegation. Get it from the row-free data source,
-create it before registration, then wait for issuance. The graph is
+create it before registration, then wait for issuance. A public app's
+address additionally needs the host record — a **proxied** record on
+Cloudflare pointing at the platform's origin, `159.195.151.119` — while
+a private app's address needs no host record at all. The graph is
 deliberately data source → record → domain: `fluxvale_custom_domain` has
 no `dns_records` attribute, because Terraform does not publish a
 resource's computed values until create returns, and create is waiting
@@ -269,8 +272,10 @@ The platform's cert-manager DNS-01 solver runs
 CNAME into its validation namespace. `proxied = false` is mandatory: a
 proxied CNAME breaks that follow.
 
-There is no host CNAME: the name resolves only through the claiming
-gateway's tailnet. The worked example in the provider's repository,
+A private app's address has no host record: the name resolves only
+through the claiming gateway's tailnet. A public app's address needs the
+proxied Cloudflare host record at the origin (above). The worked example
+in the provider's repository,
 [`examples/cloudflare-stack`](https://github.com/fluxvale/terraform-provider-fluxvale/tree/main/examples/cloudflare-stack),
 adds the gateway and its write-only Tailscale API token to the same
 stack, ordered after the domain, so the claim lands in the same apply.

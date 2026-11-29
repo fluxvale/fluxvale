@@ -20159,7 +20159,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Adds a custom address under a verified custom domain owned by the\ninstance's organization. Refuses a foreign domain, a platform\ndomain, and an unverified one.\n",
+        "description": "Adds a custom address under a verified custom domain owned by the\ninstance's organization. Refuses a foreign domain, a platform\ndomain, and an unverified one. The address serves per the\ninstance's exposure: a public instance's address serves on the\npublic internet through the customer's proxied Cloudflare host\nrecord, a private instance's only on the tailnet once the gateway\nclaims the domain.\n",
         "parameters": [
           {
             "in": "path",

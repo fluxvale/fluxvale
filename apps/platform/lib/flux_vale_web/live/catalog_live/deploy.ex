@@ -1146,9 +1146,11 @@ defmodule FluxValeWeb.CatalogLive.Deploy do
     end)
   end
 
-  # The Pocket ID instance's public URL — the same derivation the
-  # deployer seeds APP_URL from (`<slug>.<instances_base_domain>`);
-  # no trailing slash (the issuer form the recipe's env expects).
+  # The Pocket ID instance's issuer — its DEFAULT hostname,
+  # deliberately: the default always serves, and the Pocket ID app
+  # itself is told its live address (that env, not this dial, carries
+  # the custom address). Not the deployer's APP_URL derivation. No
+  # trailing slash (the issuer form the recipe's env expects).
   defp pocketid_url(instance) do
     base_domain = Application.fetch_env!(:flux_vale, :instances_base_domain)
     "https://#{instance.slug}.#{base_domain}"
