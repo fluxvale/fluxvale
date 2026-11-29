@@ -6,6 +6,9 @@ Status: Accepted (see [adr/](adr/) — ADRs [00011](adr/00011-simultaneous-deplo
 
 ```text
 merge to main (app repo)
+   ▼
+Matrix green gate: every CI lane (platform, CLI, MCP, e2e, docs)
+is green or path-skipped — a red or timed-out lane holds the deploy
    │
    ▼
 CI job 1: build OTP release → image → push ghcr.io/fluxvale/fluxvale:sha-<sha>
@@ -44,8 +47,9 @@ red (timeout: the new version never came up)  → alert (email — routing is em
         misbehaves.
 ```
 
-Merge-to-verified ≈ 15–35 minutes — job 2's watch poll dominates
-(Flux bump + rollout). Readiness probes self-contain boot-broken
+Merge-to-verified ≈ 30–60 minutes — the matrix-green gate waits for
+the slowest lane (E2E) before job 1 starts, then job 2's watch poll
+dominates (Flux bump + rollout). Readiness probes self-contain boot-broken
 deploys (new pod never goes ready → old pods keep serving); the gate
 catches a never-current version; the scheduled smoke catches
 boots-fine-but-misbehaves.
@@ -67,6 +71,12 @@ dispatch below:
    The diff from the **deployed watermark** — the newest sha either
    env's `/health` reports, resolved by `scripts/deploy-watermark.sh` —
    to HEAD touches platform paths.
+
+The chain then runs only once the whole matrix is green: the
+`matrix-green` job in `ci.yml` fails on any red or timed-out lane and
+`deploy-image` needs it — a flaky leg holds the deploy until it greens
+on a re-dispatch. Path-skipped lanes pass, so a platform-only change
+still ships without waiting for lanes its diff never fired.
 
 The second reading makes a lost deploy self-healing on the next
 trigger. The workflow's concurrency group cancels an in-flight main run

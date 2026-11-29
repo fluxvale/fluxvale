@@ -140,6 +140,16 @@ jobs:
       - name: Test the deployed-watermark resolver
         run: ./scripts/test-deploy-watermark.sh
 
+      # #906: the deploy-gating drift guard — a lane added to the
+      # matrix without joining matrix-green's needs would silently
+      # stop the deploy from waiting for it. Proven on fixtures here,
+      # not only when the drift happens.
+      - name: Test the deploy-needs lint
+        run: ./scripts/test-lint-deploy-needs.sh
+
+      - name: Lint the deploy gating
+        run: ./scripts/lint-deploy-needs.sh
+
       # The deployed watermark (#868): the newest commit either env's
       # /health reports serving — two public GETs, zero credentials
       # (ADR-0007). Empty when neither env answers with a sha on main's
@@ -1106,6 +1116,35 @@ jobs:
           name: platform-log-${{ matrix.leg.name }}
           path: platform-log-${{ matrix.leg.name }}.txt
 
+  # The deploy's matrix gate (#906): deploy-image needs this job, and
+  # this job needs every lane wait-for-ci knows about — the image
+  # ships only after the whole matrix is green. A path-skipped lane
+  # passes (it never ran); a failed leg reds this job and holds the
+  # deploy; a leg killed by its own timeout-minutes reports
+  # "cancelled" and reds it too — a timed-out leg never reads green
+  # (the wait-for-ci stance). A run-level cancel skips this job
+  # silently (the #841 class). Main-only: PRs already gate on
+  # wait-for-ci. scripts/lint-deploy-needs.sh pins the needs graph.
+  matrix-green:
+    name: Matrix green
+    needs: [check-changes, platform, cli-gates, cli-matrix, mcp-gates, mcp-image, docs-lint, skills-lint, e2e]
+    # !cancelled() (a status function) is load-bearing: without it
+    # the implicit success() chain-skips this job whenever a
+    # path-gated lane reports "skipped" — and the skip would travel
+    # into deploy-image, killing every platform-only deploy.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Assert every lane is green or path-skipped
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -e 'to_entries | map("\(.key): \(.value.result)") | .[]' >&2
+          echo "$NEEDS" | jq -e '(.["check-changes"].result == "success") and (del(.["check-changes"]) | all(.[]; .result == "success" or .result == "skipped"))' >/dev/null \
+            && echo "Matrix green: every lane succeeded or was path-skipped" \
+            || { echo "One or more matrix lanes failed or timed out — the deploy is held"; exit 1; }
+
   # PR-side twin of deploy-image below — the same release build, minus
   # the push. `mix release` serializes config terms no PR job executes
   # in that shape (#713 shipped a Regex without the /E modifier, green
@@ -1210,10 +1249,11 @@ jobs:
   # imagePullSecrets anywhere.
   deploy-image:
     name: Build and push release image
-    # platform, not just check-changes: never ship an image while the CI
-    # that vets it is still running — a main-only red (flaky test,
-    # codecov outage) must not ride a deploy.
-    needs: [check-changes, platform]
+    # check-changes (its outputs gate the if) + matrix-green (the whole
+    # matrix's verdict): never ship an image while the CI that vets it
+    # is still running — a main-only red (flaky test, codecov outage, a
+    # timed-out leg) must not ride a deploy.
+    needs: [check-changes, matrix-green]
     if: github.ref == 'refs/heads/main' && needs.check-changes.outputs.platform == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -1482,7 +1522,7 @@ jobs:
   # reference).
   wait-for-ci:
     name: Wait for CI
-    needs: [check-changes, platform, cli-gates, cli-matrix, mcp-gates, mcp-image, docs-lint, skills-lint, linked-issues, e2e, platform-image, deploy-image, watch-deploy, readiness-gate]
+    needs: [check-changes, platform, cli-gates, cli-matrix, mcp-gates, mcp-image, docs-lint, skills-lint, linked-issues, e2e, platform-image, matrix-green, deploy-image, watch-deploy, readiness-gate]
 
     if: always()
     runs-on: ubuntu-24.04
