@@ -294,6 +294,75 @@ defmodule FluxVale.Infrastructure.Operations.SyncInstanceUrlEnvTest do
       assert_received {:upsert, %{"ROOT_URL" => ^stand_in}}
     end
 
+    test "a numeric stand-in writes its stringified form when the address goes", %{
+      org: org,
+      owner: owner
+    } do
+      {instance, gateway, domain} =
+        live_custom!(org, owner,
+          instance_url_env: "ROOT_URL",
+          default_env_vars: %{"ROOT_URL" => 587}
+        )
+
+      AccessFixtures.claim!(gateway, [])
+
+      stub(Secret, :get_data, fn _kc, _ns, "app-env" ->
+        {:ok, %{"ROOT_URL" => "https://git.#{domain.domain}/"}}
+      end)
+
+      expect(Secret, :upsert, 1, fn _kc, _ns, "app-env", data ->
+        send(self(), {:upsert, data})
+        {:ok, %{}}
+      end)
+
+      expect(Deployment, :restart, 1, fn _kc, _ns, "app", _opts -> {:ok, %{}} end)
+
+      assert :ok = SyncInstanceUrlEnv.call(instance)
+
+      # the stand-in is what the row env carries, stringified
+      assert_received {:upsert, %{"ROOT_URL" => "587"}}
+    end
+
+    test "an unrenderable stand-in never aborts the sync: the removal behavior stands", %{
+      org: org,
+      owner: owner
+    } do
+      {instance, gateway, domain} = live_custom!(org, owner, instance_url_env: "ROOT_URL")
+
+      # the malformed catalog row: a structured value under the URL
+      # key. The version write accepts it (nothing validates map value
+      # types), but only AFTER the instance row exists — instance
+      # create fails loudly on the same row (`derive_from_app_version`
+      # stringifies the whole map at create).
+      version = Ash.load!(instance, :app_version, authorize?: false).app_version
+
+      version
+      |> Ash.Changeset.for_update(
+        :update,
+        %{default_env_vars: %{"ROOT_URL" => %{"nested" => "map"}}},
+        authorize?: false
+      )
+      |> Ash.update!()
+
+      AccessFixtures.claim!(gateway, [])
+
+      stub(Secret, :get_data, fn _kc, _ns, "app-env" ->
+        {:ok, %{"ROOT_URL" => "https://git.#{domain.domain}/"}}
+      end)
+
+      expect(Secret, :upsert, 1, fn _kc, _ns, "app-env", data ->
+        send(self(), {:upsert, data})
+        {:ok, %{}}
+      end)
+
+      expect(Deployment, :restart, 1, fn _kc, _ns, "app", _opts -> {:ok, %{}} end)
+
+      # no stand-in: the nil URL removes the key as before — no raise
+      assert :ok = SyncInstanceUrlEnv.call(instance)
+
+      assert_received {:upsert, %{}}
+    end
+
     test "a failed Secret read surfaces the error", %{org: org, owner: owner} do
       {instance, _gateway, _domain} = live_custom!(org, owner, instance_url_env: "ROOT_URL")
 

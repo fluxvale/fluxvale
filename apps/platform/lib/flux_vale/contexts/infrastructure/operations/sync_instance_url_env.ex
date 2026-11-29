@@ -430,11 +430,18 @@ defmodule FluxVale.Infrastructure.Operations.SyncInstanceUrlEnv do
   end
 
   # The version's stand-in for its URL key, when `default_env_vars`
-  # ships one — stringified the way the create-time merge stringifies
-  # operator defaults (`to_string/1`, a no-op on the shipped strings).
+  # ships one — TOTAL, never a raise: binaries verbatim; atoms and
+  # numbers stringified (what the create-time merge's `stringified/1`
+  # would produce); anything `String.Chars` cannot render (a map, a
+  # list) is NO stand-in — the sync never aborts on catalog shape, and
+  # the create path fails loudly on the same row
+  # (`derive_from_app_version.stringified/1`), so nil is the fail-safe
+  # answer here.
   defp url_stand_in(version) do
     case Map.fetch(version.default_env_vars, version.instance_url_env) do
-      {:ok, value} -> to_string(value)
+      {:ok, value} when is_binary(value) -> value
+      {:ok, value} when is_atom(value) or is_number(value) -> to_string(value)
+      {:ok, _unrenderable} -> nil
       :error -> nil
     end
   end
