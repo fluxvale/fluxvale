@@ -240,6 +240,78 @@ defmodule FluxVale.Infrastructure.Operations.DeployInstanceTest do
       assert updated.status == :starting
     end
 
+    test "a private unattached instance keeps the stand-in public URL in app-env (#937)" do
+      stub_kubeconfig()
+
+      # Vikunja's row shape (#937): the operator default seeds the
+      # stand-in so the app boots before its first real address exists.
+      instance =
+        deploying!(
+          instance_url_env: "VIKUNJA_SERVICE_PUBLICURL",
+          default_env_vars: %{"VIKUNJA_SERVICE_PUBLICURL" => "http://localhost:3456/"},
+          env: %{}
+        )
+
+      ns = "fluxvale-app-#{instance.id}"
+
+      private = InstanceFixtures.pin!(instance, exposure: :private)
+
+      stub(Namespace, :create, fn _kc, _ns, _spec -> {:ok, %{}} end)
+      stub(RoleBinding, :create, fn _kc, _ns, _n, _spec -> {:ok, %{}} end)
+      stub(ResourceQuota, :create, fn _kc, _ns, _n, _spec -> {:ok, %{}} end)
+      stub(PersistentVolumeClaim, :create, fn _kc, _ns, _n, _spec -> {:ok, %{}} end)
+      stub(Deployment, :create, fn _kc, _ns, _n, _spec -> {:ok, %{}} end)
+
+      # No URL derives for a private unattached row: the row env —
+      # stand-in included — composes into app-env untouched.
+      expect(Secret, :create, fn _kc, ^ns, "app-env", data ->
+        assert data["VIKUNJA_SERVICE_PUBLICURL"] == "http://localhost:3456/"
+        {:ok, %{}}
+      end)
+
+      expect(Service, :create, fn _kc, ^ns, "app", _spec -> {:ok, %{}} end)
+
+      expect(NetworkPolicy, :create, fn _kc, ^ns, "default-deny-ingress", _spec -> {:ok, %{}} end)
+
+      stub(Ingress, :delete, fn _kc, _ns, _name ->
+        # Fresh namespace: no route exists — already the posture.
+        {:error, Error.from_response({:ok, %{status: 404, body: %{}}})}
+      end)
+
+      assert {:ok, _starting} = DeployInstance.call(private)
+    end
+
+    test "a derived URL overwrites the stand-in for the same key (#937)" do
+      stub_kubeconfig()
+
+      instance =
+        deploying!(
+          instance_url_env: "VIKUNJA_SERVICE_PUBLICURL",
+          default_env_vars: %{"VIKUNJA_SERVICE_PUBLICURL" => "http://localhost:3456/"},
+          env: %{}
+        )
+
+      ns = "fluxvale-app-#{instance.id}"
+
+      stub(Namespace, :create, fn _kc, _ns, _spec -> {:ok, %{}} end)
+      stub(RoleBinding, :create, fn _kc, _ns, _n, _spec -> {:ok, %{}} end)
+      stub(ResourceQuota, :create, fn _kc, _ns, _n, _spec -> {:ok, %{}} end)
+      stub(NetworkPolicy, :create, fn _kc, _ns, _n, _spec -> {:ok, %{}} end)
+      stub(PersistentVolumeClaim, :create, fn _kc, _ns, _n, _spec -> {:ok, %{}} end)
+      stub(Deployment, :create, fn _kc, _ns, _n, _spec -> {:ok, %{}} end)
+      stub(Service, :create, fn _kc, _ns, _name, _spec -> {:ok, %{}} end)
+      stub(Ingress, :create, fn _kc, _ns, _name, _spec -> {:ok, %{}} end)
+
+      # The public hostname derives: the URL Map.puts OVER the stand-in
+      # — the real address wins for the very key the row seeded.
+      expect(Secret, :create, fn _kc, ^ns, "app-env", data ->
+        assert data["VIKUNJA_SERVICE_PUBLICURL"] == "https://#{instance.slug}.fluxvale.lvh.me/"
+        {:ok, %{}}
+      end)
+
+      assert {:ok, _starting} = DeployInstance.call(instance)
+    end
+
     test "an attached private instance's deploy mints its access serving arms (ADR-0040 §7)" do
       stub_kubeconfig()
 
