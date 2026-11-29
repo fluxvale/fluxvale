@@ -60,6 +60,8 @@ defmodule FluxVale.Blog.LoaderTest do
 
     test "renders markdown once, with GFM extensions and no raw HTML", %{dir: dir} do
       body = """
+      ## A section
+
       A paragraph with **bold** and a [link](https://fluxvale.com).
 
       | Col | Val |
@@ -77,6 +79,7 @@ defmodule FluxVale.Blog.LoaderTest do
       [post] = Loader.loaded()
 
       assert post.html =~ "<strong>bold</strong>"
+      assert post.html =~ ~s(<h2 id="a-section">)
       assert post.html =~ ~s(<a href="https://fluxvale.com">link</a>)
       assert post.html =~ "<table>"
       assert post.html =~ "<del>/hidden/</del>"

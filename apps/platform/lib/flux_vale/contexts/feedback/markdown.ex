@@ -34,6 +34,9 @@ defmodule FluxVale.Feedback.Markdown do
   # The sanitizer posture. The extension set mirrors the blog's (tables,
   # GFM strikes/tasks/autolinks) so one mental model covers both
   # surfaces; everything below tightens what the blog trusts.
+  #
+  # No header_id_prefix here, deliberately: member bodies render several
+  # per page (duplicate ids) and are untrusted (id squatting).
   @options [
     extension: [table: true, strikethrough: true, tasklist: true, autolink: true],
     render: [hardbreaks: true],
