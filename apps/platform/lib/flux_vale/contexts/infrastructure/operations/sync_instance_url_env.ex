@@ -380,7 +380,9 @@ defmodule FluxVale.Infrastructure.Operations.SyncInstanceUrlEnv do
   # The ONE facts snapshot feeds both keys; set/remove carry ONLY the
   # computed keys.
   defp key_changes(version, facts, live_data) do
-    {url_set, url_remove} = url_changes(version.instance_url_env, facts.url, live_data)
+    {url_set, url_remove} =
+      url_changes(version.instance_url_env, facts.url, url_stand_in(version), live_data)
+
     allow_set = allowlist_change(version, facts.hostnames, live_data)
 
     {Map.merge(url_set, allow_set), url_remove}
@@ -388,11 +390,30 @@ defmodule FluxVale.Infrastructure.Operations.SyncInstanceUrlEnv do
 
   # The URL key: the snapshot's URL lands verbatim — but a value the
   # live Secret already carries is not a change (the lane's no-op
-  # contract); a nil URL removes the key, only when the live Secret
-  # carries it (a removal on an absent key is a no-op).
-  defp url_changes(env_name, _url, _live_data) when is_nil(env_name), do: {%{}, []}
+  # contract); a nil URL hands back the version's stand-in when the
+  # version ships one, else removes the key as before — only when the
+  # live Secret carries it (a removal on an absent key is a no-op).
+  defp url_changes(env_name, _url, _stand_in, _live_data) when is_nil(env_name), do: {%{}, []}
 
-  defp url_changes(env_name, nil, live_data) do
+  # A nil URL with a stand-in: the key holds THAT value — an app that
+  # cannot boot without its URL setting (Vikunja 2.8.0 exits without
+  # VIKUNJA_SERVICE_PUBLICURL) crash-loops after a removal roll. The
+  # stand-in is ALWAYS the version's `default_env_vars` value, never a
+  # value the user set at create: a user value for the URL key is
+  # unvalidated free-form env, already shadowed by the platform
+  # whenever an address exists, and the revert keeps the key
+  # platform-computed or the version's own stand-in — the divergence
+  # from the create-time merge order (user above operator) is
+  # deliberate.
+  defp url_changes(env_name, nil, stand_in, live_data) when stand_in != nil do
+    if Map.get(live_data, env_name) == stand_in do
+      {%{}, []}
+    else
+      {%{env_name => stand_in}, []}
+    end
+  end
+
+  defp url_changes(env_name, nil, _stand_in, live_data) do
     if Map.has_key?(live_data, env_name) do
       {%{}, [env_name]}
     else
@@ -400,11 +421,28 @@ defmodule FluxVale.Infrastructure.Operations.SyncInstanceUrlEnv do
     end
   end
 
-  defp url_changes(env_name, url, live_data) do
+  defp url_changes(env_name, url, _stand_in, live_data) do
     if Map.get(live_data, env_name) == url do
       {%{}, []}
     else
       {%{env_name => url}, []}
+    end
+  end
+
+  # The version's stand-in for its URL key, when `default_env_vars`
+  # ships one — TOTAL, never a raise: binaries verbatim; atoms and
+  # numbers stringified (what the create-time merge's `stringified/1`
+  # would produce); anything `String.Chars` cannot render (a map, a
+  # list) is NO stand-in — the sync never aborts on catalog shape, and
+  # the create path fails loudly on the same row
+  # (`derive_from_app_version.stringified/1`), so nil is the fail-safe
+  # answer here.
+  defp url_stand_in(version) do
+    case Map.fetch(version.default_env_vars, version.instance_url_env) do
+      {:ok, value} when is_binary(value) -> value
+      {:ok, value} when is_atom(value) or is_number(value) -> to_string(value)
+      {:ok, _unrenderable} -> nil
+      :error -> nil
     end
   end
 

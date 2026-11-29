@@ -48,10 +48,18 @@ defmodule FluxVale.Infrastructure.Operations.SyncInstanceUrlEnvTest do
       org: org,
       owner: owner
     } do
-      {instance, _gateway, domain} =
-        live_custom!(org, owner, instance_url_env: "ROOT_URL")
+      # the fixture ships the URL stand-in and the live Secret already
+      # carries it: a REAL address arriving still overwrites the key —
+      # the overwrite direction is untouched by the stand-in revert
+      stand_in = "http://127.0.0.1:4566/"
 
-      stub(Secret, :get_data, fn _kc, _ns, "app-env" -> {:ok, %{}} end)
+      {instance, _gateway, domain} =
+        live_custom!(org, owner,
+          instance_url_env: "ROOT_URL",
+          default_env_vars: %{"ROOT_URL" => stand_in}
+        )
+
+      stub(Secret, :get_data, fn _kc, _ns, "app-env" -> {:ok, %{"ROOT_URL" => stand_in}} end)
 
       expect(Secret, :upsert, fn _kc, ns, "app-env", data ->
         send(self(), {:upsert, ns, data})
@@ -184,6 +192,174 @@ defmodule FluxVale.Infrastructure.Operations.SyncInstanceUrlEnvTest do
       assert :ok = SyncInstanceUrlEnv.call(instance)
 
       # the URL key went nil — it leaves the merged Secret entirely
+      assert_received {:upsert, %{}}
+    end
+
+    test "a removed address hands the version's stand-in back — the key is set, not removed", %{
+      org: org,
+      owner: owner
+    } do
+      stand_in = "http://127.0.0.1:4566/"
+
+      {instance, gateway, domain} =
+        live_custom!(org, owner,
+          instance_url_env: "ROOT_URL",
+          default_env_vars: %{"ROOT_URL" => stand_in}
+        )
+
+      # the address stops serving: the claim is gone, the derivation
+      # answers nil
+      AccessFixtures.claim!(gateway, [])
+
+      stub(Secret, :get_data, fn _kc, _ns, "app-env" ->
+        {:ok, %{"ROOT_URL" => "https://git.#{domain.domain}/"}}
+      end)
+
+      expect(Secret, :upsert, 1, fn _kc, ns, "app-env", data ->
+        send(self(), {:upsert, ns, data})
+        {:ok, %{}}
+      end)
+
+      expect(Deployment, :restart, 1, fn _kc, _ns, "app", opts ->
+        send(self(), {:restarted, opts})
+        {:ok, %{}}
+      end)
+
+      assert :ok = SyncInstanceUrlEnv.call(instance)
+
+      # the URL key holds the stand-in — no removal
+      ns = "fluxvale-app-#{instance.id}"
+      assert_received {:upsert, ^ns, %{"ROOT_URL" => ^stand_in}}
+
+      # one roll, stamped with the delivered env
+      assert_received {:restarted, opts}
+      assert opts[:env_state] == InstanceEnvSecret.env_state_hash(%{"ROOT_URL" => stand_in})
+    end
+
+    test "a Secret already carrying the stand-in is a no-op — no write, no roll", %{
+      org: org,
+      owner: owner
+    } do
+      stand_in = "http://127.0.0.1:4566/"
+      live = %{"ROOT_URL" => stand_in}
+
+      {instance, gateway, _domain} =
+        live_custom!(org, owner,
+          instance_url_env: "ROOT_URL",
+          default_env_vars: %{"ROOT_URL" => stand_in}
+        )
+
+      AccessFixtures.claim!(gateway, [])
+
+      stub(Secret, :get_data, fn _kc, _ns, "app-env" -> {:ok, live} end)
+
+      # the stamp confirms delivery — the TRUE no-op: no write, no roll
+      stub(Deployment, :get, fn _kc, _ns, "app" ->
+        {:ok, stamped_deployment(InstanceEnvSecret.env_state_hash(live))}
+      end)
+
+      reject(Secret, :upsert, 4)
+      reject(Deployment, :restart, 4)
+      reject(Deployment, :ensure_env_from, 3)
+
+      assert :ok = SyncInstanceUrlEnv.call(instance)
+    end
+
+    test "a legacy Secret without the URL key gains the stand-in when the address goes", %{
+      org: org,
+      owner: owner
+    } do
+      stand_in = "http://127.0.0.1:4566/"
+
+      {instance, gateway, _domain} =
+        live_custom!(org, owner,
+          instance_url_env: "ROOT_URL",
+          default_env_vars: %{"ROOT_URL" => stand_in}
+        )
+
+      AccessFixtures.claim!(gateway, [])
+
+      # a legacy row's Secret predates the URL key entirely
+      stub(Secret, :get_data, fn _kc, _ns, "app-env" -> {:ok, %{}} end)
+
+      expect(Secret, :upsert, 1, fn _kc, _ns, "app-env", data ->
+        send(self(), {:upsert, data})
+        {:ok, %{}}
+      end)
+
+      expect(Deployment, :restart, 1, fn _kc, _ns, "app", _opts -> {:ok, %{}} end)
+
+      assert :ok = SyncInstanceUrlEnv.call(instance)
+
+      assert_received {:upsert, %{"ROOT_URL" => ^stand_in}}
+    end
+
+    test "a numeric stand-in writes its stringified form when the address goes", %{
+      org: org,
+      owner: owner
+    } do
+      {instance, gateway, domain} =
+        live_custom!(org, owner,
+          instance_url_env: "ROOT_URL",
+          default_env_vars: %{"ROOT_URL" => 587}
+        )
+
+      AccessFixtures.claim!(gateway, [])
+
+      stub(Secret, :get_data, fn _kc, _ns, "app-env" ->
+        {:ok, %{"ROOT_URL" => "https://git.#{domain.domain}/"}}
+      end)
+
+      expect(Secret, :upsert, 1, fn _kc, _ns, "app-env", data ->
+        send(self(), {:upsert, data})
+        {:ok, %{}}
+      end)
+
+      expect(Deployment, :restart, 1, fn _kc, _ns, "app", _opts -> {:ok, %{}} end)
+
+      assert :ok = SyncInstanceUrlEnv.call(instance)
+
+      # the stand-in is what the row env carries, stringified
+      assert_received {:upsert, %{"ROOT_URL" => "587"}}
+    end
+
+    test "an unrenderable stand-in never aborts the sync: the removal behavior stands", %{
+      org: org,
+      owner: owner
+    } do
+      {instance, gateway, domain} = live_custom!(org, owner, instance_url_env: "ROOT_URL")
+
+      # the malformed catalog row: a structured value under the URL
+      # key. The version write accepts it (nothing validates map value
+      # types), but only AFTER the instance row exists — instance
+      # create fails loudly on the same row (`derive_from_app_version`
+      # stringifies the whole map at create).
+      version = Ash.load!(instance, :app_version, authorize?: false).app_version
+
+      version
+      |> Ash.Changeset.for_update(
+        :update,
+        %{default_env_vars: %{"ROOT_URL" => %{"nested" => "map"}}},
+        authorize?: false
+      )
+      |> Ash.update!()
+
+      AccessFixtures.claim!(gateway, [])
+
+      stub(Secret, :get_data, fn _kc, _ns, "app-env" ->
+        {:ok, %{"ROOT_URL" => "https://git.#{domain.domain}/"}}
+      end)
+
+      expect(Secret, :upsert, 1, fn _kc, _ns, "app-env", data ->
+        send(self(), {:upsert, data})
+        {:ok, %{}}
+      end)
+
+      expect(Deployment, :restart, 1, fn _kc, _ns, "app", _opts -> {:ok, %{}} end)
+
+      # no stand-in: the nil URL removes the key as before — no raise
+      assert :ok = SyncInstanceUrlEnv.call(instance)
+
       assert_received {:upsert, %{}}
     end
 
