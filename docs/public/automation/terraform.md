@@ -337,17 +337,19 @@ resource "fluxvale_custom_domain" "apps" {
   wait_for_verification = true
 }
 
-# git.apps.example.com — one row under the domain, on the instance.
-resource "fluxvale_instance_hostname" "git" {
-  instance_id      = fluxvale_instance.git.id
+# reading.apps.example.com — one row under the domain, on the guide's instance.
+resource "fluxvale_instance_hostname" "reading" {
+  instance_id      = fluxvale_instance.reading.id
   access_domain_id = fluxvale_custom_domain.apps.id
-  label            = "git"
+  label            = "reading"
 }
 ```
 
 Serving is the platform's rule, by the app's exposure, and deliberately not an attribute of the resource: a public app's address serves through its host record, a private app's through the claiming gateway's tailnet (see the [custom domains guide](/docs/guides/custom-domains)). The row records the address either way; nothing on it reports whether the name answers.
 
-A public app's address needs its proxied Cloudflare host record made before the apply that mints the row — the origin accepts web traffic only through Cloudflare, and a row applied before its record exists tells the app an address that does not resolve. And a mint on an unverified domain is refused, so on a fresh stack the address rows land on the re-apply that follows the domain's verification (the platform's pass runs about every fifteen minutes after the `_acme-challenge` delegation), not on the first apply — unless the domain's create waits out verification (`wait_for_verification = true` above), in which case the same apply carries them.
+A public app's address needs its proxied Cloudflare host record made before the apply that mints the row — the origin accepts web traffic only through Cloudflare, and a row applied before its record exists tells the app an address that does not resolve.
+
+A mint on an unverified domain is refused, so on a fresh stack the address rows land on the re-apply that follows the domain's verification (the platform's pass runs about every fifteen minutes after the `_acme-challenge` delegation), not on the first apply — unless the domain's create waits out verification (`wait_for_verification = true` above), in which case the same apply carries them.
 
 ### Read an existing instance
 
