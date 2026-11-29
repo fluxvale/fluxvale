@@ -538,17 +538,22 @@ the tailnet through the gateway's claim. `action` is \
 a domain (pending until certificate issuance); verify re-reads one \
 domain's state (issuance is the only verifier and this action triggers \
 nothing); delete removes the row (the server refuses a domain still \
-serving hostnames). Every row carries `live` (serving right now — the \
-domain verdict reads the private lane's claim posture, so a public \
-instance's address serves regardless of its row's claim state), \
+serving hostnames). Every row carries `live` (an address under the \
+domain serves right now — a public instance's address on the public \
+internet, or an attached private instance's on the tailnet through the \
+gateway's active claim), \
 `healthy` (the certificate/registration is untroubled — `live` is what \
 says it serves), and a machine-readable `serving.reason_code`: `platform`, \
 `pending`, `failed`, `needs_attention`, `suspended`, `no_gateway`, \
-`no_api_token`, `unclaimed`, `claimed`, `gateway_not_serving`, \
-`removed`, or `unknown`. \
-A verified-but-unclaimed domain is never reported live — claiming is not \
-a self-serve surface yet; `needs_attention` is live only while its \
-retained claim is active (the cert still serves, `healthy` stays false). \
+`no_api_token`, `unclaimed`, `claimed`, `public_serving`, \
+`no_serving_addresses`, `gateway_not_serving`, \
+`removed`, or `unknown`. `no_serving_addresses` means the domain is \
+verified and claimed but no instance holds a live address under it \
+yet — the next step is to add an address on an instance. \
+A domain whose addresses are all private is never reported live \
+without the claim — claiming is not a self-serve surface yet; \
+`needs_attention` is live while either plane carries it (the cert \
+still serves, `healthy` stays false). \
 A gateway status-read failure rides as `serving_error` and never hides \
 a committed registration. Verify/delete act by id; `organization` is \
 only for list/create. Reads need `gateways:read`; create/delete need \
@@ -3104,15 +3109,18 @@ mod tests {
             {"type": "access_domain", "id": "d1",
              "attributes": {"id": "d1", "domain": "apps.fluxvale.com",
                             "kind": "custom", "state": "verified",
-                            "organization_id": "01JORG1"}},
+                            "organization_id": "01JORG1",
+                            "public_serving": false, "private_serving": true}},
             {"type": "access_domain", "id": "d2",
              "attributes": {"id": "d2", "domain": "other.example.com",
                             "kind": "custom", "state": "verified",
-                            "organization_id": "01JORG1"}},
+                            "organization_id": "01JORG1",
+                            "public_serving": false, "private_serving": false}},
             {"type": "access_domain", "id": "d3",
              "attributes": {"id": "d3", "domain": "new.example.com",
                             "kind": "custom", "state": "pending",
-                            "organization_id": "01JORG1"}}
+                            "organization_id": "01JORG1",
+                            "public_serving": false, "private_serving": false}}
         ]})
         .to_string()
     }
@@ -3149,7 +3157,8 @@ mod tests {
         let created = json!({"data": {"type": "access_domain", "id": "d4",
             "attributes": {"id": "d4", "domain": "agent.example.com",
                            "kind": "custom", "state": "pending",
-                           "organization_id": "01JORG1"}}})
+                           "organization_id": "01JORG1",
+                           "public_serving": false, "private_serving": false}}})
         .to_string();
         let server = testapi::serve(&[
             ("/api/v1/organizations", 200, orgs_doc()),
@@ -3187,7 +3196,8 @@ mod tests {
         let verified = json!({"data": {"type": "access_domain", "id": "d1",
             "attributes": {"id": "d1", "domain": "apps.fluxvale.com",
                            "kind": "custom", "state": "verified",
-                           "organization_id": "01JORG1"}}})
+                           "organization_id": "01JORG1",
+                           "public_serving": false, "private_serving": true}}})
         .to_string();
         let server = testapi::serve(&[
             ("/api/v1/organizations", 200, orgs_doc()),
@@ -3215,7 +3225,8 @@ mod tests {
         let verified = json!({"data": {"type": "access_domain", "id": "d1",
             "attributes": {"id": "d1", "domain": "apps.fluxvale.com",
                            "kind": "custom", "state": "verified",
-                           "organization_id": "01JORG1"}}})
+                           "organization_id": "01JORG1",
+                           "public_serving": false, "private_serving": false}}})
         .to_string();
 
         // No gateway at all.
@@ -3273,7 +3284,8 @@ mod tests {
         // envelope) — the platform's own route test pins that shape.
         let removed = json!({"id": "d1", "domain": "apps.fluxvale.com",
             "kind": "custom", "state": "verified",
-            "organization_id": "01JORG1"})
+            "organization_id": "01JORG1",
+            "public_serving": false, "private_serving": false})
         .to_string();
         let server = testapi::serve(&[
             ("/api/v1/organizations", 200, orgs_doc()),
@@ -3292,6 +3304,10 @@ mod tests {
         assert_eq!(structured["domain"]["domain"], "apps.fluxvale.com");
         assert_eq!(structured["domain"]["live"], false);
         assert_eq!(structured["domain"]["serving"]["reason_code"], "removed");
+        assert_eq!(
+            structured["domain"]["serving"]["planes"],
+            json!({"public": false, "private": false})
+        );
     }
 
     #[tokio::test]
@@ -3299,10 +3315,12 @@ mod tests {
         let domains = json!({"data": [
             {"type": "access_domain", "id": "d1", "attributes": {
                 "id": "d1", "domain": "fluxvale.app", "kind": "platform",
-                "state": "verified", "organization_id": "01JORG1"}},
+                "state": "verified", "organization_id": "01JORG1",
+                "public_serving": false, "private_serving": false}},
             {"type": "access_domain", "id": "d2", "attributes": {
                 "id": "d2", "domain": "apps.example.com", "kind": "custom",
-                "state": "verified", "organization_id": "01JORG1"}}
+                "state": "verified", "organization_id": "01JORG1",
+                "public_serving": false, "private_serving": false}}
         ]})
         .to_string();
         let server = testapi::serve(&[
@@ -3331,7 +3349,8 @@ mod tests {
         let domain = json!({"data": {"type": "access_domain", "id": "d1",
             "attributes": {"id": "d1", "domain": "apps.fluxvale.com",
                            "kind": "custom", "state": "verified",
-                           "organization_id": "01JORG1"}}})
+                           "organization_id": "01JORG1",
+                           "public_serving": false, "private_serving": true}}})
         .to_string();
         let gateway = json!({"data": {"type": "access_gateway", "id": "g1",
             "attributes": {"id": "g1", "state": "active", "api_token_set": false,
@@ -3358,7 +3377,8 @@ mod tests {
         let domain = json!({"data": {"type": "access_domain", "id": "d1",
             "attributes": {"id": "d1", "domain": "apps.fluxvale.com",
                            "kind": "custom", "state": "verified",
-                           "organization_id": "01JORG1"}}})
+                           "organization_id": "01JORG1",
+                           "public_serving": false, "private_serving": false}}})
         .to_string();
         let gateway = json!({"data": {"type": "access_gateway", "id": "g1",
             "attributes": {"id": "g1", "state": "suspended", "api_token_set": true,
@@ -3385,7 +3405,8 @@ mod tests {
         let domain = json!({"data": {"type": "access_domain", "id": "d1",
             "attributes": {"id": "d1", "domain": "apps.fluxvale.com",
                            "kind": "custom", "state": "needs_attention",
-                           "organization_id": "01JORG1"}}})
+                           "organization_id": "01JORG1",
+                           "public_serving": false, "private_serving": true}}})
         .to_string();
         let gateway = json!({"data": {"type": "access_gateway", "id": "g1",
             "attributes": {"id": "g1", "state": "active", "api_token_set": true,
@@ -3413,7 +3434,8 @@ mod tests {
         let domain = json!({"data": {"type": "access_domain", "id": "d1",
             "attributes": {"id": "d1", "domain": "apps.fluxvale.com",
                            "kind": "custom", "state": "verified",
-                           "organization_id": "01JORG1"}}})
+                           "organization_id": "01JORG1",
+                           "public_serving": false, "private_serving": false}}})
         .to_string();
         let gateway = json!({"data": {"type": "access_gateway", "id": "g1",
             "attributes": {"id": "g1", "state": "active", "api_token_set": true}}})
@@ -3440,7 +3462,8 @@ mod tests {
         let created = json!({"data": {"type": "access_domain", "id": "d4",
             "attributes": {"id": "d4", "domain": "agent.example.com",
                            "kind": "custom", "state": "pending",
-                           "organization_id": "01JORG1"}}})
+                           "organization_id": "01JORG1",
+                           "public_serving": false, "private_serving": false}}})
         .to_string();
         let server = testapi::serve(&[
             ("/api/v1/organizations", 200, orgs_doc()),
@@ -3474,7 +3497,8 @@ mod tests {
         let domain = json!({"data": {"type": "access_domain", "id": "d1",
             "attributes": {"id": "d1", "domain": "apps.fluxvale.com",
                            "kind": "custom", "state": "verified",
-                           "organization_id": "01JORG1"}}})
+                           "organization_id": "01JORG1",
+                           "public_serving": false, "private_serving": false}}})
         .to_string();
         let server = testapi::serve(&[
             ("/api/v1/access-domains/d1", 200, domain),
@@ -3545,10 +3569,337 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_public_only_domain_is_live_despite_the_private_lane() {
+        // The public plane answers on the internet; the private lane's
+        // whole posture — absent, parked, tokenless, unclaimed, or
+        // unreadable — must not turn the row dark.
+        let domain = json!({"data": {"type": "access_domain", "id": "d1",
+            "attributes": {"id": "d1", "domain": "apps.fluxvale.com",
+                           "kind": "custom", "state": "verified",
+                           "organization_id": "01JORG1",
+                           "public_serving": true, "private_serving": false}}})
+        .to_string();
+        let gateways = [
+            // No gateway at all.
+            (404, r#"{"errors":[]}"#.to_string()),
+            // A suspended gateway cannot route its retained claim.
+            (
+                200,
+                json!({"data": {"type": "access_gateway", "id": "g1",
+                    "attributes": {"id": "g1", "state": "suspended",
+                                   "api_token_set": true,
+                                   "claimed_domains": ["apps.fluxvale.com"]}}})
+                .to_string(),
+            ),
+            // Active but tokenless.
+            (
+                200,
+                json!({"data": {"type": "access_gateway", "id": "g1",
+                    "attributes": {"id": "g1", "state": "active",
+                                   "api_token_set": false,
+                                   "claimed_domains": []}}})
+                .to_string(),
+            ),
+            // Active but not claiming the domain.
+            (
+                200,
+                json!({"data": {"type": "access_gateway", "id": "g1",
+                    "attributes": {"id": "g1", "state": "active",
+                                   "api_token_set": true,
+                                   "claimed_domains": ["other.example.com"]}}})
+                .to_string(),
+            ),
+            // The gateway status read is down.
+            (
+                500,
+                r#"{"errors":[{"detail":"gateway read exploded"}]}"#.to_string(),
+            ),
+        ];
+        for (status, gateway) in &gateways {
+            let server = testapi::serve(&[
+                ("/api/v1/access-domains/d1", 200, domain.clone()),
+                (
+                    "/api/v1/organizations/01JORG1/access-gateway",
+                    *status,
+                    gateway.clone(),
+                ),
+            ]);
+            let (_, body) = tools_call(
+                &app(&server),
+                PAT_FULL,
+                "custom_domain",
+                json!({"action": "verify", "id": "d1"}),
+            )
+            .await;
+            let structured = &result(&body)["structuredContent"];
+            assert_eq!(structured["live"], true, "gateway: {gateway}");
+            assert_eq!(
+                structured["serving"]["reason_code"], "public_serving",
+                "gateway: {gateway}"
+            );
+            assert_eq!(
+                structured["serving"]["planes"],
+                json!({"public": true, "private": false}),
+                "gateway: {gateway}"
+            );
+            if *status == 500 {
+                assert!(
+                    !structured["serving_error"].as_str().unwrap().is_empty(),
+                    "serving_error: {}",
+                    structured["serving_error"]
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn custom_domain_list_reports_a_public_only_domain_as_live() {
+        // d2's public addresses answer; the unclaimed private lane
+        // must not darken the row.
+        let domains = json!({"data": [
+            {"type": "access_domain", "id": "d1",
+             "attributes": {"id": "d1", "domain": "apps.fluxvale.com",
+                            "kind": "custom", "state": "verified",
+                            "organization_id": "01JORG1",
+                            "public_serving": false, "private_serving": true}},
+            {"type": "access_domain", "id": "d2",
+             "attributes": {"id": "d2", "domain": "other.example.com",
+                            "kind": "custom", "state": "verified",
+                            "organization_id": "01JORG1",
+                            "public_serving": true, "private_serving": false}},
+            {"type": "access_domain", "id": "d3",
+             "attributes": {"id": "d3", "domain": "new.example.com",
+                            "kind": "custom", "state": "pending",
+                            "organization_id": "01JORG1",
+                            "public_serving": false, "private_serving": false}}
+        ]})
+        .to_string();
+        let server = testapi::serve(&[
+            ("/api/v1/organizations", 200, orgs_doc()),
+            ("/api/v1/organizations/01JORG1/access-domains", 200, domains),
+            (
+                "/api/v1/organizations/01JORG1/access-gateway",
+                200,
+                gateway_doc(),
+            ),
+        ]);
+        let (_, body) = tools_call(&app(&server), PAT_FULL, "custom_domain", json!({})).await;
+        let domains = result(&body)["structuredContent"]["domains"]
+            .as_array()
+            .unwrap();
+        assert_eq!(domains[0]["live"], true);
+        assert_eq!(domains[0]["serving"]["reason_code"], "claimed");
+        assert_eq!(domains[1]["live"], true);
+        assert_eq!(domains[1]["serving"]["reason_code"], "public_serving");
+        assert_eq!(domains[2]["live"], false);
+        assert_eq!(domains[2]["serving"]["reason_code"], "pending");
+    }
+
+    #[tokio::test]
+    async fn a_claimed_domain_with_no_serving_addresses_is_not_live() {
+        // Claimed but empty: the honest answer names the next step —
+        // add an address on an instance — instead of reading live.
+        let domain = json!({"data": {"type": "access_domain", "id": "d1",
+            "attributes": {"id": "d1", "domain": "apps.fluxvale.com",
+                           "kind": "custom", "state": "verified",
+                           "organization_id": "01JORG1",
+                           "public_serving": false, "private_serving": false}}})
+        .to_string();
+        let server = testapi::serve(&[
+            ("/api/v1/access-domains/d1", 200, domain),
+            (
+                "/api/v1/organizations/01JORG1/access-gateway",
+                200,
+                gateway_doc(),
+            ),
+        ]);
+        let (_, body) = tools_call(
+            &app(&server),
+            PAT_FULL,
+            "custom_domain",
+            json!({"action": "verify", "id": "d1"}),
+        )
+        .await;
+        let structured = &result(&body)["structuredContent"];
+        assert_eq!(structured["live"], false);
+        assert_eq!(structured["serving"]["reason_code"], "no_serving_addresses");
+        assert!(
+            structured["serving"]["reason"]
+                .as_str()
+                .unwrap()
+                .contains("no instance holds a live address under it yet"),
+            "reason: {}",
+            structured["serving"]["reason"]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_claimed_domain_with_only_public_addresses_names_the_public_plane() {
+        let domain = json!({"data": {"type": "access_domain", "id": "d1",
+            "attributes": {"id": "d1", "domain": "apps.fluxvale.com",
+                           "kind": "custom", "state": "verified",
+                           "organization_id": "01JORG1",
+                           "public_serving": true, "private_serving": false}}})
+        .to_string();
+        let server = testapi::serve(&[
+            ("/api/v1/access-domains/d1", 200, domain),
+            (
+                "/api/v1/organizations/01JORG1/access-gateway",
+                200,
+                gateway_doc(),
+            ),
+        ]);
+        let (_, body) = tools_call(
+            &app(&server),
+            PAT_FULL,
+            "custom_domain",
+            json!({"action": "verify", "id": "d1"}),
+        )
+        .await;
+        let structured = &result(&body)["structuredContent"];
+        assert_eq!(structured["live"], true);
+        assert_eq!(structured["serving"]["reason_code"], "public_serving");
+        assert_eq!(
+            structured["serving"]["planes"],
+            json!({"public": true, "private": false})
+        );
+    }
+
+    #[tokio::test]
+    async fn needs_attention_serves_while_either_plane_carries_it() {
+        let domain = json!({"data": {"type": "access_domain", "id": "d1",
+            "attributes": {"id": "d1", "domain": "apps.fluxvale.com",
+                           "kind": "custom", "state": "needs_attention",
+                           "organization_id": "01JORG1",
+                           "public_serving": true, "private_serving": false}}})
+        .to_string();
+        let gateway = json!({"data": {"type": "access_gateway", "id": "g1",
+            "attributes": {"id": "g1", "state": "active", "api_token_set": true,
+                           "claimed_domains": ["other.example.com"]}}})
+        .to_string();
+        let server = testapi::serve(&[
+            ("/api/v1/access-domains/d1", 200, domain),
+            ("/api/v1/organizations/01JORG1/access-gateway", 200, gateway),
+        ]);
+        let (_, body) = tools_call(
+            &app(&server),
+            PAT_FULL,
+            "custom_domain",
+            json!({"action": "verify", "id": "d1"}),
+        )
+        .await;
+        let structured = &result(&body)["structuredContent"];
+        assert_eq!(structured["live"], true);
+        assert_eq!(structured["healthy"], false);
+        assert_eq!(structured["serving"]["reason_code"], "needs_attention");
+        assert_eq!(
+            structured["serving"]["planes"],
+            json!({"public": true, "private": false})
+        );
+    }
+
+    #[tokio::test]
+    async fn a_needs_attention_row_without_serving_keeps_its_own_code() {
+        // The healing arm answers before the token stamp and the claim,
+        // and its code never renames: a healing row is not "verified",
+        // so neither no_api_token nor no_serving_addresses can speak
+        // for it.
+        let domain = json!({"data": {"type": "access_domain", "id": "d1",
+            "attributes": {"id": "d1", "domain": "apps.fluxvale.com",
+                           "kind": "custom", "state": "needs_attention",
+                           "organization_id": "01JORG1",
+                           "public_serving": false, "private_serving": false}}})
+        .to_string();
+
+        // Active, tokenless, claiming nothing — not a token verdict.
+        let tokenless = json!({"data": {"type": "access_gateway", "id": "g1",
+            "attributes": {"id": "g1", "state": "active", "api_token_set": false,
+                           "claimed_domains": []}}})
+        .to_string();
+        let server = testapi::serve(&[
+            ("/api/v1/access-domains/d1", 200, domain.clone()),
+            (
+                "/api/v1/organizations/01JORG1/access-gateway",
+                200,
+                tokenless,
+            ),
+        ]);
+        let (_, body) = tools_call(
+            &app(&server),
+            PAT_FULL,
+            "custom_domain",
+            json!({"action": "verify", "id": "d1"}),
+        )
+        .await;
+        let structured = &result(&body)["structuredContent"];
+        assert_eq!(structured["live"], false);
+        assert_eq!(structured["serving"]["reason_code"], "needs_attention");
+
+        // Active and claiming the domain, yet nothing serves — the
+        // "verified and claimed" insertion cannot fire here either.
+        let claiming = json!({"data": {"type": "access_gateway", "id": "g1",
+            "attributes": {"id": "g1", "state": "active", "api_token_set": true,
+                           "claimed_domains": ["apps.fluxvale.com"]}}})
+        .to_string();
+        let server = testapi::serve(&[
+            ("/api/v1/access-domains/d1", 200, domain),
+            (
+                "/api/v1/organizations/01JORG1/access-gateway",
+                200,
+                claiming,
+            ),
+        ]);
+        let (_, body) = tools_call(
+            &app(&server),
+            PAT_FULL,
+            "custom_domain",
+            json!({"action": "verify", "id": "d1"}),
+        )
+        .await;
+        let structured = &result(&body)["structuredContent"];
+        assert_eq!(structured["live"], false);
+        assert_eq!(structured["serving"]["reason_code"], "needs_attention");
+    }
+
+    #[tokio::test]
+    async fn a_row_without_the_plane_fields_keeps_the_private_lanes_verdict() {
+        // A platform predating the plane fields: the claim alone
+        // decides, exactly the private lane's old semantics.
+        let domain = json!({"data": {"type": "access_domain", "id": "d1",
+            "attributes": {"id": "d1", "domain": "apps.fluxvale.com",
+                           "kind": "custom", "state": "verified",
+                           "organization_id": "01JORG1"}}})
+        .to_string();
+        let server = testapi::serve(&[
+            ("/api/v1/access-domains/d1", 200, domain),
+            (
+                "/api/v1/organizations/01JORG1/access-gateway",
+                200,
+                gateway_doc(),
+            ),
+        ]);
+        let (_, body) = tools_call(
+            &app(&server),
+            PAT_FULL,
+            "custom_domain",
+            json!({"action": "verify", "id": "d1"}),
+        )
+        .await;
+        let structured = &result(&body)["structuredContent"];
+        assert_eq!(structured["live"], true);
+        assert_eq!(structured["serving"]["reason_code"], "claimed");
+        assert_eq!(
+            structured["serving"]["planes"],
+            json!({"public": false, "private": true})
+        );
+    }
+
+    #[tokio::test]
     async fn a_domain_row_without_an_organization_is_refused() {
         let domain = json!({"data": {"type": "access_domain", "id": "d1",
             "attributes": {"id": "d1", "domain": "apps.example.com",
-                           "kind": "custom", "state": "verified"}}})
+                           "kind": "custom", "state": "verified",
+                           "public_serving": false, "private_serving": false}}})
         .to_string();
         let server = testapi::serve(&[("/api/v1/access-domains/d1", 200, domain)]);
         let (_, body) = tools_call(
@@ -3572,7 +3923,8 @@ mod tests {
         let domain = json!({"data": {"type": "access_domain", "id": "d1",
             "attributes": {"id": "d1", "domain": "apps.other.com",
                            "kind": "custom", "state": "verified",
-                           "organization_id": "01JORG2"}}})
+                           "organization_id": "01JORG2",
+                           "public_serving": false, "private_serving": true}}})
         .to_string();
         let gateway = json!({"data": {"type": "access_gateway", "id": "g2",
             "attributes": {"id": "g2", "state": "active", "api_token_set": true,
@@ -4069,16 +4421,20 @@ mod tests {
         let domains = json!({"data": [
             {"type": "access_domain", "id": "d1", "attributes": {
                 "id": "d1", "domain": "a.example.com", "kind": "custom",
-                "state": "failed", "organization_id": "01JORG1"}},
+                "state": "failed", "organization_id": "01JORG1",
+                "public_serving": false, "private_serving": false}},
             {"type": "access_domain", "id": "d2", "attributes": {
                 "id": "d2", "domain": "b.example.com", "kind": "custom",
-                "state": "needs_attention", "organization_id": "01JORG1"}},
+                "state": "needs_attention", "organization_id": "01JORG1",
+                "public_serving": false, "private_serving": false}},
             {"type": "access_domain", "id": "d3", "attributes": {
                 "id": "d3", "domain": "c.example.com", "kind": "custom",
-                "state": "suspended", "organization_id": "01JORG1"}},
+                "state": "suspended", "organization_id": "01JORG1",
+                "public_serving": false, "private_serving": false}},
             {"type": "access_domain", "id": "d4", "attributes": {
                 "id": "d4", "domain": "d.example.com", "kind": "custom",
-                "state": "mystery", "organization_id": "01JORG1"}}
+                "state": "mystery", "organization_id": "01JORG1",
+                "public_serving": false, "private_serving": false}}
         ]})
         .to_string();
         let server = testapi::serve(&[
