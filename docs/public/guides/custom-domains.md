@@ -48,7 +48,7 @@ Verification runs on a regular pass with a cadence of about 15 minutes, so allow
 
 Registration is available through the API, the Terraform provider, and the MCP server (`custom_domain` tool). The [Terraform guide](/docs/automation/terraform) shows a working example with the `fluxvale_custom_domain` resource, the delegation data source, and the gateway token, including how to wait out verification.
 
-The mint is live. Once a custom domain is verified, add an address on the instance page: **Custom addresses** takes a label such as `git` and mints `git.<your-domain>`. The member API carries the same three verbs, `POST`/`GET /api/v1/instances/:instance_id/hostnames` and `DELETE /api/v1/instance-hostnames/:id`.
+The mint is live. Once a custom domain is verified, add an address on the instance page: **Custom addresses** takes a label such as `git` and mints `git.<your-domain>`. The member API carries the same three verbs, `POST`/`GET /api/v1/instances/:instance_id/hostnames` and `DELETE /api/v1/instance-hostnames/:id`. An address can also be declared in Terraform: the `fluxvale_instance_hostname` resource mints the same row beside its instance, and an address that already exists joins the stack with an import block — see [Declare an instance's custom address](/docs/automation/terraform#declare-an-instances-custom-address).
 
 A custom address serves when its domain is verified and the app is **public** (it serves on the public internet through your host record), or the app is **private and attached** to your organization's gateway that has claimed the domain (it serves on your tailnet only). Until then the address is recorded and serves nothing yet.
 

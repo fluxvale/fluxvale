@@ -17,17 +17,17 @@ There is no manual install step. The `required_providers` block under Configure 
 
 Offline and air-gapped machines cannot reach the registry. For those, mirror a release archive locally and point the tool at it:
 
-1. Download the zip for your platform from the [releases page](https://github.com/fluxvale/terraform-provider-fluxvale/releases) (adjust the file names below to the platform and version you took) together with the versioned checksums `terraform-provider-fluxvale_0.6.0_SHA256SUMS`. Verify the archive:
+1. Download the zip for your platform from the [releases page](https://github.com/fluxvale/terraform-provider-fluxvale/releases) (adjust the file names below to the platform and version you took) together with the versioned checksums `terraform-provider-fluxvale_0.8.0_SHA256SUMS`. Verify the archive:
 
    ```sh
-   grep terraform-provider-fluxvale_0.6.0_linux_amd64.zip terraform-provider-fluxvale_0.6.0_SHA256SUMS | sha256sum -c -   # macOS: shasum -a 256 -c -
+   grep terraform-provider-fluxvale_0.8.0_linux_amd64.zip terraform-provider-fluxvale_0.8.0_SHA256SUMS | sha256sum -c -   # macOS: shasum -a 256 -c -
    ```
 
 2. Create the mirror tree and place the zip:
 
    ```sh
    mkdir -p ~/.tfplugins-mirror/registry.terraform.io/fluxvale/fluxvale
-   cp terraform-provider-fluxvale_0.6.0_linux_amd64.zip ~/.tfplugins-mirror/registry.terraform.io/fluxvale/fluxvale/
+   cp terraform-provider-fluxvale_0.8.0_linux_amd64.zip ~/.tfplugins-mirror/registry.terraform.io/fluxvale/fluxvale/
    ```
 
 3. Point the tool at the mirror in `~/.terraformrc` for Terraform or `~/.tofurc` for OpenTofu, with the absolute path to your mirror:
@@ -51,7 +51,7 @@ terraform {
   required_providers {
     fluxvale = {
       source  = "registry.terraform.io/fluxvale/fluxvale"
-      version = "~> 0.6" # gateway mint enrollment needs 0.6.0+
+      version = "~> 0.8" # instance hostnames need 0.8.0+
     }
   }
 }
@@ -72,7 +72,7 @@ For CI or a container, mint a scoped, short-lived token and store it in the pipe
 
 ### Create the organization
 
-Every deploy needs an organization, which is the ownership and billing boundary. `fluxvale_organization` creates a team organization and makes the authenticated user its owner. The resource ships in provider **v0.5.0** (any `>= 0.5` pin covers it, and the `~> 0.6` pin above already does). On v0.4 the resource type does not exist:
+Every deploy needs an organization, which is the ownership and billing boundary. `fluxvale_organization` creates a team organization and makes the authenticated user its owner. The resource ships in provider **v0.5.0** (any `>= 0.5` pin covers it, and the `~> 0.8` pin above already does). On v0.4 the resource type does not exist:
 
 ```hcl
 resource "fluxvale_organization" "team" {
@@ -138,6 +138,7 @@ The full resource set:
 - `fluxvale_instance_backups` sends backups to your own S3-compatible bucket.
 - `fluxvale_access_gateway` runs the private-access gateway for your organization.
 - `fluxvale_custom_domain` registers your own domain on the private edge. See the [custom domains guide](/docs/guides/custom-domains) for what verification means.
+- `fluxvale_instance_hostname` declares one custom address for an instance — a label under a verified custom domain (below).
 - `fluxvale_pocket_id_sso` wires an instance's sign-in to your PocketID instance.
 - Data sources `fluxvale_apps` and `fluxvale_app_versions` read the catalog. `fluxvale_instance` reads one existing instance by id or slug. `fluxvale_domain_delegation` returns the DNS records a custom domain needs **before** registration.
 
@@ -325,6 +326,28 @@ too. Bump `rotate_api_token_on` before the Tailscale key's 90-day
 expiry. The attribute uses Terraform's write-only input support:
 Terraform 1.12+ or OpenTofu 1.13+ and a provider release containing it.
 Older CLIs can leave it out and paste the token in the panel.
+
+### Declare an instance's custom address
+
+`fluxvale_instance_hostname` declares one address: a label such as `git` under a verified custom domain the instance's organization owns, minted as one platform row — `git.apps.example.com`. The identity attributes (`instance_id`, `access_domain_id`, `label`) are create-only, because the member API has no update route: a change replaces the row, never the instance. The import id is `<instance_id>/<hostname_id>`, so an address minted by hand — on the instance page or through the API — joins the stack with a plain `import` block.
+
+```hcl
+resource "fluxvale_custom_domain" "apps" {
+  domain                = "apps.example.com"
+  wait_for_verification = true
+}
+
+# git.apps.example.com — one row under the domain, on the instance.
+resource "fluxvale_instance_hostname" "git" {
+  instance_id      = fluxvale_instance.git.id
+  access_domain_id = fluxvale_custom_domain.apps.id
+  label            = "git"
+}
+```
+
+Serving is the platform's rule, by the app's exposure, and deliberately not an attribute of the resource: a public app's address serves through its host record, a private app's through the claiming gateway's tailnet (see the [custom domains guide](/docs/guides/custom-domains)). The row records the address either way; nothing on it reports whether the name answers.
+
+A public app's address needs its proxied Cloudflare host record made before the apply that mints the row — the origin accepts web traffic only through Cloudflare, and a row applied before its record exists tells the app an address that does not resolve. And a mint on an unverified domain is refused, so on a fresh stack the address rows land on the re-apply that follows the domain's verification (the platform's pass runs about every fifteen minutes after the `_acme-challenge` delegation), not on the first apply — unless the domain's create waits out verification (`wait_for_verification = true` above), in which case the same apply carries them.
 
 ### Read an existing instance
 
