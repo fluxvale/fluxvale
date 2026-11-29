@@ -939,9 +939,9 @@ is the one dispatch; the domain funnels (suspend/resume, the verify
 pass's promotion) gain their public limbs; the verify pass gains a
 drift limb in two halves — the ROW-keyed re-arm (per verified custom
 domain, a justified public row's public arms are re-applied, idempotent
-SSA, and a private row's custom routes deleted) and the ROUTE-keyed
-sweep (the pass walks the actual `custom-*` routes and deletes any with
-no live justification — a row-less orphan, an instance gone private).
+SSA) and the ROUTE-keyed sweep (the pass walks the actual `custom-*`
+routes and deletes any with no live justification — a row-less orphan,
+an instance gone private).
 The drift bound is the pass's ~15-minute cadence, the same bound Am. 6
 accepts.
 

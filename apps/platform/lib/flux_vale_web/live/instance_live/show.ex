@@ -2604,8 +2604,8 @@ defmodule FluxValeWeb.InstanceLive.Show do
   # broadcast re-reads and toggle, the hostname refresh) — the template
   # reads the assign, so the header and the Open link can never render a
   # stale address. The fallback arms the private shapes: an unattached
-  # private row derives nil, and the default hostname is what the page
-  # presents.
+  # private row derives nil, and the default hostname is what the assign
+  # holds.
   defp instance_url(instance) do
     InstanceEnvDerived.instance_url(instance) ||
       "https://#{instance.slug}.#{Application.fetch_env!(:flux_vale, :instances_base_domain)}/"
