@@ -979,8 +979,9 @@ platform-computed or the version's own).
 **The why:** upstream apps that exit at boot without the setting —
 Vikunja 2.8.0's `service.publicurl is required when cors.enable is
 true` (their PR #1351, `cors.enable` on by default). This amends
-Am. 7's "and nothing otherwise" for versions that ship a default: a
-private app with no address now boots on the stand-in instead of
+Am. 7's "else no URL setting at all" for versions that ship a
+default: a private app with no address now boots on the stand-in
+instead of
 crash-looping (the #937 incident: `starting` with no explanation, and
 a crash-loop page, until the first address arrives).
 
