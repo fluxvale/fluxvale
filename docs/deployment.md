@@ -168,7 +168,7 @@ also prints the accept link instead of a code.
    deployed is an environment problem, not a code one).
 3. **Version currency — same cron** (#242): each env's `/health`
    version must equal the newest platform-carrying sha on main, or
-   trail it by under 2h (the pipeline is 15–35 min end to end; the
+   trail it by under 2h (the pipeline is 30–60 min end to end; the
    grace covers cron jitter and a slow build). Availability checks
    pass on old pods forever — this is the layer that notices a deploy
    that never shipped (stuck rollout, skipped deploy jobs, a sha
