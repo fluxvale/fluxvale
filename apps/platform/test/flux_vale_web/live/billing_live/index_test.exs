@@ -9,6 +9,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
   use Mimic
 
   import Phoenix.LiveViewTest
+  import FluxVale.TestSupport.LiveViewAssertions
 
   alias FluxVale.Billing
   alias FluxVale.Billing.AutoRechargeSetting
@@ -262,7 +263,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
         }
       })
 
-      assert has_element?(view, "#flash-info", "Reminder settings saved.")
+      assert_element(view, "#flash-info", "Reminder settings saved.")
       assert has_element?(view, "[data-testid='auto-recharge-state']", "Reminders on")
       assert has_element?(view, "[data-testid='auto-recharge-state']", "below $10")
       assert has_element?(view, "[data-testid='auto-recharge-amount']", "$10")
@@ -309,7 +310,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
         }
       })
 
-      assert has_element?(view, "#flash-error", "Couldn't save the reminder settings.")
+      assert_element(view, "#flash-error", "Couldn't save the reminder settings.")
 
       assert {:ok, setting} =
                Billing.get_auto_recharge_setting(wallet.organization_id, authorize?: false)
@@ -330,11 +331,11 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
         }
       })
 
-      assert has_element?(
-               view,
-               "#flash-error",
-               "The reminder threshold must be $5, $10, $15 or $20, or a whole-dollar amount above $20."
-             )
+      assert_element(
+        view,
+        "#flash-error",
+        "The reminder threshold must be $5, $10, $15 or $20, or a whole-dollar amount above $20."
+      )
 
       assert {:ok, setting} =
                Billing.get_auto_recharge_setting(wallet.organization_id, authorize?: false)
@@ -350,11 +351,11 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
 
       render_click(view, "save-auto-recharge", %{"auto_recharge" => %{"mode" => "reminder"}})
 
-      assert has_element?(
-               view,
-               "#flash-error",
-               "The reminder threshold must be $5, $10, $15 or $20, or a whole-dollar amount above $20."
-             )
+      assert_element(
+        view,
+        "#flash-error",
+        "The reminder threshold must be $5, $10, $15 or $20, or a whole-dollar amount above $20."
+      )
     end
 
     test "a crafted non-map payload is a no-op, never a crash", %{conn: conn} do
@@ -373,7 +374,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
         "auto_recharge" => %{"mode" => %{"deep" => "x"}}
       })
 
-      assert has_element?(view, "#flash-error", "Couldn't save the reminder settings.")
+      assert_element(view, "#flash-error", "Couldn't save the reminder settings.")
     end
 
     test "a non-round stored value prefills EMPTY with the exact-value hint", %{
@@ -427,7 +428,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
       |> element("#auto-recharge-form")
       |> render_submit(%{"auto_recharge" => %{"mode" => "off"}})
 
-      assert has_element?(view, "#flash-info", "Reminder settings saved.")
+      assert_element(view, "#flash-info", "Reminder settings saved.")
       assert has_element?(view, "[data-testid='auto-recharge-state']", "Reminders are off")
 
       assert {:ok, persisted} =
@@ -505,7 +506,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
         }
       })
 
-      assert has_element?(view, "#flash-info", "Reminder settings saved.")
+      assert_element(view, "#flash-info", "Reminder settings saved.")
 
       assert {:ok, setting} =
                Billing.get_auto_recharge_setting(wallet.organization_id, authorize?: false)
@@ -543,11 +544,11 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
         }
       })
 
-      assert has_element?(
-               view,
-               "#flash-error",
-               "The reminder threshold must be $5, $10, $15 or $20, or a whole-dollar amount above $20."
-             )
+      assert_element(
+        view,
+        "#flash-error",
+        "The reminder threshold must be $5, $10, $15 or $20, or a whole-dollar amount above $20."
+      )
     end
 
     test "an off-ladder amount is refused and names the ladder", %{conn: conn, wallet: wallet} do
@@ -563,11 +564,11 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
         }
       })
 
-      assert has_element?(
-               view,
-               "#flash-error",
-               "The top-up amount must be $5, $10, $15 or $20, or a whole-dollar amount above $20."
-             )
+      assert_element(
+        view,
+        "#flash-error",
+        "The top-up amount must be $5, $10, $15 or $20, or a whole-dollar amount above $20."
+      )
 
       assert {:ok, setting} =
                Billing.get_auto_recharge_setting(wallet.organization_id, authorize?: false)
@@ -736,7 +737,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
       # event — the seam is the authority.
       render_click(view, "add-payment-method", %{})
 
-      assert has_element?(view, "#flash-error", "billing country")
+      assert_element(view, "#flash-error", "billing country")
       refute_received(:provider_called_without_evidence)
     end
 
@@ -750,7 +751,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
 
       render_click(view, "add-payment-method", %{})
 
-      assert has_element?(view, "#flash-error", "Couldn't open the payment portal.")
+      assert_element(view, "#flash-error", "Couldn't open the payment portal.")
     end
 
     test "a staged arming save the domain refuses flashes and never stages", %{
@@ -776,7 +777,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
         }
       })
 
-      assert has_element?(view, "#flash-error", "Couldn't save the reminder settings.")
+      assert_element(view, "#flash-error", "Couldn't save the reminder settings.")
       refute has_element?(view, "[data-testid='auto-recharge-arm-confirm']")
 
       assert {:ok, persisted} = Billing.get_auto_recharge_setting(org_id, authorize?: false)
@@ -799,7 +800,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
         }
       })
 
-      assert has_element?(view, "#flash-error", "The reminder threshold must be")
+      assert_element(view, "#flash-error", "The reminder threshold must be")
       refute has_element?(view, "[data-testid='auto-recharge-arm-confirm']")
     end
 
@@ -821,7 +822,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
         }
       })
 
-      assert has_element?(view, "#flash-error", "Max charges per day must be between 1 and 6.")
+      assert_element(view, "#flash-error", "Max charges per day must be between 1 and 6.")
 
       # A crafted save missing the dials entirely hits the same arm —
       # the DOM always carries them on a real submit.
@@ -833,7 +834,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
         }
       })
 
-      assert has_element?(view, "#flash-error", "Max charges per day")
+      assert_element(view, "#flash-error", "Max charges per day")
 
       view
       |> element("#auto-recharge-form")
@@ -847,7 +848,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
         }
       })
 
-      assert has_element?(view, "#flash-error", "The decline limit must be between 2 and 5.")
+      assert_element(view, "#flash-error", "The decline limit must be between 2 and 5.")
 
       assert {:ok, persisted} = Billing.get_auto_recharge_setting(org_id, authorize?: false)
       assert persisted.daily_charge_cap == 2
@@ -875,7 +876,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
         }
       })
 
-      assert has_element?(view, "#flash-info", "Reminder settings saved.")
+      assert_element(view, "#flash-info", "Reminder settings saved.")
 
       assert {:ok, persisted} = Billing.get_auto_recharge_setting(org_id, authorize?: false)
       assert persisted.daily_charge_cap == 3
@@ -940,7 +941,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
       |> element("#arm-auto-confirm")
       |> render_click()
 
-      assert has_element?(view, "#flash-info", "Auto charging armed.")
+      assert_element(view, "#flash-info", "Auto charging armed.")
       assert has_element?(view, "[data-testid='auto-recharge-state']", "Auto charging armed")
 
       assert {:ok, armed} = Billing.get_auto_recharge_setting(org_id, authorize?: false)
@@ -983,7 +984,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
         }
       })
 
-      assert has_element?(view, "#flash-info", "Reminder settings saved.")
+      assert_element(view, "#flash-info", "Reminder settings saved.")
       refute has_element?(view, "[data-testid='auto-recharge-arm-confirm']")
 
       # A stale confirm event (crafted raw push — the button is gone
@@ -1015,7 +1016,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
       })
 
       refute has_element?(view, "[data-testid='auto-recharge-arm-confirm']")
-      assert has_element?(view, "#flash-error", "Couldn't save the reminder settings.")
+      assert_element(view, "#flash-error", "Couldn't save the reminder settings.")
 
       assert {:ok, persisted} = Billing.get_auto_recharge_setting(org_id, authorize?: false)
       assert persisted.mode == :off
@@ -1057,11 +1058,11 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
       |> element("#arm-auto-confirm")
       |> render_click()
 
-      assert has_element?(
-               view,
-               "#flash-error",
-               "The charge settings changed — review them and confirm again."
-             )
+      assert_element(
+        view,
+        "#flash-error",
+        "The charge settings changed — review them and confirm again."
+      )
 
       assert has_element?(view, "[data-testid='auto-recharge-arm-confirm']")
 
@@ -1086,7 +1087,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
       |> element("#arm-auto-confirm")
       |> render_click()
 
-      assert has_element?(view, "#flash-info", "Auto charging armed.")
+      assert_element(view, "#flash-info", "Auto charging armed.")
       assert {:ok, armed} = Billing.get_auto_recharge_setting(org_id, authorize?: false)
       assert armed.mode == :auto
     end
@@ -1124,7 +1125,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
       |> element("#arm-auto-confirm")
       |> render_click()
 
-      assert has_element?(view, "#flash-error", "Couldn't arm auto charging.")
+      assert_element(view, "#flash-error", "Couldn't arm auto charging.")
       refute has_element?(view, "[data-testid='auto-recharge-arm-confirm']")
 
       assert {:ok, persisted} = Billing.get_auto_recharge_setting(org_id, authorize?: false)
@@ -1150,7 +1151,7 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
         }
       })
 
-      assert has_element?(view, "#flash-error", "Couldn't save the reminder settings.")
+      assert_element(view, "#flash-error", "Couldn't save the reminder settings.")
 
       assert {:ok, persisted} = Billing.get_auto_recharge_setting(org_id, authorize?: false)
       assert persisted.daily_charge_cap == 2
