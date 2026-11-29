@@ -17,9 +17,9 @@ cd "$(dirname "$0")/.."
 
 workflow="${1:-.github/workflows/ci.yml}"
 
-# Jobs that never conclude on main (PR-only by their own if:) — the
-# gate must not need them. Extend only with a job that is skipped on
-# EVERY main trigger.
+# Jobs that never RUN on main (PR-only by their own if: — they
+# conclude there as "skipped") — the gate must not need them. Extend
+# only with a job that is skipped on EVERY main trigger.
 pr_only="linked-issues platform-image"
 
 # The deploy chain downstream of (and including) the gate, plus the
@@ -48,6 +48,16 @@ job_needs() {
   ' "$workflow"
 }
 
+# job_names — every job key in the workflow, one per line (the root
+# of the derivation: a lane defined but forgotten everywhere reds
+# here, not at the first deploy it misses). Anchored under jobs: —
+# the on: trigger keys (pull_request, push, workflow_dispatch) share
+# the two-space key shape but are not jobs.
+job_names() {
+  awk '/^jobs:$/ { on = 1; next }
+       on && /^  [a-z][a-z0-9-]*:$/ { sub(/:$/, "", $1); print $1 }' "$workflow"
+}
+
 # job_if <job> — the if: line of a job block (both target jobs carry
 # single-line ifs).
 job_if() {
@@ -71,15 +81,21 @@ excluded() {
 }
 
 expected_matrix() {
-  local wf_needs entry
-  wf_needs="$(job_needs wait-for-ci)"
-  [ -n "$wf_needs" ] ||
-    fail "no needs: list found for wait-for-ci — did the workflow shape change? (scripts/lint-deploy-needs.sh)"
-
   while IFS= read -r entry; do
     excluded "$entry" || printf '%s\n' "$entry"
-  done <<<"$wf_needs"
+  done <<<"$(job_names)"
 }
+
+# The pr_only list polices itself: every member's if must actually
+# look PR-only. A member re-scoped to also run on main would silently
+# escape the deploy gate — the exact drift this lint exists to catch.
+for job in $pr_only; do
+  pr_only_if="$(job_if "$job")"
+  [ -n "$pr_only_if" ] ||
+    fail "no if: found for $job — a pr_only member with no condition may run on main"
+  grep -qF 'pull_request' <<<"$pr_only_if" ||
+    fail "pr_only member '$job' does not look PR-only (its if must mention pull_request) — a main-running job in pr_only silently escapes the deploy gate"
+done
 
 wf_needs="$(job_needs wait-for-ci)"
 [ -n "$wf_needs" ] ||

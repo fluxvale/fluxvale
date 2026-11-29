@@ -19,7 +19,7 @@
 //     CURRENCY_GRACE_HOURS (stuck deploy / skipped jobs)
 //
 // Green when current, or when behind within grace (a deploy in flight:
-// merge → image → Flux bump → rollout is 15–35 min end to end). NB
+// merge → image → Flux bump → rollout is 30–60 min end to end). NB
 // "newest platform-carrying" dates commits touching apps/platform, but
 // the deploy trigger also fires on mise.toml/ci.yml changes — those
 // builds descend the newest platform commit too, and the ancestor

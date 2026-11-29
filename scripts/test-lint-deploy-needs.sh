@@ -22,6 +22,7 @@ jobs:
     if: github.event_name == 'pull_request'
   platform-image:
     needs: [check-changes, platform]
+    if: github.event_name == 'pull_request' && needs.check-changes.outputs.platform == 'true'
   matrix-green:
     needs: [check-changes, platform, cli-gates]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
@@ -43,6 +44,7 @@ sed 's/needs: \[check-changes, platform, cli-gates\]/needs: [check-changes, plat
 sed 's/needs: \[check-changes, matrix-green\]/needs: [check-changes, platform]/' "$tmp/ok.yml" >"$tmp/deploy-rewidened.yml"
 sed "s/if: \${{ !cancelled() && github.ref == 'refs\/heads\/main' }}/if: \${{ github.ref == 'refs\/heads\/main' }}/" "$tmp/ok.yml" >"$tmp/weakened-if.yml"
 sed '/platform-image, matrix-green,/s/matrix-green, //' "$tmp/ok.yml" >"$tmp/umbrella-miss.yml"
+sed "/^  linked-issues:\$/,/^  platform-image:\$/ s/if: github.event_name == 'pull_request'/if: github.event_name == 'push'/" "$tmp/ok.yml" >"$tmp/pr-only-unscoped.yml"
 
 pass=0
 failed=0
@@ -76,6 +78,7 @@ expect_fail "a lane missing from matrix-green's needs" "$tmp/missing-lane.yml" "
 expect_fail "deploy-image re-widened past the gate" "$tmp/deploy-rewidened.yml" "must need matrix-green"
 expect_fail "the gate's if lost its status function" "$tmp/weakened-if.yml" "!cancelled()"
 expect_fail "the umbrella forgot the gate" "$tmp/umbrella-miss.yml" "must list matrix-green"
+expect_fail "a pr_only member that runs on main" "$tmp/pr-only-unscoped.yml" "pr_only member 'linked-issues'"
 
 if [ "$failed" -gt 0 ]; then
   echo "FAIL  $failed of $((pass + failed)) cases failed"
