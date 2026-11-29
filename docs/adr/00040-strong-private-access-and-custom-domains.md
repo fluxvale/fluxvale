@@ -972,9 +972,12 @@ for its own `instance_url_env`** (Vikunja 2.8.0 ships
 composes the stand-in when no address derives; the address-event sync
 (Am. 7's seam) overwrites it when an address lands and hands it back
 when the last address stops serving — an app that was told a stand-in
-at create is never left untold. The stand-in is always the version's
-`default_env_vars` value, never a user-set value (the key stays
-platform-computed or the version's own).
+at create is never left untold. The stand-in the sync hands back is
+always the version's `default_env_vars` value, never a user-set one.
+A user value for the key set at create rides the row env above the
+operator default (the create path's merge order, unchanged); the
+first live address overwrites it, and the hand-back never restores
+it. From then on the key is platform-computed or the version's own.
 
 **The why:** upstream apps that exit at boot without the setting —
 Vikunja 2.8.0's `service.publicurl is required when cors.enable is
