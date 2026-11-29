@@ -441,6 +441,44 @@ defmodule FluxVale.Infrastructure.AccessDomain.ChangesTest do
       assert AccessDomain.get_by_id!(domain.id, authorize?: false).state == :suspended
     end
 
+    test "a failed re-arm in the public-only resume removes the public routes", %{
+      org: org,
+      owner: owner
+    } do
+      domain = verified_domain!(owner)
+      instance = AccessFixtures.public_instance!(org, owner)
+
+      InstanceHostname.mint!(
+        %{instance_id: instance.id, access_domain_id: domain.id, label: "sso"},
+        authorize?: false
+      )
+
+      {:ok, suspended} = AccessDomain.mark_suspended(domain, authorize?: false)
+
+      # The SUSPENSION's own public-none walk already sent its message —
+      # drain it so the resume assertions below see only the
+      # compensation's.
+      assert_received {:public_removed, _, _}
+
+      # The re-arm fails mid-walk (the mirror of the claim-failure
+      # shape: the public-only resume has no claim to fail, so the
+      # failure is the re-arm's own)...
+      stub(EdgeRoutes, :apply_public_for_status, fn _kc, _instance ->
+        {:error, :cluster_down}
+      end)
+
+      assert {:error, _reason} = AccessDomain.resume(suspended, actor: owner)
+
+      # ...and the compensation removes the public routes the walk had
+      # armed before failing.
+      assert_received {:public_removed, removed_id, domain_id}
+      assert removed_id == instance.id
+      assert domain_id == domain.id
+
+      # Consistent-dark: the row stays :suspended — the retry re-arms.
+      assert AccessDomain.get_by_id!(domain.id, authorize?: false).state == :suspended
+    end
+
     test "a public-only resume with no cluster kubeconfig fails closed", %{org: org, owner: owner} do
       domain = verified_domain!(owner)
       instance = AccessFixtures.public_instance!(org, owner)

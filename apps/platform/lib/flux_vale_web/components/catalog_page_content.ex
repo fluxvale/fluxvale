@@ -63,7 +63,7 @@ defmodule FluxValeWeb.CatalogPageContent do
         title: gettext("Free HTTPS, your own domain"),
         body:
           gettext(
-            "Every instance gets a fluxvale.app address and a certificate. Custom domains ride the private-access lane."
+            "Every instance gets a fluxvale.app address and a certificate. Custom domains work for both: private apps on your tailnet, public apps on the internet."
           )
       },
       %{

@@ -484,9 +484,10 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
   # set_pocket_id_key/deploy_instance stance for those strings)
   # ------------------------------------------------------------------
 
-  # The instance's public URL — the same derivation the deployer seeds
-  # APP_URL from and the wizard's offer copy shows. No trailing slash
-  # (an API base URL).
+  # The issuer the wiring dials — the instance's DEFAULT hostname,
+  # deliberately: it always serves, and the app itself is told its live
+  # address (`InstanceEnvDerived` — the callback below registers that
+  # live address, not this dial). No trailing slash (an API base URL).
   defp base_url(%Instance{slug: slug}) do
     "https://#{slug}.#{Application.fetch_env!(:flux_vale, :instances_base_domain)}"
   end

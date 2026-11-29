@@ -256,7 +256,11 @@ defmodule FluxVale.Infrastructure.Operations.DeployInstance do
   # for both env keys): the OLDEST live custom address wins when one
   # exists (created_at, then id), else the default hostname when LIVE on
   # a CLAIMED domain (`:verified`/`:needs_attention` + claimed on the
-  # org's gateway). The host-allowlist entry (`host_allowlist_env`,
+  # org's gateway). The public arm's rule (ADR-0040 Am. 8): a PUBLIC
+  # row's URL is its oldest live custom address with NO claim at all —
+  # the public arm needs no gateway — and the default needs none either,
+  # because a public row's default always serves. The host-allowlist
+  # entry (`host_allowlist_env`,
   # Django-class ALLOWED_HOSTS) carries every serving hostname. The env
   # lands on the first deploy that finds the conditions true; the sync
   # hook (a later slice) re-decides on address events through ADR-0052's

@@ -1848,6 +1848,31 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
                "the app is told it, and a running app restarts to pick it up"
     end
 
+    test "the page's canonical address is the one the app is told", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      pending = create_instance!(version, user)
+
+      instance =
+        pending
+        |> InstanceFixtures.pin!(namespace: "fluxvale-app-#{pending.id}")
+        |> InstanceFixtures.walk_to!(:running)
+
+      domain = verified_custom_domain!(instance, user)
+      _hostname = custom_hostname!(instance, domain, "git")
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      # #929: the header and the Open link read the SAME derivation the
+      # app is told — the live custom address, not the default hostname.
+      url = "https://git.#{domain.domain}/"
+
+      assert has_element?(view, "[data-testid=instance-url]", url)
+      assert render(element(view, "[data-testid=open-instance]")) =~ url
+    end
+
     test "a verified but unclaimed domain names the fix; claiming clears it", %{
       conn: conn,
       user: user,

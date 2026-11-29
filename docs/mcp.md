@@ -237,6 +237,15 @@ the enforcement, so mint the union):
 
 ## Tool-surface changelog
 
+### 2026-11-27 — the custom_domain tool's docs cover public serving (#929)
+
+- No tool behavior changed — the platform's serving rule did: a public
+  instance's custom address now serves on the public internet (one
+  proxied Cloudflare host record at the platform origin), and the app
+  is told that address. The tool description and the public docs
+  describe both planes; the tool's own actions, scopes, and the
+  domain-level `live` verdict (gateway/claim posture) are unchanged.
+
 ### 2026-11-15 — organization scope (#784)
 
 - The organization routes now ride a scope: reads need

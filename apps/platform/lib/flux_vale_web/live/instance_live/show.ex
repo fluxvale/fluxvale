@@ -21,6 +21,7 @@ defmodule FluxValeWeb.InstanceLive.Show do
   alias FluxVale.Infrastructure.BackupRun
   alias FluxVale.Infrastructure.Instance
   alias FluxVale.Infrastructure.InstanceHostname
+  alias FluxVale.Infrastructure.Operations.InstanceEnvDerived
   alias FluxVale.Infrastructure.PocketIdCustody
   alias FluxVale.Infrastructure.PocketIdWiring
   alias FluxVale.Infrastructure.StorageRequest
@@ -520,8 +521,10 @@ defmodule FluxValeWeb.InstanceLive.Show do
               </div>
 
               <p class="text-sm text-ink-subtle">
-                A custom address serves when its domain is verified and claimed by your
-                gateway, and this instance is private and attached to it. Until then the
+                A custom address serves when its domain is verified and this instance is
+                public, or private and attached to a gateway that has claimed the domain.
+                Public addresses serve on the public internet (you add one proxied
+                Cloudflare record); private ones serve only on your tailnet. Until then the
                 address is recorded here and serves nothing yet. When an address serves,
                 the app is told it, and a running app restarts to pick it up.
               </p>
@@ -2586,8 +2589,17 @@ defmodule FluxValeWeb.InstanceLive.Show do
 
   defp apply_exposure(socket, _instance, _unknown), do: {:noreply, socket}
 
+  # The page's canonical address — the SAME derivation the app is told
+  # (#929): the oldest live custom address, else the default. The
+  # default fallback keeps the public header honest if the derivation
+  # ever answers nil.
   defp instance_url(instance) do
-    "https://#{instance.slug}.#{Application.fetch_env!(:flux_vale, :instances_base_domain)}/"
+    # coveralls-ignore-start - defensive: a public row's default always
+    # serves, so no test can drive the fallback arm.
+    InstanceEnvDerived.instance_url(instance) ||
+      "https://#{instance.slug}.#{Application.fetch_env!(:flux_vale, :instances_base_domain)}/"
+
+    # coveralls-ignore-stop
   end
 
   # #273 §4.2: the exposure card's three-state inputs. The pairing row
