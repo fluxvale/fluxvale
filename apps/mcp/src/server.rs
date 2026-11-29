@@ -538,7 +538,9 @@ the tailnet through the gateway's claim. `action` is \
 a domain (pending until certificate issuance); verify re-reads one \
 domain's state (issuance is the only verifier and this action triggers \
 nothing); delete removes the row (the server refuses a domain still \
-serving hostnames). Every row carries `live` (serving right now), \
+serving hostnames). Every row carries `live` (serving right now — the \
+domain verdict reads the private lane's claim posture, so a public \
+instance's address serves regardless of its row's claim state), \
 `healthy` (the certificate/registration is untroubled — `live` is what \
 says it serves), and a machine-readable `serving.reason_code`: `platform`, \
 `pending`, `failed`, `needs_attention`, `suspended`, `no_gateway`, \

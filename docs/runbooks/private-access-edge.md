@@ -73,10 +73,12 @@ curl -sS --connect-timeout 8 https://<public-custom-name>/    # answers
 curl -sS --connect-timeout 8 https://<private-sibling-name>/  # fails to resolve
 ```
 
-An empty dig for the public name, or any answer for the private one, is a
-drift leak: read the platform log and let the verify pass's drift limb
-(`VerifyAccessDomains`, ~15-minute cadence) converge before touching routes
-by hand.
+A missing public record, or any public answer for a private name, is
+customer-managed DNS — fix the zone first; no platform route work repairs
+either. A record that resolves while the public name still does not answer
+is a route failure: read the platform log and let the verify pass's drift
+limb (`VerifyAccessDomains`, ~15-minute cadence) converge before touching
+routes by hand.
 
 ## Rollback
 

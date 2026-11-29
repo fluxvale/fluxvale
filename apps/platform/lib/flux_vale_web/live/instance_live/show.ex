@@ -57,6 +57,10 @@ defmodule FluxValeWeb.InstanceLive.Show do
           socket
           |> assign(
             instance: instance,
+            # #929: the page's canonical address is an assign (never a
+            # template-time derivation call), recomputed by every
+            # addressing event this page handles.
+            canonical_url: instance_url(instance),
             admin?: ActorIsPlatformAdmin.platform_admin?(user),
             always_on_confirm: always_on_confirm(instance),
             dav_password: nil,
@@ -155,13 +159,17 @@ defmodule FluxValeWeb.InstanceLive.Show do
                   <p :if={@instance.exposure == :public} class="min-w-0" data-testid="instance-url">
                     <span class="inline-flex min-w-0 items-center gap-2 rounded-full border border-line bg-panel px-3 py-1 font-mono text-xs text-ink-muted [overflow-wrap:anywhere]">
                       <span class="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
-                      {instance_url(@instance)}
+                      {@canonical_url}
                     </span>
                   </p>
                 </div>
                 <div class="flex shrink-0 flex-col items-end gap-1 pb-1">
                   <div class="flex flex-wrap gap-2">
-                    <.action_buttons instance={@instance} panel_open={@resize_open} />
+                    <.action_buttons
+                      instance={@instance}
+                      canonical_url={@canonical_url}
+                      panel_open={@resize_open}
+                    />
                   </div>
                   <%!-- #493: the guided stop→resize start — the button
                   stops now; the panel opens when the row lands :stopped
@@ -1069,6 +1077,7 @@ defmodule FluxValeWeb.InstanceLive.Show do
   # Lifecycle controls gated by the state machine's legal transitions —
   # the actions enforce the same, this is presentation.
   attr(:instance, :any, required: true)
+  attr(:canonical_url, :string, required: true)
   attr(:panel_open, :boolean, default: false)
 
   defp action_buttons(assigns) do
@@ -1096,7 +1105,7 @@ defmodule FluxValeWeb.InstanceLive.Show do
     <.button
       :if={@instance.status in [:running, :sleeping] and @instance.exposure == :public}
       size="sm"
-      href={instance_url(@instance)}
+      href={@canonical_url}
       target="_blank"
       rel="noopener"
       data-testid="open-instance"
@@ -2590,16 +2599,16 @@ defmodule FluxValeWeb.InstanceLive.Show do
   defp apply_exposure(socket, _instance, _unknown), do: {:noreply, socket}
 
   # The page's canonical address — the SAME derivation the app is told
-  # (#929): the oldest live custom address, else the default. The
-  # default fallback keeps the public header honest if the derivation
-  # ever answers nil.
+  # (#929): the oldest live custom address, else the default. This is
+  # the @canonical_url assign's one computation (mount, assign_instance's
+  # broadcast re-reads and toggle, the hostname refresh) — the template
+  # reads the assign, so the header and the Open link can never render a
+  # stale address. The fallback arms the private shapes: an unattached
+  # private row derives nil, and the default hostname is what the page
+  # presents.
   defp instance_url(instance) do
-    # coveralls-ignore-start - defensive: a public row's default always
-    # serves, so no test can drive the fallback arm.
     InstanceEnvDerived.instance_url(instance) ||
       "https://#{instance.slug}.#{Application.fetch_env!(:flux_vale, :instances_base_domain)}/"
-
-    # coveralls-ignore-stop
   end
 
   # #273 §4.2: the exposure card's three-state inputs. The pairing row
@@ -2688,7 +2697,11 @@ defmodule FluxValeWeb.InstanceLive.Show do
   defp claimed_domain_names(_gateway), do: []
 
   defp refresh_hostnames(socket) do
-    assign_hostnames(socket, socket.assigns.instance, socket.assigns.current_user)
+    socket
+    |> assign_hostnames(socket.assigns.instance, socket.assigns.current_user)
+    # The mint/remove re-derive the canonical address with the new rows
+    # (the #929 staleness finding).
+    |> assign(canonical_url: instance_url(socket.assigns.instance))
   end
 
   defp hostname_form(domains) do
@@ -3133,6 +3146,9 @@ defmodule FluxValeWeb.InstanceLive.Show do
       assign(socket,
         instance: instance,
         always_on_confirm: always_on_confirm(instance),
+        # The broadcast re-reads and the toggle re-derive the canonical
+        # address with the row (the #929 staleness finding).
+        canonical_url: instance_url(instance),
         rates: rates_for(instance)
       )
 

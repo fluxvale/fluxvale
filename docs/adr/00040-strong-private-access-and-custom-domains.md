@@ -948,7 +948,7 @@ accepts.
 **§6's host-CNAME sketch is superseded by the proxied-A-at-origin
 shape.** The host record the customer adds is a proxied A at the
 origin, not a CNAME: the origin is Cloudflare-only by firewall
-(live-tested Nov 27 by the PA), a proxied CNAME whose target is itself
+(measured live on Nov 27), a proxied CNAME whose target is itself
 proxied is the orange-to-orange case Cloudflare does not reliably
 serve, and a plain CNAME from a non-Cloudflare zone resolves to edge
 IPs that answer no unknown SNI. The `_acme-challenge` CNAME stays
