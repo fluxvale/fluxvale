@@ -553,6 +553,15 @@
           # mount.
           default_env_vars:
             VIKUNJA_FILES_BASEPATH: /db/files
+            # #937: Vikunja 2.8.0 exits at boot without service.publicurl
+            # when cors.enable is true (upstream PR #1351), so a private
+            # instance deployed before it has an address crash-loops. This
+            # stand-in — the app's own interface default — lets it boot;
+            # the deploy overwrites it with the instance's real URL when
+            # one derives, and the address-event sync rewrites it when an
+            # address lands (ADR-0040 Amendment 7). The sync also reverts
+            # to it when the last address stops serving (Amendment 9).
+            VIKUNJA_SERVICE_PUBLICURL: http://localhost:3456/
           # No first-run contract (ADR-0034 leaves the contract
           # optional per app — the Vaultwarden shape): a fresh instance
           # is usable out of the box, registration open. There is no
