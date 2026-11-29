@@ -8,7 +8,11 @@ defmodule FluxVale.Feedback.PostStatusEmailTest do
   # (all six status phrases, the punctuation rule) live in mailer_test
   # (the deliver_* split).
 
-  use FluxVale.DataCase, async: true
+  # Not async: the authorless-row test opens the global Logger level
+  # to capture the info line — a node-global; a parallel module's
+  # on_exit restore can land inside the window and drop the line at
+  # the primary filter (the poll_device_code_test posture).
+  use FluxVale.DataCase, async: false
   use Mimic
 
   setup :verify_on_exit!
