@@ -964,6 +964,35 @@ callback follows the same derivation, so a public instance's wiring
 registers at its custom address; an already-wired client keeps the old
 callback until the wiring is re-run (Am. 7's one manual step).
 
+## Amendment 9 (2026-11-29): the stand-in address
+
+**A catalog version may ship a stand-in value in its `default_env_vars`
+for its own `instance_url_env`** (Vikunja 2.8.0 ships
+`VIKUNJA_SERVICE_PUBLICURL = http://localhost:3456/`). The deploy
+composes the stand-in when no address derives; the address-event sync
+(Am. 7's seam) overwrites it when an address lands and hands it back
+when the last address stops serving — an app that was told a stand-in
+at create is never left untold. The stand-in is always the version's
+`default_env_vars` value, never a user-set value (the key stays
+platform-computed or the version's own).
+
+**The why:** upstream apps that exit at boot without the setting —
+Vikunja 2.8.0's `service.publicurl is required when cors.enable is
+true` (their PR #1351, `cors.enable` on by default). This amends
+Am. 7's "and nothing otherwise" for versions that ship a default: a
+private app with no address now boots on the stand-in instead of
+crash-looping (the #937 incident: `starting` with no explanation, and
+a crash-loop page, until the first address arrives).
+
+**The trade, stated honestly:** while the stand-in is live the app
+believes a localhost URL — its own local interface default. Links
+minted against it (share links, mail) go nowhere, but the instance is
+unreachable while no address serves, so nobody receives them; the
+moment an address exists the real one overwrites the stand-in
+(live-proven: within seconds of attach). Versions that ship no default
+keep Am. 7's behavior unchanged. Tracked as
+[#937](https://github.com/fluxvale/fluxvale/issues/937).
+
 ## References
 
 - Source-pinned facts: `tailscale/tailscale` `ipn/ipnlocal/serve.go`
