@@ -52,11 +52,20 @@ defmodule FluxVale.Markdown do
   Renders a markdown body to HTML once, at load: CommonMark + GFM
   tables/strikethrough/tasklist/autolink — comrak's safe default (raw
   HTML in bodies never reaches the DOM), no client-side highlighting.
+  Headings carry GitHub-style ids, so fragment links resolve.
   """
   @spec render(String.t()) :: String.t()
   def render(body) do
     MDEx.to_html!(body,
-      extension: [table: true, strikethrough: true, tasklist: true, autolink: true]
+      extension: [
+        table: true,
+        strikethrough: true,
+        tasklist: true,
+        autolink: true,
+        # Empty prefix: GitHub-parity heading ids (a non-empty prefix
+        # desyncs the id from the anchor href).
+        header_id_prefix: ""
+      ]
     )
   end
 end
