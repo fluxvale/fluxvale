@@ -223,7 +223,7 @@ the enforcement, so mint the union):
 | `instances_resize` | Stopped-first re-allocation: stop (when running), resize, start; previous/new allocation and the platform's price quote in the response | `instances:write` | — |
 | `instances_destroy` | Destroy an instance and all its data | `instances:write` | confirm-gated |
 | `gateway` | The org's access gateway: `status`, `attach`, `detach`; attach returns the pairing row, detach the result, both with the re-read status (`status_error` if that read failed) | `gateways:read` + `gateways:write` for attach/detach, `organizations:read` for the org resolve | — |
-| `custom_domain` | `list`, `create`, `verify`, `delete` over the org's custom domains; every row carries `live` (serving now — the domain verdict reads the private lane's claim posture, so a public instance's address serves regardless of its row's claim state), `healthy` (certificate/registration untroubled — `live` says it serves), and a `reason_code` (`platform`/`pending`/`failed`/`needs_attention`/`suspended`/`no_gateway`/`no_api_token`/`unclaimed`/`claimed`/`gateway_not_serving`/`removed`/`unknown`) | `gateways:read` + `gateways:write` for create/delete, `organizations:read` for the org resolve | — |
+| `custom_domain` | `list`, `create`, `verify`, `delete` over the org's custom domains; every row carries `live` (an address under it serves now — a public instance's address on the public internet, or an attached private instance's on the tailnet through the gateway's active claim), `healthy` (certificate/registration untroubled — `live` says it serves), a `reason_code` (`platform`/`pending`/`failed`/`needs_attention`/`suspended`/`no_gateway`/`no_api_token`/`unclaimed`/`claimed`/`public_serving`/`no_serving_addresses`/`gateway_not_serving`/`removed`/`unknown`), and `serving.planes` (the per-plane verdict); `no_serving_addresses` means the domain is verified and claimed but no instance holds a live address under it yet — the next step is to add an address | `gateways:read` + `gateways:write` for create/delete, `organizations:read` for the org resolve | — |
 | `sso` | Wire an instance to the org's Pocket ID (`connect`) and read the wiring back (`status`); identifiers only, never the minted secret; a non-404 read-back failure rides as `status_error` beside the committed row (a 404 is an invisible row, not an error) | `instances:read` + `instances:write` for connect | — |
 | `backups_status` | An instance's backup settings + latest run | `instances:read` + `backups:read` (the instance read gates first — the runs list alone can't name a foreign id) | — |
 | `backups_configure` | Save the backup destination (identifiers only) | `backups:write` | — |
@@ -236,6 +236,12 @@ the enforcement, so mint the union):
 | `topup` | The panel's top-up URL — a pointer for the human, no API call | any | — |
 
 ## Tool-surface changelog
+
+### 2026-11-29 — the custom_domain verdict reads both planes (#935)
+
+- `live` is two-plane: an address under the domain serves when a public instance's custom address answers on the public internet or an attached private instance's answers on the tailnet — the custom-domains guide's rule, so the field no longer says "not serving" for a domain whose public addresses answer (#935's gap).
+- New reason codes: `public_serving` (the public lane carries the answer) and `no_serving_addresses` (routable, claimed, but no instance holds a live address under it yet — the next step is to add an address on an instance; a claimed empty domain reported `live` before). Every other code keeps its meaning; rows carry the per-plane breakdown in `serving.planes`.
+- The platform's access-domain rows carry `public_serving` and `private_serving` under `gateways:read`; a platform without them keeps the old private-lane verdict.
 
 ### 2026-11-27 — the custom_domain tool's docs cover public serving (#929)
 

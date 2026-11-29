@@ -765,27 +765,34 @@ fn domain_state(row: &Value) -> &str {
     row.get("state").and_then(Value::as_str).unwrap_or("")
 }
 
-/// The serving verdict. `live` is whether the domain serves right now;
-/// `reason_code` names why (or how). Resolution order: platform kind,
-/// blocking states, gateway read failure, gateway presence, gateway
-/// serving state, the claim (proof the token worked, checked before
-/// the nullable token stamp), the token stamp, then unclaimed.
-/// `needs_attention` keeps serving while its retained claim is active
-/// — the cert is still valid and the routes still stand — so its live
-/// value follows the claim rather than the state; `healthy` stays
-/// false.
+/// The serving verdict, two-plane: `live` is whether an address under
+/// the domain serves right now — a public instance's address on the
+/// public internet, or an attached private instance's on the tailnet
+/// through the gateway's active claim. Resolution order: platform
+/// kind, blocking states, then for the verified/healing rows the
+/// private gate (gateway read failure, gateway presence, serving
+/// state, the claim — proof the token worked, checked before the
+/// nullable token stamp) beside the row's own plane fields. Rows
+/// predating the plane fields keep today's verdicts: absent
+/// `public_serving` reads false, absent `private_serving` reads true.
+/// `needs_attention` keeps serving while either plane carries it — the
+/// cert is still valid and the routes still stand — so its live value
+/// follows the planes rather than the state; `healthy` stays false.
 fn domain_serving(
     row: &Value,
     gateway: Option<&Value>,
     gateway_error: Option<&str>,
-) -> (&'static str, &'static str, bool) {
+) -> (&'static str, &'static str, bool, (bool, bool)) {
     // The platform row is fleet-served (the wildcard already covers
-    // it); it is never claimed and has no issuance to wait on.
+    // it); it is never claimed and has no issuance to wait on. The
+    // plane breakdown does not apply to it — the reason explains the
+    // serving.
     if row.get("kind").and_then(Value::as_str) == Some("platform") {
         return (
             "platform",
             "the platform domain is served by the fleet wildcard; instance addresses use it directly",
             true,
+            (false, false),
         );
     }
 
@@ -794,66 +801,116 @@ fn domain_serving(
             "pending",
             "verification is certificate issuance; no certificate is issued yet",
             false,
+            (false, false),
         ),
         "failed" => (
             "failed",
             "issuance did not complete — remove the row and re-register after fixing the DNS delegation",
             false,
+            (false, false),
         ),
         "suspended" => (
             "suspended",
             "the domain is parked and serves nothing",
             false,
+            (false, false),
         ),
         "verified" | "needs_attention" => {
-            if gateway_error.is_some() {
-                return (
+            let healing = domain_state(row) == "needs_attention";
+            let public_plane = row
+                .get("public_serving")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            // The private gate, exactly today's chain: the gateway
+            // read, the gateway's presence, its serving state, then the
+            // claim. The gate's stop names the negative reason when the
+            // public plane does not carry the row.
+            let gate = match (gateway_error, gateway) {
+                (Some(_), _) => Err((
                     "unknown",
                     "the gateway status could not be read; the serving state is unknown",
-                    false,
-                );
-            }
-            let Some(gateway) = gateway else {
-                return (
+                )),
+                (None, None) => Err((
                     "no_gateway",
                     "the organization has no access gateway to claim the domain",
-                    false,
-                );
-            };
-            if gateway["state"].as_str() != Some("active") {
-                return (
+                )),
+                (None, Some(g)) if g["state"].as_str() != Some("active") => Err((
                     "gateway_not_serving",
                     "the organization's gateway is not serving right now, so its retained claim cannot route",
-                    false,
-                );
-            }
-            let live = claimed(gateway, row);
-            if domain_state(row) == "needs_attention" {
+                )),
+                (None, Some(g)) => Ok((g, claimed(g, row))),
+            };
+            let private_plane = matches!(gate, Ok((_, true)))
+                && row
+                    .get("private_serving")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true);
+            let live = public_plane || private_plane;
+            let planes = (public_plane, private_plane);
+            if live {
+                if healing {
+                    return (
+                        "needs_attention",
+                        "the certificate is not ready; the domain serves only while its retained claim is active or its public addresses answer",
+                        true,
+                        planes,
+                    );
+                }
+                if private_plane {
+                    return (
+                        "claimed",
+                        "the gateway has claimed the domain; hostnames under it serve from private attached instances",
+                        true,
+                        planes,
+                    );
+                }
                 return (
-                    "needs_attention",
-                    "the certificate is not ready; the domain serves only while its retained claim is active",
-                    live,
+                    "public_serving",
+                    "a public instance's address under this domain serves on the public internet",
+                    true,
+                    planes,
                 );
             }
-            match live {
-                true => (
-                    "claimed",
-                    "the gateway has claimed the domain; hostnames under it serve from private attached instances",
-                    true,
-                ),
-                false if gateway["api_token_set"].as_bool() == Some(false) => (
-                    "no_api_token",
-                    "the gateway holds no Tailscale API token, so the domain cannot be claimed",
+            match gate {
+                Err((code, reason)) => (code, reason, false, planes),
+                Ok((_, true)) => (
+                    "no_serving_addresses",
+                    "the domain is verified and claimed, but no instance holds a live address under it yet; add an address on an instance to make the domain serve",
                     false,
+                    planes,
                 ),
-                false => (
-                    "unclaimed",
-                    "the certificate is issued, but the gateway has not claimed the domain; claiming is not a self-serve surface yet",
-                    false,
-                ),
+                Ok((g, false)) => {
+                    if g["api_token_set"].as_bool() == Some(false) {
+                        (
+                            "no_api_token",
+                            "the gateway holds no Tailscale API token, so the domain cannot be claimed",
+                            false,
+                            planes,
+                        )
+                    } else if healing {
+                        (
+                            "needs_attention",
+                            "the certificate is not ready; the domain serves only while its retained claim is active or its public addresses answer",
+                            false,
+                            planes,
+                        )
+                    } else {
+                        (
+                            "unclaimed",
+                            "the certificate is issued, but the gateway has not claimed the domain; claiming is not a self-serve surface yet",
+                            false,
+                            planes,
+                        )
+                    }
+                }
             }
         }
-        _ => ("unknown", "the domain is not serving", false),
+        _ => (
+            "unknown",
+            "the domain is not serving",
+            false,
+            (false, false),
+        ),
     }
 }
 
@@ -867,7 +924,8 @@ fn claimed(gateway: &Value, row: &Value) -> bool {
 }
 
 fn annotate_domain(mut row: Value, gateway: Option<&Value>, gateway_error: Option<&str>) -> Value {
-    let (reason_code, reason, live) = domain_serving(&row, gateway, gateway_error);
+    let (reason_code, reason, live, (public_plane, private_plane)) =
+        domain_serving(&row, gateway, gateway_error);
     let verified = domain_state(&row) == "verified";
     let healthy = matches!(reason_code, "platform") || verified;
     if let Value::Object(map) = &mut row {
@@ -876,7 +934,13 @@ fn annotate_domain(mut row: Value, gateway: Option<&Value>, gateway_error: Optio
         map.insert("live".to_string(), json!(live));
         map.insert(
             "serving".to_string(),
-            json!({"live": live, "healthy": healthy, "reason_code": reason_code, "reason": reason}),
+            json!({
+                "live": live,
+                "healthy": healthy,
+                "reason_code": reason_code,
+                "reason": reason,
+                "planes": {"public": public_plane, "private": private_plane},
+            }),
         );
     }
     row
@@ -899,7 +963,13 @@ fn annotate_removed(mut row: Value) -> Value {
         map.insert("healthy".to_string(), json!(false));
         map.insert(
             "serving".to_string(),
-            json!({"live": false, "healthy": false, "reason_code": "removed", "reason": "the domain row is gone"}),
+            json!({
+                "live": false,
+                "healthy": false,
+                "reason_code": "removed",
+                "reason": "the domain row is gone",
+                "planes": {"public": false, "private": false},
+            }),
         );
     }
     row
