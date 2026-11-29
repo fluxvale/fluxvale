@@ -109,7 +109,15 @@ defmodule FluxValeWeb.Api.AccessDomainRouteTest do
       attr_keys = Map.keys(row["attributes"])
 
       assert MapSet.new(attr_keys) ==
-               MapSet.new(["dns_records", "domain", "kind", "organization_id", "state"])
+               MapSet.new([
+                 "dns_records",
+                 "domain",
+                 "kind",
+                 "organization_id",
+                 "state",
+                 "public_serving",
+                 "private_serving"
+               ])
 
       # cert_secret_ref is an internal k8s object name — never API
       # surface.
@@ -309,7 +317,15 @@ defmodule FluxValeWeb.Api.AccessDomainRouteTest do
       one_keys = Map.keys(one["attributes"])
 
       assert MapSet.new(one_keys) ==
-               MapSet.new(["dns_records", "domain", "kind", "organization_id", "state"])
+               MapSet.new([
+                 "dns_records",
+                 "domain",
+                 "kind",
+                 "organization_id",
+                 "state",
+                 "public_serving",
+                 "private_serving"
+               ])
 
       refute Map.has_key?(one["attributes"], "cert_secret_ref")
     end
