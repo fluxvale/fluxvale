@@ -430,7 +430,12 @@ defmodule FluxVale.Seeds.CatalogSeedTest do
       # Single-volume shape: the image presets /db/vikunja.db, so the
       # PVC lands at /db with attachments redirected under it.
       assert version.storage_mount_path == "/db"
-      assert version.default_env_vars == %{"VIKUNJA_FILES_BASEPATH" => "/db/files"}
+
+      assert version.default_env_vars == %{
+               "VIKUNJA_FILES_BASEPATH" => "/db/files",
+               "VIKUNJA_SERVICE_PUBLICURL" => "http://localhost:3456/"
+             }
+
       # CORS requires service.publicurl (the ROOT_URL pattern).
       assert version.instance_url_env == "VIKUNJA_SERVICE_PUBLICURL"
       assert version.oidc_callback_path == "/auth/openid/pocketid"
