@@ -10,7 +10,14 @@ defmodule FluxVale.TestSupport.LiveViewAssertions do
   render path).
 
   Use for `assert` sites only — never `refute`: polling a refute
-  weakens it.
+  weakens it. The trade is deliberate: a strict assert pinned the
+  flash to the event reply's own render, while the poll accepts any
+  later push inside the deadline — a regression that moves a flash
+  off the event reply would pass for up to the deadline instead of
+  failing (the DOM dump narrows that on the next red). Only the two
+  billing files ride this today; other flash asserts stay strict
+  until the unpinned transient recurs. The text-less 3-arity is the
+  same surface `has_element?/3` offers and stays.
   """
 
   import ExUnit.Assertions, only: [flunk: 1]
@@ -32,14 +39,14 @@ defmodule FluxVale.TestSupport.LiveViewAssertions do
     if has_element?(view, selector, text) do
       :ok
     else
-      poll_element(view, selector, text, deadline)
+      poll_element(view, selector, text, deadline, deadline_ms)
     end
   end
 
-  defp poll_element(view, selector, text, deadline) do
+  defp poll_element(view, selector, text, deadline, deadline_ms) do
     if System.monotonic_time(:millisecond) >= deadline do
       flunk("""
-      expected #{describe(selector, text)} within #{@default_deadline_ms}ms — last render:
+      expected #{describe(selector, text)} within #{deadline_ms}ms — last render:
 
       #{render(view)}
       """)
@@ -50,7 +57,7 @@ defmodule FluxVale.TestSupport.LiveViewAssertions do
     if has_element?(view, selector, text) do
       :ok
     else
-      poll_element(view, selector, text, deadline)
+      poll_element(view, selector, text, deadline, deadline_ms)
     end
   end
 
