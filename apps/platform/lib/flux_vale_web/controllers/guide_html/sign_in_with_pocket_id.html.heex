@@ -27,14 +27,15 @@
     <.card class="space-y-4">
       <h2 class="text-base font-medium text-ink">Deploy Pocket ID first</h2>
       <p class="text-sm text-ink-muted">
-        The order matters for three of the six. Vaultwarden,
-        ActualBudget, and Vikunja read their provider settings from
-        environment inputs that the deploy form collects, so their
-        Pocket ID clients must exist before those apps deploy. An app
-        that is already running is wired by
-        redeploying it with the values. Forgejo, Kavita, and Memos are
-        configured inside the app after deploy, so their order is
-        loose.
+        The order matters for two of the six. Vaultwarden and
+        Vikunja read their provider settings from environment
+        inputs that the deploy form collects, so their Pocket ID
+        clients must exist before those apps deploy. An app that is
+        already running is wired by redeploying it with the values.
+        ActualBudget wires after its first open, so its order is
+        loose (see its section below). Forgejo, Kavita, and Memos
+        are configured inside the app after deploy, so their order
+        is loose.
       </p>
       <p class="text-sm text-ink-muted">
         Keep the Pocket ID instance public. An app's server fetches
@@ -84,20 +85,21 @@
         any time.
       </p>
       <p class="text-sm text-ink-muted">
-        The automatic path currently covers Vaultwarden and Vikunja,
-        and more apps join by catalog declaration. The per-app
-        sections below remain the universal manual path.
+        The automatic path currently covers Vaultwarden, Vikunja,
+        and ActualBudget, and more apps join by catalog
+        declaration. The per-app sections below remain the
+        universal manual path.
       </p>
     </.card>
 
     <.card class="space-y-4">
       <h2 class="text-base font-medium text-ink">Create one client per app</h2>
       <p class="text-sm text-ink-muted">
-        This manual path covers the apps the automatic way does not;
-        if your app is Vaultwarden or Vikunja and your org runs Pocket
-        ID, use the automatic way above. In Pocket ID open
-        Administration, then OIDC Clients, then Add OIDC Client. Name
-        the client after the app and add its callback URL. The
+        This manual path covers the apps the automatic way does not.
+        If your app is Vaultwarden, Vikunja, or ActualBudget and your
+        org runs Pocket ID, use the automatic way above. In Pocket ID
+        open Administration, then OIDC Clients, then Add OIDC Client.
+        Name the client after the app and add its callback URL. The
         callback URL is your app's instance URL plus the path from
         this table.
       </p>
@@ -131,8 +133,9 @@
         Choose who may sign in under Allowed User Groups, or pick All
         Users. The client's page shows the client ID, the client
         secret, and the discovery URL. The secret is shown once, so
-        copy it when you create the client. For the Vaultwarden
-        client, turn on PKCE. For the Vikunja client, leave PKCE off.
+        copy it when you create the client. Turn PKCE on for the
+        Vaultwarden, Kavita, and ActualBudget clients. Leave it off
+        for the Vikunja client.
       </p>
     </.card>
 
@@ -153,7 +156,8 @@
       <p class="text-sm text-ink-muted">
         In Kavita open Settings, then Server, then OpenID Connect.
         Enter the Pocket ID URL as the Authority with no trailing
-        slash, plus the client ID and the client secret. Save and
+        slash, plus the client ID and the client secret. For the
+        Kavita client in Pocket ID, turn on PKCE. Save and
         restart Kavita for the settings to take effect. In Pocket ID
         you can also add /signout-callback-oidc as the client's logout
         callback. If you sync roles from a claim, the new roles apply
@@ -181,16 +185,22 @@
     <.card class="space-y-4">
       <h2 class="text-base font-medium text-ink">Wire ActualBudget</h2>
       <p class="text-sm text-ink-muted">
-        Set the discovery URL, the client ID, and the client secret on
-        the deploy form. The discovery URL is your Pocket ID instance's
-        public URL. The instance's own URL is filled in for you. The
-        first successful OpenID sign-in becomes the server owner, so
-        make it yours.
+        Open ActualBudget once and set its server password. That
+        first open claims the instance, and the wiring refuses
+        until it is done. With your org's Pocket ID, the app's
+        instance page then offers the Pocket ID sign-in card.
+        Connect there. The platform creates the Pocket ID client
+        and configures the app. Your server password keeps
+        working, and the first Pocket ID sign-in creates an admin
+        account.
       </p>
       <p class="text-sm text-ink-muted">
-        Household members get accounts on their first sign-in if you
-        set the creation mode input to login. Otherwise pre-create them
-        in Actual's Users screen with matching usernames.
+        The client needs no manual setup. If you create it by hand
+        anyway, its callback is the instance URL plus
+        /openid/callback and PKCE is on. Household members get
+        accounts on their first sign-in if you set the creation
+        mode input to login. Otherwise pre-create them in Actual's
+        Users screen with matching usernames.
       </p>
     </.card>
 
@@ -251,10 +261,10 @@
         Keep one local way in per app. Forgejo and Memos keep their
         local logins. Kavita's recovery is documented upstream. Remove
         the OIDC block and password login returns. Vaultwarden always
-        keeps the master password. ActualBudget keeps the server
-        password unless you enforced OpenID. Vikunja keeps username and
-        password sign-in. The platform's own sign-in never depends on
-        Pocket ID.
+        keeps the master password. Wired after its first open,
+        ActualBudget keeps the server password unless you enforced
+        OpenID. Vikunja keeps username and password sign-in. The
+        platform's own sign-in never depends on Pocket ID.
       </p>
     </.card>
   </div>
