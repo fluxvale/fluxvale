@@ -178,9 +178,10 @@ defmodule FluxValeWeb.InstanceLive.PocketIdSsoCardTest do
     refute_k8s_terms(html)
   end
 
-  # #938: a recipe carrying wired_note replaces the generic own-login
-  # sentence in both the wired and the connect state; a nil note keeps
-  # the generic copy.
+  # #938: a recipe carrying wired_note replaces the WHOLE generic
+  # pair — the all-users headline and the own-login sentence — in the
+  # wired state, and the own-login sentence in the connect state; a
+  # nil note keeps the generic copy everywhere.
   describe "the recipe's wired_note (#938)" do
     @note "Your server password keeps working, and the first Pocket ID sign-in creates an admin account. To let every Pocket ID user in, set \"Create users on first sign-in\" to login."
 
