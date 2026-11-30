@@ -1505,42 +1505,68 @@ jobs:
             || echo "annotation failed (Grafana unreachable?)"
           exit 1
 
+  # The run-cancelled flag (#912): `cancelled()` reads the run's
+  # cancellation only where the SERVICE evaluates it. A step-level
+  # `if: cancelled()` is runner-evaluated against the job's own
+  # cancellation token — wait-for-ci starts after the run's cancellation
+  # (its needs conclude then), so the #842 flag step's token never fired:
+  # skipped on all 23 concurrency-cancelled runs checked. A job-level
+  # `if:` is service-evaluated, so this job runs exactly when the run
+  # was cancelled and hands the flag over through needs. It needs
+  # everything wait-for-ci needs (minus itself): evaluated only after
+  # every sibling concludes — after the cancel on a cancelled run, never
+  # before it, or an early read would miss a late-arriving cancel.
+  # scripts/lint-deploy-needs.sh pins that mirror on every run.
+  run-cancelled:
+    name: Run-cancelled flag
+    needs: [check-changes, platform, cli-gates, cli-matrix, mcp-gates, mcp-image, docs-lint, skills-lint, linked-issues, e2e, platform-image, matrix-green, deploy-image, watch-deploy, readiness-gate]
+    if: cancelled()
+    outputs:
+      run_cancelled: ${{ steps.flag.outputs.run_cancelled }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # No step-level if: the job-level one already gated this job — a
+      # bare `if: cancelled()` here would read THIS job's token, the
+      # #842 bug in miniature.
+      - id: flag
+        run: echo "run_cancelled=true" >>"$GITHUB_OUTPUT"
+
   # The umbrella: branch protection requires THIS check. Runs regardless
   # of path gating; passes when every gated job succeeded or was skipped.
   # check-changes must SUCCEED, not merely skip: if it failed, its
   # dependents read "skipped" and the all() below would pass on zero
   # checks run — a green umbrella that proved nothing.
   # A sibling CANCELLED by a run-level cancel (queue supersession, #841)
-  # is neutral — and ONLY then: `cancelled()` is true exactly when the run
-  # was cancelled, and the gate excuses cancelled siblings only under that
-  # flag (RUN_CANCELLED below). Any other cancelled sibling — a leg killed
-  # by its own timeout-minutes, or a manual job cancel — leaves the run
-  # alive and FAILS the gate: a timed-out leg must never read green.
+  # is neutral — and ONLY then: the run-cancelled flag job above ran (a
+  # service-evaluated job-level `if: cancelled()` is the only form that
+  # reads the run's state — #912), and the gate excuses cancelled
+  # siblings only under that flag (RUN_CANCELLED below). Any other
+  # cancelled sibling — a leg killed by its own timeout-minutes, or a
+  # manual job cancel — leaves the run alive and FAILS the gate: a
+  # timed-out leg must never read green.
   # Failure-then-cancel still fails the gate: cancellation re-concludes
   # only jobs still in flight, so a sibling that failed before the cancel
   # keeps conclusion "failure" in needs (GitHub workflow-cancellation
   # reference).
   wait-for-ci:
     name: Wait for CI
-    needs: [check-changes, platform, cli-gates, cli-matrix, mcp-gates, mcp-image, docs-lint, skills-lint, linked-issues, e2e, platform-image, matrix-green, deploy-image, watch-deploy, readiness-gate]
+    needs: [check-changes, platform, cli-gates, cli-matrix, mcp-gates, mcp-image, docs-lint, skills-lint, linked-issues, e2e, platform-image, matrix-green, deploy-image, watch-deploy, readiness-gate, run-cancelled]
 
     if: always()
     runs-on: ubuntu-24.04
     steps:
-      # cancelled() is only legal in an `if`, so this one-step export is the
-      # way the gate reads it: true exactly when the run was cancelled.
-      - id: cancel-flag
-        if: cancelled()
-        run: echo "run_cancelled=true" >>"$GITHUB_OUTPUT"
-
       - name: Check all jobs passed
         if: always()
         env:
           NEEDS: ${{ toJSON(needs) }}
           # Non-empty only under a run-level cancel (#841) — see the job
           # comment: a cancelled sibling is excused under that cause alone;
-          # timeout kills and manual job cancels must fail.
-          RUN_CANCELLED: ${{ steps.cancel-flag.outputs.run_cancelled }}
+          # timeout kills and manual job cancels must fail. Sourced from the
+          # run-cancelled flag job above (#912) — a step-level
+          # `if: cancelled()` here reads this job's own, never-fired
+          # cancellation token and was never set on a real cancelled run.
+          RUN_CANCELLED: ${{ needs.run-cancelled.outputs.run_cancelled }}
         run: |
           echo "$NEEDS" | jq -e 'to_entries | map("\(.key): \(.value.result)") | .[]' >&2
           echo "$NEEDS" | jq -e --arg rc "$RUN_CANCELLED" '.["check-changes"].result == "success" and (del(.["check-changes"]) | all(.[]; .result == "success" or .result == "skipped" or ($rc == "true" and .result == "cancelled")))' >/dev/null \
