@@ -165,6 +165,17 @@ defmodule FluxVale.Catalog.Types.OidcWiringTest do
       assert message == "claim_probe_path must be an absolute path starting with /, got: 5"
     end
 
+    # A leading // is a network-path reference: Req's base_url join
+    # (URI.merge) would send the probe to a whole other host. Refused
+    # at the cast — the recipe can never point the probe off-origin.
+    test "rejects a claim_probe_path that escapes the origin with //host" do
+      hostile = Map.put(@valid, "claim_probe_path", "//evil.example")
+
+      assert {:error, message} = OidcWiring.new(hostile)
+      assert message =~ "must stay on the instance's origin"
+      assert message =~ "//host network-path references are refused"
+    end
+
     test "rejects an empty wired_note" do
       empty = Map.put(@valid, "wired_note", "")
 

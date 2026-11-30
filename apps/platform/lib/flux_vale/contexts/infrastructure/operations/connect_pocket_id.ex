@@ -31,10 +31,13 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
      immediately; the retrofit probes the live app first (fail-closed,
      `:claim_probe_failed` refuses too) so no discovery, no audited
      key use, no mint ever runs on an instance the guard will refuse;
-  4. build the callback — the instance's OWN derivation answers the
-     origin, and a nil answer refuses `:no_instance_url` HERE, among
-     the early guards (before any network leg: no discovery, no
-     audited key use, no mint, no phantom custody event);
+  4. derive the instance's live ORIGIN ONCE — the callback (#511's
+     contract: PocketID only redirects to listed callbacks) and the
+     claim guard's probe both build from this single answer, so a
+     re-read racing an address change can never fork the two — and a
+     nil answer refuses `:no_instance_url` HERE, among the early
+     guards (before any network leg: no discovery, no audited key
+     use, no mint, no phantom custody event);
   5. load the chosen PocketID instance, org-fenced to the app
      instance's org (mismatch = `{:error, :forbidden}`) and public (a
      private PocketID serves no issuer, §4.1);
@@ -132,7 +135,8 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
          {:ok, app_instance} <- load_wireable(app_instance_id, actor, authorize?),
          {:ok, recipe, callback_path} <- recipe(app_instance),
          :ok <- claim_guard_pre_deploy(recipe),
-         {:ok, callback} <- callback_url(app_instance, callback_path),
+         {:ok, origin} <- instance_origin(app_instance),
+         callback = origin <> callback_path,
          {:ok, pocket_id} <- pocket_id(pocket_id_instance_id, app_instance),
          {:ok, custody} <- custody(pocket_id),
          {:ok, issuer} <- discover(pocket_id),
@@ -165,8 +169,9 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
     with :ok <- flag_guard(),
          {:ok, app_instance} <- load_deployed(app_instance_id, actor, authorize?),
          {:ok, recipe, callback_path} <- recipe(app_instance),
-         {:ok, callback} <- callback_url(app_instance, callback_path),
-         :ok <- claim_guard_retrofit(app_instance, recipe),
+         {:ok, origin} <- instance_origin(app_instance),
+         callback = origin <> callback_path,
+         :ok <- claim_guard_retrofit(origin, recipe),
          {:ok, pocket_id} <- pocket_id(pocket_id_instance_id, app_instance),
          {:ok, custody} <- custody(pocket_id),
          {:ok, issuer} <- discover(pocket_id),
@@ -294,31 +299,18 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
   # The retrofit's probe arm: the deployed instance answers its claim
   # probe first — before the Pocket ID legs, so no discovery, no
   # audited key use, no mint runs on an instance the guard will
-  # refuse. unclaimed refuses with :instance_unclaimed (deploy, open
-  # the app once, set the password, then wire); every probe failure is
-  # the honest :claim_probe_failed passthrough. callback_url/2 has
-  # already refused a nil derivation, so the re-derivation's nil arm
-  # is honest but unreachable.
-  defp claim_guard_retrofit(app_instance, recipe)
+  # refuse. The origin is the ONE derivation the callback was already
+  # built from (instance_origin/1 in the with-chain — never a second
+  # read that an address change could race), so the probe dials
+  # exactly the address the minted callback names. unclaimed refuses
+  # with :instance_unclaimed (deploy, open the app once, set the
+  # password, then wire); every probe failure is the honest
+  # :claim_probe_failed passthrough.
+  defp claim_guard_retrofit(_origin, %{claim_probe_path: nil}), do: :ok
 
-  defp claim_guard_retrofit(_app_instance, %{claim_probe_path: nil}), do: :ok
-
-  defp claim_guard_retrofit(app_instance, %{claim_probe_path: path}) do
-    case InstanceEnvDerived.instance_url(app_instance) do
-      nil ->
-        {:error, :no_instance_url}
-
-      url ->
-        outcome = probe_claim(url, path)
-        probe_verdict(outcome)
-    end
-  end
-
-  # The trailing slash stripped — an API base URL carries none
-  # (callback_url/2's stance; the probe appends its path).
-  defp probe_claim(url, path) do
-    base = String.trim_trailing(url, "/")
-    ProbeInstanceClaim.call(base, path)
+  defp claim_guard_retrofit(origin, %{claim_probe_path: path}) do
+    outcome = ProbeInstanceClaim.call(origin, path)
+    probe_verdict(outcome)
   end
 
   defp probe_verdict({:ok, :claimed}), do: :ok
@@ -564,20 +556,19 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
     "https://#{slug}.#{Application.fetch_env!(:flux_vale, :instances_base_domain)}"
   end
 
-  # The callback the minted client registers (#511's contract —
-  # PocketID only redirects to listed callbacks): the app instance's
-  # OWN live address + the version's OIDC callback path, so a member
-  # reached through a custom address is never told the default
-  # hostname mid-sign-in. A with-chain GUARD right after recipe/3:
-  # the origin is the SHARED derivation (its trailing slash stripped
-  # — an API base URL carries none), and a nil answer refuses before
-  # any network leg — discovery, the audited key use, the mint (a
-  # client whose callback cannot be built is never minted, and no
-  # custody event logs a mint that never runs).
-  defp callback_url(%Instance{} = instance, callback_path) do
+  # The instance's live ORIGIN, derived ONCE per wiring run — the
+  # callback and the claim guard's probe (#938) both build from this
+  # single answer, so a fresh DB read answering differently mid-run
+  # can never fork the two. The trailing slash is stripped here (an
+  # API base URL carries none). A nil answer refuses `:no_instance_url`
+  # HERE, among the early guards: the origin is the SHARED derivation,
+  # and before any network leg — discovery, the audited key use, the
+  # mint — a client whose callback cannot be built is never minted,
+  # and no custody event logs a mint that never runs.
+  defp instance_origin(%Instance{} = instance) do
     case InstanceEnvDerived.instance_url(instance) do
       nil -> {:error, :no_instance_url}
-      url -> {:ok, String.trim_trailing(url, "/") <> callback_path}
+      url -> {:ok, String.trim_trailing(url, "/")}
     end
   end
 

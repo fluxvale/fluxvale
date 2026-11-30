@@ -1598,9 +1598,7 @@ defmodule FluxValeWeb.CatalogLive.Deploy do
     flag_disabled: "Pocket ID sign-in wiring is turned off right now.",
     instance_deleting: "This app is being deleted — there is nothing to wire.",
     instance_unclaimed:
-      "This app sets its own password when you first open it. Deploy it, open it once and set that password, then wire sign-in from its page.",
-    claim_probe_failed:
-      "This app didn't answer when FluxVale checked whether it's set up. Make sure it's running, then retry."
+      "This app sets its own password when you first open it. Deploy it, open it once and set that password, then wire sign-in from its page."
   }
 
   defp wiring_failure_copy(reason) when is_map_key(@wiring_failure_copy, reason),

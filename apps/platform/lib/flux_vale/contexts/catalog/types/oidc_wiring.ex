@@ -236,7 +236,10 @@ defmodule FluxVale.Catalog.Types.OidcWiring do
   end
 
   # The claim guard's probe path (#938): optional; a present value is
-  # an absolute path (the caller appends it to the instance's URL).
+  # an absolute path ON the instance's origin — the caller appends it
+  # to the instance's URL, and URI.merge turns a leading `//` into a
+  # network-path reference (a whole other host), so a second slash is
+  # refused outright.
   defp cast_claim_probe_path(input) do
     case Map.fetch(input, :claim_probe_path) do
       {:ok, nil} ->
@@ -246,9 +249,17 @@ defmodule FluxVale.Catalog.Types.OidcWiring do
         {:ok, nil}
 
       {:ok, path} when is_binary(path) ->
-        if String.starts_with?(path, "/"),
-          do: {:ok, path},
-          else: {:error, "claim_probe_path must be an absolute path starting with /"}
+        cond do
+          String.starts_with?(path, "//") ->
+            {:error,
+             "claim_probe_path must stay on the instance's origin — //host network-path references are refused"}
+
+          String.starts_with?(path, "/") ->
+            {:ok, path}
+
+          true ->
+            {:error, "claim_probe_path must be an absolute path starting with /"}
+        end
 
       {:ok, other} ->
         {:error,
