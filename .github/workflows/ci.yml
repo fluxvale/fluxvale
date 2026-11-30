@@ -1262,10 +1262,33 @@ jobs:
       packages: write
     steps:
       # v7.0.1 — pinned to commit: mutable tags execute unreviewed code,
-      # and this job holds packages:write
+      # and this job holds packages:write. Full history: the
+      # supersession guard below compares this run's sha against
+      # serving shas that may postdate it — a depth-1 clone cannot
+      # resolve a commit newer than its own HEAD.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      # #913: re-running an old cancelled run rebuilds that run's
+      # commit, and this job would push it as `latest` — the tag the
+      # fleet follows, so both envs roll back to older code. Resolve
+      # the deployed watermark fresh, at push time (a deploy can land
+      # while the matrix runs — check-changes' run-start reading is
+      # stale by now), and refuse when an env serves a sha newer than
+      # this run's own: the run is already carried, nothing to ship.
+      # The refusal names the reconcile dispatch (docs/deployment.md)
+      # — it builds main's HEAD.
+      - name: Refuse a superseded re-run (#913)
+        run: |
+          # main's current tip: a re-run's clone stops at its own
+          # (older) sha, so a serving sha newer than it would resolve
+          # as "no such commit". Anonymous fetch — public repo, no
+          # token (ADR-0007). A failed fetch reds: currency
+          # unverified means no push (fail closed).
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          scripts/deploy-watermark.sh --guard staging=https://staging.fluxvale.com/health production=https://fluxvale.com/health
 
       # Two asserts, both fixed-string on purpose: Dockerfile and
       # Tiltfile BASE_IMAGE pins must equal each other AND each carry

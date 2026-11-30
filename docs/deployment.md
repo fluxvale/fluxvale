@@ -87,6 +87,11 @@ for 34 hours, noticed only by version currency. A push with nothing
 pending still skips the image build: resolving the watermark is two
 public GETs plus a diff.
 
+At push time the deploy job re-resolves the watermark and refuses to
+push when an env serves a sha newer than the run's own (#913) — the
+re-run-of-an-old-cancelled-run case, which would roll both envs back.
+The refusal names the reconcile dispatch below as the remedy.
+
 ### Oracle auth: PAT for Bruno, TestInbox for Playwright
 
 Human flows (email-code login) live on the LiveView channel, not
@@ -457,6 +462,7 @@ serving sha` means both `/health` must answer first. A dispatch joins
 the `ci-refs/heads/main` concurrency group, so it cancels a main run
 still in flight — correct when that run is the stuck one.
 
-Do not re-run the old cancelled run instead: a re-run builds THAT
-commit and pushes it as `latest`, which rolls the fleet back if a newer
-deploy has landed since.
+Re-running the old cancelled run is safe now (#913): the deploy job
+refuses to push a commit the envs already supersede and reds with this
+dispatch as the remedy — the fleet no longer rolls back silently. The
+dispatch is still the way to actually ship.
