@@ -11,15 +11,22 @@
 # off main's line). Everything else goes to stderr. Exit 0 whenever the
 # line is printed; exit 2 on a usage error.
 #
+# --guard mode (#913): the deploy job's pre-push check. Prints
+# `guard=proceed` (exit 0) unless an env serves a sha strictly newer
+# than the commit under test — then `guard=superseded` plus one
+# ::error:: line (exit 1) naming the reconcile dispatch as the remedy:
+# a superseded re-run has nothing to ship.
+#
 # No credentials: two public GETs, the watch-deploy posture (ADR-0007).
 set -euo pipefail
 
 usage() {
-  echo "usage: scripts/deploy-watermark.sh [--head <sha>] name=<health-url> [name=<health-url>…]" >&2
+  echo "usage: scripts/deploy-watermark.sh [--guard] [--head <sha>] name=<health-url> [name=<health-url>…]" >&2
   echo "  e.g. scripts/deploy-watermark.sh staging=https://staging.fluxvale.com/health production=https://fluxvale.com/health" >&2
 }
 
 head_sha=""
+guard=false
 envs=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -27,6 +34,10 @@ while [ "$#" -gt 0 ]; do
       [ -n "${2:-}" ] || { usage; exit 2; }
       head_sha="$2"
       shift 2
+      ;;
+    --guard)
+      guard=true
+      shift
       ;;
     *=*)
       envs+=("$1")
@@ -48,8 +59,10 @@ head_sha="$(git rev-parse --verify --quiet "${head_sha:-HEAD}^{commit}")" || {
 }
 
 # Prints the full sha when <url>'s /health reports `sha-<sha>` for a
-# commit at or below the commit under test; prints nothing otherwise.
-serving_sha() {
+# commit present in this checkout; prints nothing otherwise (a
+# non-build identity, a sha that is no commit here). No ordering
+# check — ordering is the caller's policy.
+serving_sha_raw() {
   local name="$1" url="$2" version sha
   # --retry 2: a transient 5xx or timeout on one env must not read as
   # "unresolved" on the very push that owes a deploy (exit 37/file errors
@@ -69,17 +82,50 @@ serving_sha() {
     echo "deployed watermark: $name serves sha-$sha — no such commit here, ignored" >&2
     return 0
   }
-  if ! git merge-base --is-ancestor "$sha" "$head_sha"; then
-    echo "deployed watermark: $name serves sha-${sha:0:8} — above the commit under test, ignored" >&2
-    return 0
-  fi
   echo "deployed watermark: $name serves sha-${sha:0:8}" >&2
   echo "$sha"
 }
 
+# --guard (#913): refuse only when an env serves a sha STRICTLY newer
+# than the commit under test — a superseded re-run has nothing to
+# ship. Equal means proceed: a re-push of the same sha is a no-op, and
+# refusing would strand a partially rolled-out env (this run's sha is
+# exactly what prod needs to catch up). Divergent shas are not newer.
+if [ "$guard" = true ]; then
+  superseded=()
+  for env in "${envs[@]}"; do
+    name="${env%%=*}"
+    sha="$(serving_sha_raw "$name" "${env#*=}")"
+    [ -n "$sha" ] || continue
+    if [ "$sha" = "$head_sha" ]; then
+      echo "deploy guard: $name serves this run's own sha — nothing newer" >&2
+    elif git merge-base --is-ancestor "$head_sha" "$sha"; then
+      superseded+=("$name serves sha-${sha:0:8}")
+    else
+      echo "deploy guard: $name serves sha-${sha:0:8} — neither carries the other; not newer, ignored" >&2
+    fi
+  done
+  if [ "${#superseded[@]}" -gt 0 ]; then
+    reason=""
+    for item in "${superseded[@]}"; do reason="${reason:+$reason; }$item"; done
+    echo "guard=superseded"
+    echo "::error::refusing to push: $reason (newer than this run's sha-${head_sha:0:8}) — a superseded re-run has nothing to ship; build main's HEAD instead: gh workflow run ci.yml --ref main (docs/deployment.md)" >&2
+    exit 1
+  fi
+  echo "guard=proceed"
+  exit 0
+fi
+
+# Default mode: the watermark is a serving sha at or below the commit
+# under test — anything above it is future work, not a lost deploy.
 candidates=()
 for env in "${envs[@]}"; do
-  sha="$(serving_sha "${env%%=*}" "${env#*=}")"
+  name="${env%%=*}"
+  sha="$(serving_sha_raw "$name" "${env#*=}")"
+  if [ -n "$sha" ] && ! git merge-base --is-ancestor "$sha" "$head_sha"; then
+    echo "deployed watermark: $name serves sha-${sha:0:8} — above the commit under test, ignored" >&2
+    sha=""
+  fi
   if [ -n "$sha" ]; then candidates+=("$sha"); fi
 done
 
