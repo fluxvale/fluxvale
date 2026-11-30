@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Tests for scripts/lint-deploy-needs.sh — fixture workflows, one per
+# failure class, plus the passing shape. Runs in the check-changes CI
+# job next to test-deploy-watermark.sh; nothing here needs a network.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+lint=./scripts/lint-deploy-needs.sh
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+cat >"$tmp/ok.yml" <<'EOF'
+jobs:
+  check-changes:
+    runs-on: ubuntu-24.04
+  platform:
+    needs: [check-changes]
+  cli-gates:
+    needs: [check-changes]
+  linked-issues:
+    if: github.event_name == 'pull_request'
+  platform-image:
+    needs: [check-changes, platform]
+    if: github.event_name == 'pull_request' && needs.check-changes.outputs.platform == 'true'
+  matrix-green:
+    needs: [check-changes, platform, cli-gates]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    steps:
+      - run: echo ok
+  deploy-image:
+    needs: [check-changes, matrix-green]
+    if: github.ref == 'refs/heads/main' && needs.check-changes.outputs.platform == 'true'
+  watch-deploy:
+    needs: [deploy-image]
+  readiness-gate:
+    needs: [watch-deploy]
+  wait-for-ci:
+    needs: [check-changes, platform, cli-gates, linked-issues, platform-image, matrix-green, deploy-image, watch-deploy, readiness-gate]
+    if: always()
+EOF
+
+sed 's/needs: \[check-changes, platform, cli-gates\]/needs: [check-changes, platform]/' "$tmp/ok.yml" >"$tmp/missing-lane.yml"
+sed 's/needs: \[check-changes, matrix-green\]/needs: [check-changes, platform]/' "$tmp/ok.yml" >"$tmp/deploy-rewidened.yml"
+sed "s/if: \${{ !cancelled() && github.ref == 'refs\/heads\/main' }}/if: \${{ github.ref == 'refs\/heads\/main' }}/" "$tmp/ok.yml" >"$tmp/weakened-if.yml"
+sed '/platform-image, matrix-green,/s/matrix-green, //' "$tmp/ok.yml" >"$tmp/umbrella-miss.yml"
+sed "/^  linked-issues:\$/,/^  platform-image:\$/ s/if: github.event_name == 'pull_request'/if: github.event_name == 'push'/" "$tmp/ok.yml" >"$tmp/pr-only-unscoped.yml"
+
+pass=0
+failed=0
+
+expect_pass() {
+  local name="$1" fixture="$2" out rc
+  if out="$("$lint" "$fixture" 2>&1)"; then rc=0; else rc=$?; fi
+  if [ "$rc" -eq 0 ]; then
+    echo "ok    $name"
+    pass=$((pass + 1))
+  else
+    echo "FAIL  $name: lint exited $rc: $out"
+    failed=$((failed + 1))
+  fi
+}
+
+expect_fail() {
+  local name="$1" fixture="$2" want="$3" out rc
+  if out="$("$lint" "$fixture" 2>&1)"; then rc=0; else rc=$?; fi
+  if [ "$rc" -ne 0 ] && grep -qF "$want" <<<"$out"; then
+    echo "ok    $name"
+    pass=$((pass + 1))
+  else
+    echo "FAIL  $name: wanted a red mentioning '$want', got rc=$rc: $out"
+    failed=$((failed + 1))
+  fi
+}
+
+expect_pass "the passing shape" "$tmp/ok.yml"
+expect_fail "a lane missing from matrix-green's needs" "$tmp/missing-lane.yml" "does not need 'cli-gates'"
+expect_fail "deploy-image re-widened past the gate" "$tmp/deploy-rewidened.yml" "must need matrix-green"
+expect_fail "the gate's if lost its status function" "$tmp/weakened-if.yml" "!cancelled()"
+expect_fail "the umbrella forgot the gate" "$tmp/umbrella-miss.yml" "must list matrix-green"
+expect_fail "a pr_only member that runs on main" "$tmp/pr-only-unscoped.yml" "pr_only member 'linked-issues'"
+
+if [ "$failed" -gt 0 ]; then
+  echo "FAIL  $failed of $((pass + failed)) cases failed"
+  exit 1
+fi
+
+echo "ok    all $pass cases passed"

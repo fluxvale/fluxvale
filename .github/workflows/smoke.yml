@@ -23,7 +23,7 @@ on:
   # version-currency drill. NB grace_hours=0 reds only while an
   # undeployed platform commit exists (or an env is stale) — in steady
   # state every env serves the newest sha and a 0-grace dispatch is
-  # green. Drill during a merge→deploy window (~15–35 min after a
+  # green. Drill during a merge→deploy window (~30–60 min after a
   # platform merge) or against a known-stale env.
   workflow_dispatch:
     inputs:
@@ -110,7 +110,7 @@ jobs:
       # forever — this is the check that notices a deploy that never
       # shipped. Each env's /health version vs the newest
       # platform-carrying sha on main, within a grace window that
-      # covers the 15–35 min pipeline plus cron jitter. Runs after the
+      # covers the 30–60 min pipeline plus cron jitter. Runs after the
       # Bruno legs on purpose: a Bruno failure already reds the run,
       # and both failures produce one annotation, not two pages.
       - name: Version currency — both envs
