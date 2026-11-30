@@ -304,8 +304,9 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
   # read that an address change could race), so the probe dials
   # exactly the address the minted callback names. unclaimed refuses
   # with :instance_unclaimed (deploy, open the app once, set the
-  # password, then wire); every probe failure is the honest
-  # :claim_probe_failed passthrough.
+  # password, then wire); every probe failure translates to
+  # :claim_probe_failed — the reason every copy surface names (the
+  # probe's internal :probe_failed stays its own).
   defp claim_guard_retrofit(_origin, %{claim_probe_path: nil}), do: :ok
 
   defp claim_guard_retrofit(origin, %{claim_probe_path: path}) do
@@ -317,7 +318,7 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
 
   defp probe_verdict({:error, :unclaimed}), do: {:error, :instance_unclaimed}
 
-  defp probe_verdict({:error, :probe_failed} = failed), do: failed
+  defp probe_verdict({:error, :probe_failed}), do: {:error, :claim_probe_failed}
 
   # Fresh discovery through the PocketID's own public URL — never a
   # cached answer (§4.4: the wizard's probe cache answers setup

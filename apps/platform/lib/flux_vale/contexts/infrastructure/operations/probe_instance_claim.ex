@@ -45,13 +45,18 @@ defmodule FluxVale.Infrastructure.Operations.ProbeInstanceClaim do
 
   # The ApiClient's request shape: retry: false — Req's default
   # (:safe_transient) would retry a waking app's 503s with backoff, so
-  # one "5s" probe could block the connect for ~20s; the connect
+  # one "5s" probe could block the connect for ~20s; redirect: false —
+  # a redirecting origin must not be followed off-origin (URI.merge on
+  # a Location header is the same //host escape the recipe cast
+  # refuses): a direct 200 from the instance is the only claimed
+  # answer, so a 30x reads as probe_failed (fail-closed). The connect
   # options bound connection setup (receive_timeout bounds only the
   # response wait — CodeRabbit, #607).
   defp new_req(base_url) do
     Req.new(
       base_url: base_url,
       retry: false,
+      redirect: false,
       connect_options: [timeout: @timeout_milliseconds]
     )
   end

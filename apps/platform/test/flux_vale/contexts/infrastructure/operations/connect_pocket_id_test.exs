@@ -686,7 +686,7 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketIdTest do
       assert reloaded!(app).env_vars == %{}
     end
 
-    test "retrofit probe_failed passes through — fail-closed, retryable", %{
+    test "retrofit probe_failed translates to :claim_probe_failed — fail-closed, retryable", %{
       owner: owner,
       pocket_id: pocket_id
     } do
@@ -698,7 +698,7 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketIdTest do
       reject(ApiClient, :get_discovery, 1)
       reject(ApiClient, :create_client, 3)
 
-      assert {:error, :probe_failed} =
+      assert {:error, :claim_probe_failed} =
                Infrastructure.retrofit_pocket_id(app, pocket_id.id, actor: owner)
 
       assert {:error, _none} = PocketIdWiring.get_by_instance(app.id, authorize?: false)

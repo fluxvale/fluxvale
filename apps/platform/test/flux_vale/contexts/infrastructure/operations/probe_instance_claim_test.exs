@@ -18,13 +18,15 @@ defmodule FluxVale.Infrastructure.Operations.ProbeInstanceClaimTest do
   @path "/account/needs-bootstrap"
 
   # The one-request contract every test shares: the recipe's probe
-  # path on the instance's URL, the ~5s budget. base_url rides the
-  # request's options (the put_base_url step applies it).
+  # path on the instance's URL, the ~5s budget, no redirects (a 30x
+  # must read probe_failed, never be followed off-origin). base_url
+  # rides the request's options (the put_base_url step applies it).
   defp expect_probe(respond) do
     expect(Req, :get, fn req, opts ->
       assert req.options.base_url == @base_url
       assert opts[:url] == @path
       assert opts[:receive_timeout] == 5_000
+      assert req.options.redirect == false
       respond.()
     end)
   end
@@ -65,6 +67,11 @@ defmodule FluxVale.Infrastructure.Operations.ProbeInstanceClaimTest do
     assert ProbeInstanceClaim.call(@base_url, @path) == {:error, :probe_failed}
 
     expect_probe(fn -> {:ok, %Req.Response{status: 404, body: "no route"}} end)
+    assert ProbeInstanceClaim.call(@base_url, @path) == {:error, :probe_failed}
+
+    # A redirect is refused, not followed (redirect: false): following
+    # a Location header could walk the probe off-origin.
+    expect_probe(fn -> {:ok, %Req.Response{status: 302, body: "elsewhere"}} end)
     assert ProbeInstanceClaim.call(@base_url, @path) == {:error, :probe_failed}
   end
 
