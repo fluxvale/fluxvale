@@ -102,6 +102,9 @@ if Mix.env() == :test do
   # stance).
   Mimic.copy(FluxVale.Infrastructure.PocketId.ApiClient)
   Mimic.copy(FluxVale.Infrastructure.PocketIdCustody)
+  # #938: the claim guard's probe seam — the connect tests stub the
+  # probe (its own suite stubs Req beneath it, the ApiClient stance).
+  Mimic.copy(FluxVale.Infrastructure.Operations.ProbeInstanceClaim)
   # #731 T1: the env action's wiring read must fail closed on a
   # non-NotFound error — a test forces that read failure at the seam.
   Mimic.copy(FluxVale.Infrastructure.PocketIdWiring)

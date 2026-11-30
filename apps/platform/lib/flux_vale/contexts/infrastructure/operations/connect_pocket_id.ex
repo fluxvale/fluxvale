@@ -21,11 +21,23 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
      `:deleting` instance refuses as `:instance_deleting` — nothing to
      wire on the way out;
   3. read the recipe from the instance's app version (nil or `:in_app`
-     refuses honestly — env injection is the v1 kind);
-  4. build the callback — the instance's OWN derivation answers the
-     origin, and a nil answer refuses `:no_instance_url` HERE, among
-     the early guards (before any network leg: no discovery, no
-     audited key use, no mint, no phantom custody event);
+     refuses honestly — env injection is the v1 kind). The claim
+     guard (#938) rides here for recipes carrying `claim_probe_path`:
+     the wiring may only land on a CLAIMED app — its first open set
+     the server password. Pre-deploy there is nothing to probe: an
+     undeployed instance is unclaimed by definition, and env at first
+     boot would preempt the password claim (the lockout the guard
+     exists for), so this seam refuses `:instance_unclaimed`
+     immediately; the retrofit probes the live app first (fail-closed,
+     `:claim_probe_failed` refuses too) so no discovery, no audited
+     key use, no mint ever runs on an instance the guard will refuse;
+  4. derive the instance's live ORIGIN ONCE — the callback (#511's
+     contract: PocketID only redirects to listed callbacks) and the
+     claim guard's probe both build from this single answer, so a
+     re-read racing an address change can never fork the two — and a
+     nil answer refuses `:no_instance_url` HERE, among the early
+     guards (before any network leg: no discovery, no audited key
+     use, no mint, no phantom custody event);
   5. load the chosen PocketID instance, org-fenced to the app
      instance's org (mismatch = `{:error, :forbidden}`) and public (a
      private PocketID serves no issuer, §4.1);
@@ -55,6 +67,7 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
   alias FluxVale.Infrastructure.Instance
   alias FluxVale.Infrastructure.Operations.InstanceEnvDerived
   alias FluxVale.Infrastructure.Operations.InstanceEnvSecret
+  alias FluxVale.Infrastructure.Operations.ProbeInstanceClaim
   alias FluxVale.Infrastructure.Operations.UsePocketIdKey
   alias FluxVale.Infrastructure.PocketId.ApiClient
   alias FluxVale.Infrastructure.PocketIdCustody
@@ -88,6 +101,14 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
   - `:instance_deleting` — the instance is on its way out; nothing
     to wire
   - `:recipe_missing` / `:recipe_not_env` / `:no_callback_path`
+  - `:instance_unclaimed` — the recipe carries a `claim_probe_path`
+    (#938) and the instance cannot answer it yet: a pre-deploy
+    instance is unclaimed by definition (its app has never opened, and
+    env at first boot would preempt the password claim — the exact
+    lockout the guard exists for); a deployed instance answered
+    `bootstrapped: false` at the probe
+  - `:claim_probe_failed` (retrofit) — the claim probe's transport /
+    non-200 / unparseable answer (fail-closed, retryable)
   - `:no_instance_url` (the instance's own derivation answers no URL —
     a private instance with no live address: unattached, or attached
     with nothing its gateway claims and serves — no address to point
@@ -113,7 +134,9 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
     with :ok <- flag_guard(),
          {:ok, app_instance} <- load_wireable(app_instance_id, actor, authorize?),
          {:ok, recipe, callback_path} <- recipe(app_instance),
-         {:ok, callback} <- callback_url(app_instance, callback_path),
+         :ok <- claim_guard_pre_deploy(recipe),
+         {:ok, origin} <- instance_origin(app_instance),
+         callback = origin <> callback_path,
          {:ok, pocket_id} <- pocket_id(pocket_id_instance_id, app_instance),
          {:ok, custody} <- custody(pocket_id),
          {:ok, issuer} <- discover(pocket_id),
@@ -146,7 +169,9 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
     with :ok <- flag_guard(),
          {:ok, app_instance} <- load_deployed(app_instance_id, actor, authorize?),
          {:ok, recipe, callback_path} <- recipe(app_instance),
-         {:ok, callback} <- callback_url(app_instance, callback_path),
+         {:ok, origin} <- instance_origin(app_instance),
+         callback = origin <> callback_path,
+         :ok <- claim_guard_retrofit(origin, recipe),
          {:ok, pocket_id} <- pocket_id(pocket_id_instance_id, app_instance),
          {:ok, custody} <- custody(pocket_id),
          {:ok, issuer} <- discover(pocket_id),
@@ -254,6 +279,46 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
     do: :ok
 
   defp deployed_guard(%Instance{status: status}), do: {:error, {:instance_not_deployed, status}}
+
+  # ------------------------------------------------------------------
+  # The claim guard (#938)
+  # ------------------------------------------------------------------
+
+  # A recipe carrying claim_probe_path may only land on a CLAIMED app
+  # (its first open set the server password). Pre-deploy there is
+  # nothing to probe — a not-yet-deployed instance is unclaimed by
+  # definition, and env at first boot would preempt the password claim
+  # (the boot bootstrap makes needsBootstrap() false on first open, so
+  # the owner never gets the password step — OpenID-only until a
+  # signed-in owner sets one). Refuse BEFORE the callback derivation
+  # and every network leg.
+  defp claim_guard_pre_deploy(recipe) do
+    if recipe.claim_probe_path, do: {:error, :instance_unclaimed}, else: :ok
+  end
+
+  # The retrofit's probe arm: the deployed instance answers its claim
+  # probe first — before the Pocket ID legs, so no discovery, no
+  # audited key use, no mint runs on an instance the guard will
+  # refuse. The origin is the ONE derivation the callback was already
+  # built from (instance_origin/1 in the with-chain — never a second
+  # read that an address change could race), so the probe dials
+  # exactly the address the minted callback names. unclaimed refuses
+  # with :instance_unclaimed (deploy, open the app once, set the
+  # password, then wire); every probe failure translates to
+  # :claim_probe_failed — the reason every copy surface names (the
+  # probe's internal :probe_failed stays its own).
+  defp claim_guard_retrofit(_origin, %{claim_probe_path: nil}), do: :ok
+
+  defp claim_guard_retrofit(origin, %{claim_probe_path: path}) do
+    outcome = ProbeInstanceClaim.call(origin, path)
+    probe_verdict(outcome)
+  end
+
+  defp probe_verdict({:ok, :claimed}), do: :ok
+
+  defp probe_verdict({:error, :unclaimed}), do: {:error, :instance_unclaimed}
+
+  defp probe_verdict({:error, :probe_failed}), do: {:error, :claim_probe_failed}
 
   # Fresh discovery through the PocketID's own public URL — never a
   # cached answer (§4.4: the wizard's probe cache answers setup
@@ -492,20 +557,19 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
     "https://#{slug}.#{Application.fetch_env!(:flux_vale, :instances_base_domain)}"
   end
 
-  # The callback the minted client registers (#511's contract —
-  # PocketID only redirects to listed callbacks): the app instance's
-  # OWN live address + the version's OIDC callback path, so a member
-  # reached through a custom address is never told the default
-  # hostname mid-sign-in. A with-chain GUARD right after recipe/3:
-  # the origin is the SHARED derivation (its trailing slash stripped
-  # — an API base URL carries none), and a nil answer refuses before
-  # any network leg — discovery, the audited key use, the mint (a
-  # client whose callback cannot be built is never minted, and no
-  # custody event logs a mint that never runs).
-  defp callback_url(%Instance{} = instance, callback_path) do
+  # The instance's live ORIGIN, derived ONCE per wiring run — the
+  # callback and the claim guard's probe (#938) both build from this
+  # single answer, so a fresh DB read answering differently mid-run
+  # can never fork the two. The trailing slash is stripped here (an
+  # API base URL carries none). A nil answer refuses `:no_instance_url`
+  # HERE, among the early guards: the origin is the SHARED derivation,
+  # and before any network leg — discovery, the audited key use, the
+  # mint — a client whose callback cannot be built is never minted,
+  # and no custody event logs a mint that never runs.
+  defp instance_origin(%Instance{} = instance) do
     case InstanceEnvDerived.instance_url(instance) do
       nil -> {:error, :no_instance_url}
-      url -> {:ok, String.trim_trailing(url, "/") <> callback_path}
+      url -> {:ok, String.trim_trailing(url, "/")}
     end
   end
 

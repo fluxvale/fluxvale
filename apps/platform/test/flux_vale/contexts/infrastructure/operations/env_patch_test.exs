@@ -351,6 +351,38 @@ defmodule FluxVale.Infrastructure.Operations.EnvPatchTest do
       assert MapSet.size(owned.exact) == 0
       assert MapSet.size(owned.folded) == 0
     end
+
+    # #938: the ActualBudget recipe — the issuer names the forbidden
+    # trigger key (the carve-out), no toggle exists, and the two
+    # recipe-only fields are not env names.
+    test "the Actual recipe owns its three env keys exactly (#938)" do
+      actual_wiring =
+        wiring(
+          issuer_env: "ACTUAL_OPENID_DISCOVERY_URL",
+          client_id_env: "ACTUAL_OPENID_CLIENT_ID",
+          client_secret_env: "ACTUAL_OPENID_CLIENT_SECRET",
+          enabled_env: nil
+        )
+
+      owned = EnvPatch.owned_keys(instance(), version(oidc_wiring: actual_wiring), true)
+
+      assert owned.exact ==
+               MapSet.new([
+                 "ACTUAL_OPENID_DISCOVERY_URL",
+                 "ACTUAL_OPENID_CLIENT_ID",
+                 "ACTUAL_OPENID_CLIENT_SECRET"
+               ])
+    end
+
+    test "claim_probe_path is not an env name — it never joins the owned set" do
+      sans_toggle = wiring(enabled_env: nil)
+      noted = Map.put(sans_toggle, :claim_probe_path, "/account/needs-bootstrap")
+
+      owned = EnvPatch.owned_keys(instance(), version(oidc_wiring: noted), true)
+
+      refute MapSet.member?(owned.exact, "/account/needs-bootstrap")
+      assert MapSet.size(owned.exact) == 3
+    end
   end
 
   describe "contract key sets" do

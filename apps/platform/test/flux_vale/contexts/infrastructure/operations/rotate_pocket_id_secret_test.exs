@@ -36,6 +36,30 @@ defmodule FluxVale.Infrastructure.Operations.RotatePocketIdSecretTest do
     "pkce" => true
   }
 
+  # The ActualBudget-shaped fixture (#938): issuer names the
+  # contract-locked trigger key (the carve-out's one legal writer),
+  # no toggle exists.
+  @actual_recipe %{
+    "kind" => "env",
+    "issuer_env" => "ACTUAL_OPENID_DISCOVERY_URL",
+    "client_id_env" => "ACTUAL_OPENID_CLIENT_ID",
+    "client_secret_env" => "ACTUAL_OPENID_CLIENT_SECRET",
+    "pkce" => true,
+    "claim_probe_path" => "/account/needs-bootstrap"
+  }
+
+  @actual_schema %{
+    "ACTUAL_OPENID_CLIENT_ID" => %{label: "Client ID", type: :string},
+    "ACTUAL_OPENID_CLIENT_SECRET" => %{label: "Client secret", type: :string, secret: true}
+  }
+
+  @actual_contract %{
+    "pattern" => "first_open_sets_password",
+    "env" => %{},
+    "forbidden_env" => ["ACTUAL_OPENID_DISCOVERY_URL"],
+    "guidance" => "Open the instance URL and set the server password."
+  }
+
   @schema %{
     "SSO_AUTHORITY" => %{label: "OIDC issuer URL", type: :string},
     "SSO_CLIENT_ID" => %{label: "OIDC client ID", type: :string},
@@ -193,6 +217,62 @@ defmodule FluxVale.Infrastructure.Operations.RotatePocketIdSecretTest do
 
       assert {:ok, updated} = Infrastructure.rotate_pocket_id_secret(wiring, actor: owner)
       assert updated.pocket_id_secret_id == "secret-new"
+    end
+
+    # #938: the sans-toggle recipe — rotation writes the new secret
+    # under the recipe's own name, ACTUAL_OPENID_CLIENT_SECRET.
+    test "rotation writes the new secret into ACTUAL_OPENID_CLIENT_SECRET (#938)", %{
+      pocket_id: pocket_id,
+      owner: owner
+    } do
+      version =
+        InstanceFixtures.app_version!(
+          configurable_env_vars: @actual_schema,
+          oidc_wiring: @actual_recipe,
+          first_run: @actual_contract,
+          oidc_callback_path: "/openid/callback"
+        )
+
+      app =
+        version
+        |> InstanceFixtures.instance!(owner)
+        |> Ash.Changeset.for_update(
+          :merge_system_env,
+          %{env: %{"ACTUAL_OPENID_CLIENT_SECRET" => "old"}},
+          authorize?: false
+        )
+        |> Ash.update!()
+        |> InstanceFixtures.walk_to!(:running)
+        |> InstanceFixtures.pin!(namespace: "ns-actual-rot")
+
+      wiring =
+        PocketIdWiring.record!(
+          %{
+            instance_id: app.id,
+            pocket_id_instance_id: pocket_id.id,
+            pocket_id_client_id: "client-a",
+            pocket_id_secret_id: "secret-a"
+          },
+          authorize?: false
+        )
+
+      stub(ApiClient, :create_secret, fn _u, @held_key, "client-a", new_secret ->
+        send(self(), {:created, new_secret})
+        {:ok, %{secret_id: "secret-b"}}
+      end)
+
+      stub(ApiClient, :delete_secret, fn _u, @held_key, "client-a", "secret-a" -> :ok end)
+
+      stub(Secret, :upsert, fn _kc, "ns-actual-rot", "app-env", data ->
+        send(self(), {:applied, data})
+        {:ok, %{}}
+      end)
+
+      assert {:ok, _updated} = Infrastructure.rotate_pocket_id_secret(wiring, actor: owner)
+
+      assert_received {:created, new_secret}
+      assert_received {:applied, env}
+      assert env["ACTUAL_OPENID_CLIENT_SECRET"] == new_secret
     end
 
     test "the guards: flag off, not wired, undeployed, gone PocketID", %{

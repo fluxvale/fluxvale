@@ -26,6 +26,30 @@ defmodule FluxVale.Infrastructure.Operations.DisconnectPocketIdTest do
   @held_key "held-key-not-a-real-credential"
   @issuer "https://id.example"
 
+  # The ActualBudget-shaped recipe (#938): the issuer names the
+  # contract-locked trigger key (the ValidateOidcWiringEnv carve-out's
+  # one legal writer), no toggle exists.
+  @actual_recipe %{
+    "kind" => "env",
+    "issuer_env" => "ACTUAL_OPENID_DISCOVERY_URL",
+    "client_id_env" => "ACTUAL_OPENID_CLIENT_ID",
+    "client_secret_env" => "ACTUAL_OPENID_CLIENT_SECRET",
+    "pkce" => true,
+    "claim_probe_path" => "/account/needs-bootstrap"
+  }
+
+  @actual_schema %{
+    "ACTUAL_OPENID_CLIENT_ID" => %{label: "Client ID", type: :string},
+    "ACTUAL_OPENID_CLIENT_SECRET" => %{label: "Client secret", type: :string, secret: true}
+  }
+
+  @actual_contract %{
+    "pattern" => "first_open_sets_password",
+    "env" => %{},
+    "forbidden_env" => ["ACTUAL_OPENID_DISCOVERY_URL"],
+    "guidance" => "Open the instance URL and set the server password."
+  }
+
   @recipe %{
     "kind" => "env",
     "issuer_env" => "SSO_AUTHORITY",
@@ -385,6 +409,63 @@ defmodule FluxVale.Infrastructure.Operations.DisconnectPocketIdTest do
       # named rides through untouched.
       env = Instance.get_by_id!(enabledless.id, actor: owner).env_vars
       assert env == %{"SSO_ENABLED" => "true", "SMTP_HOST" => "z"}
+    end
+
+    # #938: the ActualBudget recipe — no toggle exists (the discovery
+    # URL's presence IS the enable), so the sans-toggle arm runs with
+    # real names: exactly the three ACTUAL_* keys stripped, unrelated
+    # user env untouched.
+    test "the Actual recipe strips exactly its three keys (#938)", %{
+      owner: owner,
+      pocket_id: pocket_id
+    } do
+      stub(ApiClient, :delete_client, fn _u, _k, _c -> :ok end)
+
+      version =
+        InstanceFixtures.app_version!(
+          configurable_env_vars: @actual_schema,
+          oidc_wiring: @actual_recipe,
+          first_run: @actual_contract,
+          oidc_callback_path: "/openid/callback"
+        )
+
+      # The SSO env rides the system funnel (merge_system_env — the
+      # wiring's own write path): the user create path refuses the
+      # contract-locked discovery key (#521), by design.
+      actual =
+        version
+        |> InstanceFixtures.instance!(owner)
+        |> Ash.Changeset.for_update(
+          :merge_system_env,
+          %{
+            env: %{
+              "ACTUAL_OPENID_DISCOVERY_URL" => @issuer,
+              "ACTUAL_OPENID_CLIENT_ID" => "client-a",
+              "ACTUAL_OPENID_CLIENT_SECRET" => "secret-a",
+              "SMTP_HOST" => "smtp",
+              "ACTUAL_USER_CREATION_MODE" => "login"
+            }
+          },
+          authorize?: false
+        )
+        |> Ash.update!()
+        |> InstanceFixtures.walk_to!(:running)
+        |> InstanceFixtures.pin!(namespace: "ns-actual-disc")
+
+      PocketIdWiring.record!(
+        %{
+          instance_id: actual.id,
+          pocket_id_instance_id: pocket_id.id,
+          pocket_id_client_id: "client-a",
+          pocket_id_secret_id: "secret-a"
+        },
+        authorize?: false
+      )
+
+      assert {:ok, _disconnected} = Infrastructure.disconnect_pocket_id(actual, actor: owner)
+
+      env = Instance.get_by_id!(actual.id, actor: owner).env_vars
+      assert env == %{"SMTP_HOST" => "smtp", "ACTUAL_USER_CREATION_MODE" => "login"}
     end
 
     # The §6 gone shape: the PocketID row is gone, so no client is

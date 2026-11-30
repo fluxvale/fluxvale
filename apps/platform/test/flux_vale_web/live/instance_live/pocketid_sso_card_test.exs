@@ -19,6 +19,7 @@ defmodule FluxValeWeb.InstanceLive.PocketIdSsoCardTest do
   alias FluxVale.Clients.K8s.Resources.Deployment
   alias FluxVale.Clients.K8s.Resources.Secret
   alias FluxVale.Infrastructure.Instance
+  alias FluxVale.Infrastructure.Operations.ProbeInstanceClaim
   alias FluxVale.Infrastructure.PocketId.ApiClient
   alias FluxVale.Infrastructure.PocketIdCustody
   alias FluxVale.Infrastructure.PocketIdWiring
@@ -175,6 +176,152 @@ defmodule FluxValeWeb.InstanceLive.PocketIdSsoCardTest do
     assert html =~ "All Pocket ID users can sign in"
     refute has_element?(view, "#pocketid-connect-form")
     refute_k8s_terms(html)
+  end
+
+  # #938: a recipe carrying wired_note replaces the WHOLE generic
+  # pair — the all-users headline and the own-login sentence — in the
+  # wired state, and the own-login sentence in the connect state; a
+  # nil note keeps the generic copy everywhere.
+  describe "the recipe's wired_note (#938)" do
+    @note "Your server password keeps working, and the first Pocket ID sign-in creates an admin account. To let every Pocket ID user in, set \"Create users on first sign-in\" to login."
+
+    # The rendered form: HEEx escapes the note's double quotes.
+    @note_html String.replace(@note, "\"", "&quot;")
+
+    @actual_recipe %{
+      "kind" => "env",
+      "issuer_env" => "ACTUAL_OPENID_DISCOVERY_URL",
+      "client_id_env" => "ACTUAL_OPENID_CLIENT_ID",
+      "client_secret_env" => "ACTUAL_OPENID_CLIENT_SECRET",
+      "pkce" => true,
+      "wired_note" => @note
+    }
+
+    @actual_schema %{
+      "ACTUAL_OPENID_CLIENT_ID" => %{label: "Client ID", type: :string},
+      "ACTUAL_OPENID_CLIENT_SECRET" => %{label: "Client secret", type: :string, secret: true}
+    }
+
+    @actual_contract %{
+      "pattern" => "first_open_sets_password",
+      "env" => %{},
+      "forbidden_env" => ["ACTUAL_OPENID_DISCOVERY_URL"],
+      "guidance" => "g"
+    }
+
+    defp actual_app!(owner) do
+      version =
+        InstanceFixtures.app_version!(
+          configurable_env_vars: @actual_schema,
+          oidc_wiring: @actual_recipe,
+          first_run: @actual_contract,
+          oidc_callback_path: "/openid/callback"
+        )
+
+      version
+      |> InstanceFixtures.instance!(owner)
+      |> InstanceFixtures.walk_to!(:running)
+      |> InstanceFixtures.pin!(namespace: "ns-actual")
+    end
+
+    # A noted recipe replaces the WHOLE headline pair: the card never
+    # claims a sign-in the app will refuse (ActualBudget defaults to
+    # manual user creation).
+    test "the wired state renders the note in place of the headline pair", %{
+      conn: conn,
+      owner: owner
+    } do
+      flag_on!()
+      pid_version = pocket_id_version!()
+      pocket_id = pocket_id!(pid_version, owner, "pid")
+      app = actual_app!(owner)
+      wire!(app, pocket_id)
+
+      {:ok, _view, html} = live(conn, ~p"/instances/#{app.id}")
+
+      assert html =~ @note_html
+      refute html =~ "All Pocket ID users can sign in"
+      refute html =~ "This app&#39;s own login keeps working."
+    end
+
+    test "the connect state renders the note too", %{conn: conn, owner: owner} do
+      flag_on!()
+      pid_version = pocket_id_version!()
+      pocket_id = pocket_id!(pid_version, owner, "pid")
+      app = actual_app!(owner)
+
+      {:ok, _view, html} = live(conn, ~p"/instances/#{app.id}")
+
+      assert html =~ @note_html
+      refute html =~ "This app&#39;s own login keeps working."
+    end
+
+    test "a recipe without a note keeps the generic headline pair", %{conn: conn, owner: owner} do
+      flag_on!()
+      pid_version = pocket_id_version!()
+      pocket_id = pocket_id!(pid_version, owner, "pid")
+      app = app!(owner)
+      wire!(app, pocket_id)
+
+      {:ok, _view, html} = live(conn, ~p"/instances/#{app.id}")
+
+      assert html =~ "All Pocket ID users can sign in"
+      assert html =~ "This app&#39;s own login keeps working."
+    end
+  end
+
+  test "a connect refused by the claim guard renders the unclaimed copy in place", %{
+    conn: conn,
+    owner: owner
+  } do
+    flag_on!()
+    pid_version = pocket_id_version!()
+    pocket_id = pocket_id!(pid_version, owner, "pid")
+
+    # The Actual shape WITHOUT the note (the note tests above own that
+    # axis) and WITH the claim probe.
+    version =
+      InstanceFixtures.app_version!(
+        configurable_env_vars: %{
+          "ACTUAL_OPENID_CLIENT_ID" => %{label: "Client ID", type: :string},
+          "ACTUAL_OPENID_CLIENT_SECRET" => %{label: "Client secret", type: :string, secret: true}
+        },
+        oidc_wiring: %{
+          "kind" => "env",
+          "issuer_env" => "ACTUAL_OPENID_DISCOVERY_URL",
+          "client_id_env" => "ACTUAL_OPENID_CLIENT_ID",
+          "client_secret_env" => "ACTUAL_OPENID_CLIENT_SECRET",
+          "pkce" => true,
+          "claim_probe_path" => "/account/needs-bootstrap"
+        },
+        first_run: %{
+          "pattern" => "first_open_sets_password",
+          "env" => %{},
+          "forbidden_env" => ["ACTUAL_OPENID_DISCOVERY_URL"],
+          "guidance" => "g"
+        },
+        oidc_callback_path: "/openid/callback"
+      )
+
+    app =
+      version
+      |> InstanceFixtures.instance!(owner)
+      |> InstanceFixtures.walk_to!(:running)
+      |> InstanceFixtures.pin!(namespace: "ns-unclaimed")
+
+    probe_url = "https://#{app.slug}.#{host()}"
+    stub(ProbeInstanceClaim, :call, fn ^probe_url, _path -> {:error, :unclaimed} end)
+    reject(ApiClient, :get_discovery, 1)
+
+    {:ok, view, _html} = live(conn, ~p"/instances/#{app.id}")
+
+    view
+    |> form("#pocketid-connect-form")
+    |> render_submit()
+
+    assert has_element?(view, "[data-testid=pocketid-sso-error]")
+    assert render(view) =~ "Open this app once and set its password first"
+    assert {:error, _none} = PocketIdWiring.get_by_instance(app.id, actor: owner)
   end
 
   test "connect: the retrofit offers the org's ready PocketIDs", %{conn: conn, owner: owner} do
