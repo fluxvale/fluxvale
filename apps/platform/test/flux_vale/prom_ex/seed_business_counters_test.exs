@@ -19,12 +19,21 @@ defmodule FluxVale.PromEx.SeedBusinessCountersTest do
   test "the boot child seeds every counter at zero and exits cleanly" do
     start_supervised!(FluxVale.PromEx)
 
-    seeder = start_supervised!(SeedBusinessCounters)
+    # The seeder is a :temporary Task, dead by construction (79
+    # telemetry executes, then :normal). A monitor set AFTER start
+    # races it: under load the task can exit before the test process
+    # regains control, and a monitor on a dead pid reports :noproc,
+    # never :normal (run 45639647855). The link exists at spawn time
+    # inside start_link, so the EXIT signal is queued like a message
+    # no scheduling can miss — and the assert still pins the exit
+    # reason exactly. The direct start mirrors the bare-module child
+    # the app supervisor starts; supervision adds nothing to a
+    # :temporary process that has already exited.
+    previous = Process.flag(:trap_exit, true)
+    {:ok, seeder} = SeedBusinessCounters.start_link([])
 
-    # Temporary Task — wait for its clean exit before scraping (the
-    # monitor-and-DOWN pattern, never sleeps).
-    ref = Process.monitor(seeder)
-    assert_receive {:DOWN, ^ref, :process, ^seeder, :normal}
+    assert_receive {:EXIT, ^seeder, :normal}
+    Process.flag(:trap_exit, previous)
 
     scrape = PromEx.get_metrics(FluxVale.PromEx)
 
