@@ -462,7 +462,9 @@ serving sha` means both `/health` must answer first. A dispatch joins
 the `ci-refs/heads/main` concurrency group, so it cancels a main run
 still in flight — correct when that run is the stuck one.
 
-Re-running the old cancelled run is safe now (#913): the deploy job
-refuses to push a commit the envs already supersede and reds with this
-dispatch as the remedy — the fleet no longer rolls back silently. The
-dispatch is still the way to actually ship.
+A re-run executes the run's own revision of this workflow, so the
+guard (#913) protects only runs whose revision carries it: those
+refuse to push a superseded commit and red with this dispatch as the
+remedy. A run from an older revision still pushes `latest`
+unguarded — the dispatch stays the remedy there too, and remains the
+way to actually ship.

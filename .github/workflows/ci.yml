@@ -1274,10 +1274,11 @@ jobs:
       # #913: re-running an old cancelled run rebuilds that run's
       # commit, and this job would push it as `latest` — the tag the
       # fleet follows, so both envs roll back to older code. Resolve
-      # the deployed watermark fresh, at push time (a deploy can land
-      # while the matrix runs — check-changes' run-start reading is
-      # stale by now), and refuse when an env serves a sha newer than
-      # this run's own: the run is already carried, nothing to ship.
+      # the deployed watermark fresh, in this job before the build
+      # (a deploy can land while the matrix runs — check-changes'
+      # run-start reading is stale by now), and refuse when an env
+      # serves a sha newer than this run's own: the run is already
+      # carried, nothing to ship.
       # The refusal names the reconcile dispatch (docs/deployment.md)
       # — it builds main's HEAD.
       - name: Refuse a superseded re-run (#913)
