@@ -143,11 +143,21 @@ defmodule FluxValeWeb.GuideControllerTest do
       flat = String.replace(html, ~r/\s+/, " ")
 
       assert html =~ "The automatic way"
-      assert html =~ "Sign in with your Pocket ID"
+      assert flat =~ "Sign in with your Pocket ID"
       assert html =~ "Settings → API keys"
       # The scope names all three covered apps (ActualBudget joined
       # the recipes).
       assert flat =~ "The automatic path currently covers Vaultwarden, Vikunja, and ActualBudget"
+      # The deploy-form tick is scoped to the deploy-form apps, and
+      # the card names ActualBudget's wire-after-first-open lane —
+      # the wiring refuses pre-deploy until the app is claimed, so
+      # no sentence may promise it the tick.
+      assert flat =~ "on the configuration step for Vaultwarden and Vikunja"
+      assert flat =~ "ActualBudget wires after its first open instead"
+      # Five per-app sections stay manual, ActualBudget's walks the
+      # automatic flow (there is no manual path for it on this
+      # packaging).
+      assert flat =~ "The per-app sections below cover all six"
       # The real card label on the Pocket ID instance page.
       assert flat =~ "Sign-in with Pocket ID"
       # The manual path stays.

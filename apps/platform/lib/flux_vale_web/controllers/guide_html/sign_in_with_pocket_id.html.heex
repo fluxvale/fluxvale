@@ -69,12 +69,17 @@
       </h2>
       <p class="text-sm text-ink-muted">
         If the Pocket ID and the app are both in your FluxVale
-        organization, the app's deploy form offers
-        "Sign in with your Pocket ID" on the configuration step. Tick
-        it and FluxVale creates the Pocket ID client and configures
-        the app at deploy, no copy-paste of IDs. Apps deployed before
-        the Pocket ID get the same offer on their instance page
-        (Connect), with Rotate secret and Disconnect beside it.
+        organization, the deploy form offers
+        "Sign in with your Pocket ID" on the configuration step
+        for Vaultwarden and Vikunja. Tick it and FluxVale creates
+        the Pocket ID client and configures the app at deploy, no
+        copy-paste of IDs. ActualBudget wires after its first open
+        instead. Deploy it, open it once and set the server
+        password, then the Pocket ID sign-in card on its instance
+        page connects it (its own section below has the flow).
+        Vaultwarden and Vikunja deployed before the Pocket ID get
+        the same offer on their instance page (Connect), with
+        Rotate secret and Disconnect beside it.
       </p>
       <p class="text-sm text-ink-muted">
         The prerequisite: your organization's OWNER opens the Pocket
@@ -87,8 +92,9 @@
       <p class="text-sm text-ink-muted">
         The automatic path currently covers Vaultwarden, Vikunja,
         and ActualBudget, and more apps join by catalog
-        declaration. The per-app sections below remain the
-        universal manual path.
+        declaration. The per-app sections below cover all six:
+        five stay manual, and ActualBudget's section walks its
+        automatic flow.
       </p>
     </.card>
 
