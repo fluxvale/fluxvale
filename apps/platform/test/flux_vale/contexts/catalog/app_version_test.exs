@@ -784,6 +784,147 @@ defmodule FluxVale.Catalog.AppVersionTest do
       assert {:ok, version} = AppVersion.create(attrs, authorize?: false)
       assert version.oidc_wiring.enabled_env == nil
     end
+
+    # The #938 carve-out: a contract-locked trigger key may be the
+    # recipe's issuer — the recipe becomes that key's sole writer.
+    @actual_recipe %{
+      "kind" => "env",
+      "issuer_env" => "ACTUAL_OPENID_DISCOVERY_URL",
+      "client_id_env" => "ACTUAL_OPENID_CLIENT_ID",
+      "client_secret_env" => "ACTUAL_OPENID_CLIENT_SECRET",
+      "pkce" => true
+    }
+
+    @actual_specs %{
+      "ACTUAL_OPENID_CLIENT_ID" => %{"label" => "Client ID", "type" => "string"},
+      "ACTUAL_OPENID_CLIENT_SECRET" => %{
+        "label" => "Client secret",
+        "type" => "string",
+        "secret" => true
+      }
+    }
+
+    @contract %{
+      "pattern" => "first_open_sets_password",
+      "env" => %{},
+      "forbidden_env" => [
+        "ACTUAL_OPENID_DISCOVERY_URL",
+        "ACTUAL_OPENID_AUTHORIZATION_ENDPOINT"
+      ],
+      "guidance" => "g"
+    }
+
+    test "the carve-out accepts a recipe whose issuer_env names a forbidden_env key" do
+      attrs =
+        version_attrs(app(), %{
+          configurable_env_vars: @actual_specs,
+          oidc_wiring: @actual_recipe,
+          first_run: @contract
+        })
+
+      assert {:ok, version} = AppVersion.create(attrs, authorize?: false)
+      assert version.oidc_wiring.issuer_env == "ACTUAL_OPENID_DISCOVERY_URL"
+    end
+
+    test "the carve-out folds — a case-variant contract key still names it" do
+      folded_contract =
+        Map.put(@contract, "forbidden_env", [
+          "actual_openid_discovery_url",
+          "ACTUAL_OPENID_AUTHORIZATION_ENDPOINT"
+        ])
+
+      attrs =
+        version_attrs(app(), %{
+          configurable_env_vars: @actual_specs,
+          oidc_wiring: @actual_recipe,
+          first_run: folded_contract
+        })
+
+      assert {:ok, version} = AppVersion.create(attrs, authorize?: false)
+      assert version.oidc_wiring.issuer_env == "ACTUAL_OPENID_DISCOVERY_URL"
+    end
+
+    test "client_id_env naming a forbidden_env key still refuses — issuer is the only carve-out" do
+      recipe = %{@actual_recipe | "client_id_env" => "ACTUAL_OPENID_AUTHORIZATION_ENDPOINT"}
+
+      attrs =
+        version_attrs(app(), %{
+          configurable_env_vars: @actual_specs,
+          oidc_wiring: recipe,
+          first_run: @contract
+        })
+
+      assert {:error, %Ash.Error.Invalid{errors: errors}} =
+               AppVersion.create(attrs, authorize?: false)
+
+      assert Enum.any?(
+               errors,
+               &(&1.message =~
+                   "client_id_env \"ACTUAL_OPENID_AUTHORIZATION_ENDPOINT\" is not in this version's configurable_env_vars")
+             )
+    end
+
+    test "an issuer_env naming a contract env key (not forbidden_env) still refuses" do
+      contract = Map.put(@contract, "env", %{"CONTRACT_KEY" => "true"})
+      recipe = %{@actual_recipe | "issuer_env" => "CONTRACT_KEY"}
+
+      attrs =
+        version_attrs(app(), %{
+          configurable_env_vars: @actual_specs,
+          oidc_wiring: recipe,
+          first_run: contract
+        })
+
+      assert {:error, %Ash.Error.Invalid{errors: errors}} =
+               AppVersion.create(attrs, authorize?: false)
+
+      assert Enum.any?(
+               errors,
+               &(&1.message =~
+                   "issuer_env \"CONTRACT_KEY\" is not in this version's configurable_env_vars")
+             )
+    end
+
+    test "the same recipe without the contract still refuses — nil contract, no carve-out" do
+      attrs =
+        version_attrs(app(), %{
+          configurable_env_vars: @actual_specs,
+          oidc_wiring: @actual_recipe
+        })
+
+      assert {:error, %Ash.Error.Invalid{errors: errors}} =
+               AppVersion.create(attrs, authorize?: false)
+
+      assert Enum.any?(
+               errors,
+               &(&1.message =~
+                   "issuer_env \"ACTUAL_OPENID_DISCOVERY_URL\" is not in this version's configurable_env_vars")
+             )
+    end
+
+    test "a recipe with the #938 fields round-trips through create + reload" do
+      recipe =
+        Map.merge(@actual_recipe, %{
+          "claim_probe_path" => "/account/needs-bootstrap",
+          "wired_note" => "Your server password keeps working."
+        })
+
+      attrs =
+        version_attrs(app(), %{
+          configurable_env_vars: @actual_specs,
+          oidc_wiring: recipe,
+          first_run: @contract
+        })
+
+      version = AppVersion.create!(attrs, authorize?: false)
+
+      {:ok, [reloaded]} = Ash.read(AppVersion, authorize?: false)
+      assert reloaded.id == version.id
+      assert %OidcWiring{} = reloaded.oidc_wiring
+      assert reloaded.oidc_wiring.claim_probe_path == "/account/needs-bootstrap"
+      assert reloaded.oidc_wiring.wired_note == "Your server password keeps working."
+      assert reloaded.oidc_wiring.enabled_env == nil
+    end
   end
 
   # #612 (ADR-0045): the bundled backing-services declarations. The

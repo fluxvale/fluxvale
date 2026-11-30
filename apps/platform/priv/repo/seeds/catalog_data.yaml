@@ -1278,6 +1278,27 @@
           # upstream pins <server hostname>/openid/callback as the
           # redirect URI to register on the provider's client.
           oidc_callback_path: /openid/callback
+          # #938: the automatic Pocket ID wiring — the sync-server reads
+          # its whole OpenID set from ACTUAL_* env and re-applies it at
+          # every boot. The presence of the discovery URL IS the enable
+          # (no toggle env exists), so enabled_env stays unset. PKCE is
+          # on: upstream always sends an S256 code_challenge. The issuer
+          # env names a first_run.forbidden_env key — the #521 lock
+          # stays for users; the recipe is that key's one writer
+          # (ValidateOidcWiringEnv's carve-out). claim_probe_path is the
+          # claim guard: wiring may only land on an instance whose app
+          # was claimed (its first open set the server password —
+          # GET /account/needs-bootstrap answers bootstrapped:true).
+          oidc_wiring:
+            kind: env
+            issuer_env: ACTUAL_OPENID_DISCOVERY_URL
+            client_id_env: ACTUAL_OPENID_CLIENT_ID
+            client_secret_env: ACTUAL_OPENID_CLIENT_SECRET
+            pkce: true
+            claim_probe_path: /account/needs-bootstrap
+            wired_note: >-
+              Your server password keeps working, and the first Pocket ID
+              sign-in creates an admin account.
           default_cpu_cores: "0.5"
           default_memory_mb: 512
           default_storage_gb: 10
@@ -1305,6 +1326,9 @@
           # refuses any overlap), so the discovery URL is not a deploy
           # input and the packaging wires no OpenID claim path. The
           # remaining knobs are the non-triggering cast-through inputs.
+          # #938: DISCOVERY_URL still stays out of this map — the #521
+          # lock is for USERS; the oidc_wiring recipe above is that
+          # key's one writer now (ValidateOidcWiringEnv's carve-out).
           configurable_env_vars:
             ACTUAL_OPENID_CLIENT_ID:
               label: OpenID client ID
@@ -1340,6 +1364,11 @@
           # env-injected claim path; the remaining OIDC knobs alone
           # cannot trigger it. Everything else upstream ships is
           # operator-side config that the packaging does not expose.
+          # #938: DISCOVERY_URL stays forbidden even though the recipe
+          # names it as issuer_env — the carve-out makes the recipe the
+          # sole writer, users still never set it. AUTHORIZATION_
+          # ENDPOINT stays forbidden outright: the manual-endpoint
+          # trigger path stays closed.
           # Verified against ghcr.io/actualbudget/actual-server:26.11.0:
           # the bootstrapped flag and the password survive a pod
           # recreation on the same volume.

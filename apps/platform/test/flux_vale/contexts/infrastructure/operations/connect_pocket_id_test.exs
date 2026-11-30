@@ -23,6 +23,7 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketIdTest do
   alias FluxVale.Infrastructure
   alias FluxVale.Infrastructure.AccessRoute
   alias FluxVale.Infrastructure.Instance
+  alias FluxVale.Infrastructure.Operations.ProbeInstanceClaim
   alias FluxVale.Infrastructure.PocketId.ApiClient
   alias FluxVale.Infrastructure.PocketIdCustody
   alias FluxVale.Infrastructure.PocketIdCustodyEvent
@@ -129,11 +130,13 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketIdTest do
 
   # The full green stub set: discovery answers the issuer, the mint
   # yields PocketID's ids and the one-time secret — pinned against
-  # the app instance's own derivations (name, callback URL).
-  defp green_stubs!(pocket_id, app) do
+  # the app instance's own derivations (name, callback URL). The
+  # callback path is the fixture's version's (the #938 Actual-shaped
+  # fixture carries /openid/callback).
+  defp green_stubs!(pocket_id, app, callback_path \\ @callback_path) do
     url = pocket_id_url(pocket_id)
     name = "FluxVale · #{app.name}"
-    callback = "https://#{app.slug}.#{host()}#{@callback_path}"
+    callback = "https://#{app.slug}.#{host()}#{callback_path}"
 
     stub(ApiClient, :get_discovery, fn ^url -> {:ok, @issuer} end)
 
@@ -550,6 +553,177 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketIdTest do
       # Recorded (the card retries the apply), env on the row, no half-state.
       assert {:ok, _wiring} = PocketIdWiring.get_by_instance(app.id, authorize?: false)
       assert reloaded!(app).env_vars["SSO_AUTHORITY"] == @issuer
+    end
+  end
+
+  describe "the claim guard (#938 — recipes carrying claim_probe_path)" do
+    # The ActualBudget-shaped fixture: the issuer names a contract
+    # forbidden_env key (the #521 lock, the carve-out's only legal
+    # writer), no toggle (the discovery URL's presence IS the enable),
+    # and the claim probe on the recipe.
+    @actual_recipe %{
+      "kind" => "env",
+      "issuer_env" => "ACTUAL_OPENID_DISCOVERY_URL",
+      "client_id_env" => "ACTUAL_OPENID_CLIENT_ID",
+      "client_secret_env" => "ACTUAL_OPENID_CLIENT_SECRET",
+      "pkce" => true,
+      "claim_probe_path" => "/account/needs-bootstrap"
+    }
+
+    @actual_schema %{
+      "ACTUAL_OPENID_CLIENT_ID" => %{label: "Client ID", type: :string},
+      "ACTUAL_OPENID_CLIENT_SECRET" => %{label: "Client secret", type: :string, secret: true}
+    }
+
+    @actual_contract %{
+      "pattern" => "first_open_sets_password",
+      "env" => %{},
+      "forbidden_env" => ["ACTUAL_OPENID_DISCOVERY_URL"],
+      "guidance" => "Open the instance URL and set the server password."
+    }
+
+    defp actual_instance!(owner, instance_attrs \\ []) do
+      version =
+        InstanceFixtures.app_version!(
+          configurable_env_vars: @actual_schema,
+          oidc_wiring: @actual_recipe,
+          first_run: @actual_contract,
+          oidc_callback_path: "/openid/callback"
+        )
+
+      params = %{name: "Actual #{System.unique_integer()}", app_version_id: version.id}
+      merged = Map.merge(params, Map.new(instance_attrs))
+
+      Instance.create!(merged, actor: owner)
+    end
+
+    defp running_actual!(owner, ns) do
+      owner
+      |> actual_instance!()
+      |> InstanceFixtures.walk_to!(:running)
+      |> InstanceFixtures.pin!(namespace: ns)
+    end
+
+    test "pre-deploy refuses :instance_unclaimed — env untouched, no mint, no row", %{
+      owner: owner,
+      pocket_id: pocket_id
+    } do
+      app = actual_instance!(owner)
+
+      # The refusal precedes every network leg: neither Pocket ID call
+      # may fire, and the probe has no live instance to ask anyway.
+      reject(ApiClient, :get_discovery, 1)
+      reject(ApiClient, :create_client, 3)
+
+      assert {:error, :instance_unclaimed} =
+               Infrastructure.connect_pocket_id(app, pocket_id.id, actor: owner)
+
+      assert reloaded!(app).env_vars == %{}
+      assert {:error, _none} = PocketIdWiring.get_by_instance(app.id, authorize?: false)
+      assert [] = wiring_events(pocket_id)
+    end
+
+    test "retrofit happy: the probe answers claimed, the three Actual keys ship", %{
+      owner: owner,
+      pocket_id: pocket_id
+    } do
+      app = running_actual!(owner, "ns-actual")
+      green_stubs!(pocket_id, app, "/openid/callback")
+
+      probe_url = "https://#{app.slug}.#{host()}"
+
+      stub(ProbeInstanceClaim, :call, fn ^probe_url, "/account/needs-bootstrap" ->
+        {:ok, :claimed}
+      end)
+
+      expect(Secret, :upsert, fn _kc, "ns-actual", "app-env", data ->
+        send(self(), {:applied, data})
+        {:ok, %{}}
+      end)
+
+      expect(Deployment, :restart, fn _kc, "ns-actual", "app", _opts -> {:ok, %{}} end)
+
+      assert {:ok, wiring} = Infrastructure.retrofit_pocket_id(app, pocket_id.id, actor: owner)
+
+      refute "#{inspect(wiring)}" =~ @minted_secret
+
+      # The verbatim issuer, PocketID's client id, the minted secret —
+      # under the three Actual names, nothing more (no toggle exists).
+      env = reloaded!(app).env_vars
+      assert env["ACTUAL_OPENID_DISCOVERY_URL"] == @issuer
+      assert env["ACTUAL_OPENID_CLIENT_ID"] == "pid-1"
+      assert env["ACTUAL_OPENID_CLIENT_SECRET"] == @minted_secret
+
+      assert Map.keys(env) ==
+               Enum.sort([
+                 "ACTUAL_OPENID_CLIENT_ID",
+                 "ACTUAL_OPENID_CLIENT_SECRET",
+                 "ACTUAL_OPENID_DISCOVERY_URL"
+               ])
+
+      assert_received {:applied, applied}
+      assert applied["ACTUAL_OPENID_DISCOVERY_URL"] == @issuer
+      assert applied["ACTUAL_OPENID_CLIENT_SECRET"] == @minted_secret
+    end
+
+    test "retrofit unclaimed refuses before the Pocket ID legs — nothing recorded", %{
+      owner: owner,
+      pocket_id: pocket_id
+    } do
+      app = running_actual!(owner, "ns-unclaimed")
+
+      probe_url = "https://#{app.slug}.#{host()}"
+
+      stub(ProbeInstanceClaim, :call, fn ^probe_url, _path -> {:error, :unclaimed} end)
+      reject(ApiClient, :get_discovery, 1)
+      reject(ApiClient, :create_client, 3)
+
+      assert {:error, :instance_unclaimed} =
+               Infrastructure.retrofit_pocket_id(app, pocket_id.id, actor: owner)
+
+      assert {:error, _none} = PocketIdWiring.get_by_instance(app.id, authorize?: false)
+      assert [] = wiring_events(pocket_id)
+      assert reloaded!(app).env_vars == %{}
+    end
+
+    test "retrofit probe_failed passes through — fail-closed, retryable", %{
+      owner: owner,
+      pocket_id: pocket_id
+    } do
+      app = running_actual!(owner, "ns-probe-fail")
+
+      probe_url = "https://#{app.slug}.#{host()}"
+
+      stub(ProbeInstanceClaim, :call, fn ^probe_url, _path -> {:error, :probe_failed} end)
+      reject(ApiClient, :get_discovery, 1)
+      reject(ApiClient, :create_client, 3)
+
+      assert {:error, :probe_failed} =
+               Infrastructure.retrofit_pocket_id(app, pocket_id.id, actor: owner)
+
+      assert {:error, _none} = PocketIdWiring.get_by_instance(app.id, authorize?: false)
+    end
+
+    # The generic fixture carries no claim_probe_path — the probe is
+    # never constructed, let alone called.
+    test "a recipe without claim_probe_path never probes", %{
+      owner: owner,
+      pocket_id: pocket_id
+    } do
+      app =
+        owner
+        |> sso_instance!()
+        |> InstanceFixtures.walk_to!(:running)
+        |> InstanceFixtures.pin!(namespace: "ns-no-probe")
+
+      green_stubs!(pocket_id, app)
+
+      reject(ProbeInstanceClaim, :call, 2)
+
+      expect(Secret, :upsert, fn _kc, "ns-no-probe", "app-env", _data -> {:ok, %{}} end)
+      expect(Deployment, :restart, fn _kc, "ns-no-probe", "app", _opts -> {:ok, %{}} end)
+
+      assert {:ok, _wiring} = Infrastructure.retrofit_pocket_id(app, pocket_id.id, actor: owner)
     end
   end
 

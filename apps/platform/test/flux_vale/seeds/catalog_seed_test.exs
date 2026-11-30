@@ -785,14 +785,15 @@ defmodule FluxVale.Seeds.CatalogSeedTest do
 
       # D4: v1 wires Vaultwarden end to end; Vikunja joined as the
       # second declared consumer (#610, pkce off — its OpenID client
-      # sends no code_challenge). Every other app — Pocket ID included
-      # — carries no recipe (nil = no automatic wiring).
+      # sends no code_challenge). ActualBudget joined under #938 (its
+      # own test below). Every other app — Pocket ID included —
+      # carries no recipe (nil = no automatic wiring).
       expected = %{
         "vaultwarden" => %{kind: :env, pkce: true},
         "vikunja" => %{kind: :env, pkce: false},
+        "actualbudget" => %{kind: :env, pkce: true},
         "forgejo" => nil,
         "kavita" => nil,
-        "actualbudget" => nil,
         "memos" => nil,
         "pocket-id" => nil,
         "linkwarden" => nil
@@ -811,6 +812,40 @@ defmodule FluxVale.Seeds.CatalogSeedTest do
             assert version.oidc_wiring.pkce == shape.pkce
         end
       end
+    end
+
+    test "seeds the OIDC wiring recipe for ActualBudget (#938)" do
+      assert :ok == Seeds.seed_pricing!()
+      assert :ok == Seeds.seed_catalog!()
+
+      version = version_for!("actualbudget")
+
+      # The whole OpenID set rides ACTUAL_* env; the discovery URL's
+      # presence is the enable (no toggle), PKCE is on, and the claim
+      # guard probes the first-open state before wiring may land.
+      assert %OidcWiring{} = version.oidc_wiring
+      assert version.oidc_wiring.kind == :env
+      assert version.oidc_wiring.issuer_env == "ACTUAL_OPENID_DISCOVERY_URL"
+      assert version.oidc_wiring.client_id_env == "ACTUAL_OPENID_CLIENT_ID"
+      assert version.oidc_wiring.client_secret_env == "ACTUAL_OPENID_CLIENT_SECRET"
+      assert version.oidc_wiring.enabled_env == nil
+      assert version.oidc_wiring.pkce == true
+      assert version.oidc_wiring.claim_probe_path == "/account/needs-bootstrap"
+
+      assert version.oidc_wiring.wired_note ==
+               "Your server password keeps working, and the first Pocket ID sign-in creates an admin account."
+
+      # The #521 lock survives the seed: both bootstrap triggers stay
+      # out of users' hands; the recipe is the discovery key's one
+      # writer (the ValidateOidcWiringEnv carve-out let the create
+      # through with this contract).
+      contract = version.first_run
+      assert %FirstRunContract{} = contract
+
+      assert contract.forbidden_env == [
+               "ACTUAL_OPENID_DISCOVERY_URL",
+               "ACTUAL_OPENID_AUTHORIZATION_ENDPOINT"
+             ]
     end
 
     test "re-seeding the shipped catalog converges without dupes" do

@@ -1861,6 +1861,10 @@ defmodule FluxVale.Infrastructure.Instance do
     key_forbidden: "the held Pocket ID key may not manage clients — paste an admin's key instead",
     no_created_secret:
       "the Pocket ID created the client but returned no secret — check its client-secret settings, then retry",
+    instance_unclaimed:
+      "this app needs one first open that sets its password before sign-in can be wired",
+    claim_probe_failed:
+      "this app did not answer the setup check — make sure it is running, then retry",
     no_api_key: "the held Pocket ID key is gone — re-paste it on the Pocket ID's instance page",
     api_key_malformed:
       "the held Pocket ID key is unreadable — re-paste it on the Pocket ID's instance page"

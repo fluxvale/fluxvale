@@ -773,7 +773,8 @@ defmodule FluxValeWeb.InstanceLive.Show do
                   <p class="text-sm text-ink-subtle" data-testid="pocketid-sso-wired">
                     Sign-in wired to your Pocket ID — client <span class="font-medium">FluxVale · {@instance.name}</span>,
                     created {Calendar.strftime(@pocketid_wiring.wired_at, "%b %d, %Y")}.
-                    All Pocket ID users can sign in. This app's own login keeps working.
+                    All Pocket ID users can sign in. {@pocketid_sso_note ||
+                      "This app's own login keeps working."}
                   </p>
                   <p
                     :if={@pocketid_sso_error}
@@ -806,7 +807,8 @@ defmodule FluxValeWeb.InstanceLive.Show do
                 <% @pocketid_sso_state == :connect -> %>
                   <p class="text-sm text-ink-subtle" data-testid="pocketid-sso-connect-copy">
                     Sign this app in with your Pocket ID — FluxVale creates the
-                    client and configures it now. This app's own login keeps working.
+                    client and configures it now. {@pocketid_sso_note ||
+                      "This app's own login keeps working."}
                   </p>
                   <p
                     :if={@pocketid_sso_error}
@@ -2342,29 +2344,33 @@ defmodule FluxValeWeb.InstanceLive.Show do
     end
   end
 
+  # The connect verb's refusal copy, in place on the card (the deploy
+  # wizard's @wiring_failure_copy voice). One map; anything
+  # unrecognized gets the honest generic, never a crash.
+  @sso_error_copy %{
+    unreachable: "Your Pocket ID didn't answer — it may be waking up. Try again shortly.",
+    key_rejected:
+      "The held Pocket ID key was rejected — its owner can re-paste it on the Pocket ID's page.",
+    no_custody:
+      "FluxVale holds no key for that Pocket ID — paste one on the Pocket ID's page first.",
+    pocket_id_gone: "That Pocket ID no longer exists.",
+    not_deployed: "This app isn't deployed yet.",
+    no_instance_url:
+      "This app has no address it can be reached on yet. Give it a custom address first.",
+    # The claim guard (#938): open the app once, set its password,
+    # then connect; or the app didn't answer the setup check.
+    instance_unclaimed:
+      "Open this app once and set its password first, then connect Pocket ID sign-in.",
+    claim_probe_failed:
+      "This app didn't answer when FluxVale checked whether it's set up. Try again shortly."
+  }
+
   defp sso_error_copy(reason) do
-    case reason do
-      :unreachable ->
-        "Your Pocket ID didn't answer — it may be waking up. Try again shortly."
-
-      :key_rejected ->
-        "The held Pocket ID key was rejected — its owner can re-paste it on the Pocket ID's page."
-
-      :no_custody ->
-        "FluxVale holds no key for that Pocket ID — paste one on the Pocket ID's page first."
-
-      :pocket_id_gone ->
-        "That Pocket ID no longer exists."
-
-      :not_deployed ->
-        "This app isn't deployed yet."
-
-      :no_instance_url ->
-        "This app has no address it can be reached on yet. Give it a custom address first."
-
-      _other ->
-        "That didn't work (#{inspect(reason)}). Try again, or check the Pocket ID's page."
-    end
+    Map.get(
+      @sso_error_copy,
+      reason,
+      "That didn't work (#{inspect(reason)}). Try again, or check the Pocket ID's page."
+    )
   end
 
   # Post-action ground truth: the wiring, the choices, the state — the
@@ -2794,6 +2800,9 @@ defmodule FluxValeWeb.InstanceLive.Show do
           pocketid_wiring: wiring,
           pocketid_choices: pocket_ids,
           pocketid_pick: pick_id(pocket_ids),
+          # The recipe's own wired sentence (#938); nil keeps the
+          # generic copy (the template's fallback).
+          pocketid_sso_note: recipe.wired_note,
           pocketid_sso_error: nil
         ]
       else
@@ -2802,6 +2811,7 @@ defmodule FluxValeWeb.InstanceLive.Show do
           pocketid_wiring: nil,
           pocketid_choices: [],
           pocketid_pick: nil,
+          pocketid_sso_note: nil,
           pocketid_sso_error: nil,
           pocketid_connect_form: nil
         ]

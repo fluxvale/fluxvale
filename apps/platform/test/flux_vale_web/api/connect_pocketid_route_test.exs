@@ -247,6 +247,81 @@ defmodule FluxValeWeb.Api.ConnectPocketIdRouteTest do
     assert {:error, _none} = PocketIdWiring.get_by_instance(app.id, authorize?: false)
   end
 
+  # #938: the claim guard's pre-deploy arm at the wire — a PENDING
+  # instance carrying a claim-probe recipe refuses :instance_unclaimed
+  # (the deployed shape rides the retrofit and probes first, the
+  # operation's suite pins that). The refusal copy is the API's words.
+  test "a pending instance with a claim-probe recipe answers the unclaimed refusal", %{
+    conn: conn
+  } do
+    user = elem(ApiPat.member!(), 0)
+
+    version =
+      InstanceFixtures.app_version!(
+        configurable_env_vars: %{
+          "ACTUAL_OPENID_CLIENT_ID" => %{label: "Client ID", type: :string},
+          "ACTUAL_OPENID_CLIENT_SECRET" => %{label: "Client secret", type: :string, secret: true}
+        },
+        oidc_wiring: %{
+          "kind" => "env",
+          "issuer_env" => "ACTUAL_OPENID_DISCOVERY_URL",
+          "client_id_env" => "ACTUAL_OPENID_CLIENT_ID",
+          "client_secret_env" => "ACTUAL_OPENID_CLIENT_SECRET",
+          "pkce" => true,
+          "claim_probe_path" => "/account/needs-bootstrap"
+        },
+        first_run: %{
+          "pattern" => "first_open_sets_password",
+          "env" => %{},
+          "forbidden_env" => ["ACTUAL_OPENID_DISCOVERY_URL"],
+          "guidance" => "g"
+        },
+        oidc_callback_path: "/openid/callback"
+      )
+
+    app = InstanceFixtures.instance!(version, user)
+
+    pocket_id_version =
+      InstanceFixtures.app_version!(
+        app_slug: "pocket-id-#{System.unique_integer()}",
+        configurable_env_vars: %{}
+      )
+
+    pocket_id =
+      pocket_id_version
+      |> InstanceFixtures.instance!(user)
+      |> InstanceFixtures.walk_to!(:running)
+      |> InstanceFixtures.pin!(namespace: "ns-actual-api")
+
+    PocketIdCustody.record!(
+      %{
+        organization_id: pocket_id.organization_id,
+        instance_id: pocket_id.id,
+        api_key_secret_ref: "fluxvale-pocketid-custody-#{pocket_id.id}",
+        verified_at: DateTime.utc_now()
+      },
+      authorize?: false
+    )
+
+    reject(ApiClient, :get_discovery, 1)
+    reject(ApiClient, :create_client, 3)
+
+    pat = ApiPat.mint!(user, ["instances:write"])
+
+    conn =
+      conn
+      |> auth(pat)
+      |> put_req_header("content-type", "application/vnd.api+json")
+      |> post("/api/v1/instances/#{app.id}/connect-pocketid", %{
+        "data" => %{"pocket_id_instance_id" => pocket_id.id}
+      })
+
+    assert [%{"detail" => detail} | _rest] = json_response(conn, 400)["errors"]
+    assert detail =~ "needs one first open that sets its password"
+
+    assert {:error, _none} = PocketIdWiring.get_by_instance(app.id, authorize?: false)
+  end
+
   # The refused mint's raw status map: the wire answer carries the
   # status (the body snippet stays in the ApiClient's logs).
   test "a refused mint answers with the status in honest words", %{conn: conn} do

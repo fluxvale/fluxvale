@@ -14,6 +14,12 @@ defmodule FluxVale.Catalog.Types.OidcWiring do
       drift from the app's declared inputs).
     * `enabled_env` — optional toggle the wiring sets true.
     * `pkce` — whether the minted Pocket ID client gets PKCE.
+    * `claim_probe_path` — optional absolute path the app answers with
+      its claim state (`{"data":{"bootstrapped":bool}}`); when present,
+      `ConnectPocketId` refuses to wire an instance the app has not
+      claimed yet (ActualBudget's first-open contract, #938).
+    * `wired_note` — optional per-app sentence the instance card
+      renders in place of the generic own-login line.
 
   Like `FirstRunContract`: casting and validation live here so seeds,
   AshAdmin, and the API enforce one contract. In memory a struct; in
@@ -26,7 +32,16 @@ defmodule FluxVale.Catalog.Types.OidcWiring do
   alias FluxVale.Catalog.Types.EnvVarSpec
   alias FluxVale.Catalog.Types.KnownFields
 
-  defstruct [:kind, :issuer_env, :client_id_env, :client_secret_env, :enabled_env, :pkce]
+  defstruct [
+    :kind,
+    :issuer_env,
+    :client_id_env,
+    :client_secret_env,
+    :enabled_env,
+    :pkce,
+    :claim_probe_path,
+    :wired_note
+  ]
 
   @type t :: %__MODULE__{
           kind: kind(),
@@ -34,14 +49,18 @@ defmodule FluxVale.Catalog.Types.OidcWiring do
           client_id_env: String.t(),
           client_secret_env: String.t(),
           enabled_env: String.t() | nil,
-          pkce: boolean()
+          pkce: boolean(),
+          claim_probe_path: String.t() | nil,
+          wired_note: String.t() | nil
         }
 
   @type kind :: :env | :in_app
 
   @known_kinds [:env, :in_app]
   @kind_atoms Map.new(@known_kinds, &{Atom.to_string(&1), &1})
-  @known_fields MapSet.new(~w(kind issuer_env client_id_env client_secret_env enabled_env pkce)a)
+  @known_fields MapSet.new(
+                  ~w(kind issuer_env client_id_env client_secret_env enabled_env pkce claim_probe_path wired_note)a
+                )
 
   @doc """
   The known kind atoms, `FirstRunContract.known_patterns/0`'s stance:
@@ -102,7 +121,9 @@ defmodule FluxVale.Catalog.Types.OidcWiring do
          {:ok, client_id_env} <- cast_required_env(input, :client_id_env),
          {:ok, client_secret_env} <- cast_required_env(input, :client_secret_env),
          {:ok, enabled_env} <- cast_optional_env(input, :enabled_env),
-         {:ok, pkce} <- cast_pkce(input) do
+         {:ok, pkce} <- cast_pkce(input),
+         {:ok, claim_probe_path} <- cast_claim_probe_path(input),
+         {:ok, wired_note} <- cast_wired_note(input) do
       {:ok,
        %__MODULE__{
          kind: kind,
@@ -110,7 +131,9 @@ defmodule FluxVale.Catalog.Types.OidcWiring do
          client_id_env: client_id_env,
          client_secret_env: client_secret_env,
          enabled_env: enabled_env,
-         pkce: pkce
+         pkce: pkce,
+         claim_probe_path: claim_probe_path,
+         wired_note: wired_note
        }}
     end
   end
@@ -119,8 +142,9 @@ defmodule FluxVale.Catalog.Types.OidcWiring do
 
   @doc """
   Storage form — a string-keyed map (jsonb round-trip; atoms don't
-  survive). `enabled_env` omits when nil (`EnvVarSpec.dump/1`'s
-  put_if_present stance for optional fields).
+  survive). `enabled_env`, `claim_probe_path`, and `wired_note` omit
+  when nil (`EnvVarSpec.dump/1`'s put_if_present stance for optional
+  fields).
   """
   @spec dump(t()) :: map()
   def dump(%__MODULE__{} = wiring) do
@@ -131,6 +155,8 @@ defmodule FluxVale.Catalog.Types.OidcWiring do
     |> Map.put("client_secret_env", wiring.client_secret_env)
     |> put_if_present("enabled_env", wiring.enabled_env)
     |> Map.put("pkce", wiring.pkce)
+    |> put_if_present("claim_probe_path", wiring.claim_probe_path)
+    |> put_if_present("wired_note", wiring.wired_note)
   end
 
   # String → atom for known field names only; unknown names pass
@@ -206,6 +232,48 @@ defmodule FluxVale.Catalog.Types.OidcWiring do
       {:ok, pkce} when is_boolean(pkce) -> {:ok, pkce}
       {:ok, other} -> {:error, "pkce must be a boolean, got: #{inspect(other)}"}
       :error -> {:error, "pkce is required"}
+    end
+  end
+
+  # The claim guard's probe path (#938): optional; a present value is
+  # an absolute path (the caller appends it to the instance's URL).
+  defp cast_claim_probe_path(input) do
+    case Map.fetch(input, :claim_probe_path) do
+      {:ok, nil} ->
+        {:ok, nil}
+
+      :error ->
+        {:ok, nil}
+
+      {:ok, path} when is_binary(path) ->
+        if String.starts_with?(path, "/"),
+          do: {:ok, path},
+          else: {:error, "claim_probe_path must be an absolute path starting with /"}
+
+      {:ok, other} ->
+        {:error,
+         "claim_probe_path must be an absolute path starting with /, got: #{inspect(other)}"}
+    end
+  end
+
+  # The card's per-app wired sentence (#938): optional; a present
+  # value is a non-empty string (an empty note would render as the
+  # blank it is).
+  defp cast_wired_note(input) do
+    case Map.fetch(input, :wired_note) do
+      {:ok, nil} ->
+        {:ok, nil}
+
+      :error ->
+        {:ok, nil}
+
+      {:ok, note} when is_binary(note) ->
+        if note != "",
+          do: {:ok, note},
+          else: {:error, "wired_note must be a non-empty string"}
+
+      {:ok, other} ->
+        {:error, "wired_note must be a non-empty string, got: #{inspect(other)}"}
     end
   end
 

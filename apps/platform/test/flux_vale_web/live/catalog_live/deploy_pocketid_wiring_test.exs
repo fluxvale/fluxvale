@@ -340,6 +340,83 @@ defmodule FluxValeWeb.CatalogLive.DeployPocketIdWiringTest do
       assert {:error, _none} = PocketIdWiring.get_by_instance(instance.id, actor: user)
     end
 
+    # #938: the ActualBudget recipe carries the claim probe — a
+    # not-yet-deployed instance is unclaimed by definition, so a
+    # ticked offer refuses honestly: deploy now, open it once, set
+    # the password, then wire from its page. Non-retryable (deploying
+    # is the fix), and no Pocket ID leg ever runs.
+    test "a ticked Actual recipe parks the unclaimed choice — deploy-first, not retryable", %{
+      conn: conn,
+      user: user,
+      pocket_id_version: pocket_id_version
+    } do
+      actual_version =
+        InstanceFixtures.app_version!(
+          configurable_env_vars: %{
+            "ACTUAL_OPENID_CLIENT_ID" => %{label: "Client ID", type: :string},
+            "ACTUAL_OPENID_CLIENT_SECRET" => %{
+              label: "Client secret",
+              type: :string,
+              secret: true
+            }
+          },
+          oidc_wiring: %{
+            "kind" => "env",
+            "issuer_env" => "ACTUAL_OPENID_DISCOVERY_URL",
+            "client_id_env" => "ACTUAL_OPENID_CLIENT_ID",
+            "client_secret_env" => "ACTUAL_OPENID_CLIENT_SECRET",
+            "pkce" => true,
+            "claim_probe_path" => "/account/needs-bootstrap"
+          },
+          first_run: %{
+            "pattern" => "first_open_sets_password",
+            "env" => %{},
+            "forbidden_env" => ["ACTUAL_OPENID_DISCOVERY_URL"],
+            "guidance" => "g"
+          },
+          oidc_callback_path: "/openid/callback",
+          published_at: DateTime.utc_now()
+        )
+
+      actual_app = Ash.load!(actual_version, :app, authorize?: false).app
+
+      pocketid = ready_pocketid!(user, pocket_id_version)
+      expect(Req, :get, fn _url, _opts -> {:ok, %Req.Response{status: 404}} end)
+      reject(ApiClient, :get_discovery, 1)
+      reject(ApiClient, :create_client, 3)
+
+      {:ok, view, _html} = open_wizard(conn, actual_app)
+      to_ticked_step_2(view, actual_version)
+
+      # The tick hides the recipe's keys — both Actual inputs are
+      # platform-written, so the env step has nothing to configure and
+      # continues by button, not form.
+      assert render(view) =~ "Nothing to configure for this app."
+
+      view
+      |> element("button[phx-click='env-continue']")
+      |> render_click()
+
+      view
+      |> form("#resources-form")
+      |> render_submit()
+
+      submit(view)
+
+      assert has_element?(view, "#pocketid-wiring-choice")
+      assert has_element?(view, "[data-testid='deploy-without-sso']")
+      refute has_element?(view, "[data-testid='retry-pocketid']")
+
+      assert render(view) =~
+               "Deploy it, open it once and set that password, then wire sign-in from its page."
+
+      # Created, unwired, fully deployable — the honest parking.
+      instance = created!(user, actual_version)
+      assert instance.status == :pending
+      assert instance.env_vars == %{}
+      assert {:error, _none} = PocketIdWiring.get_by_instance(instance.id, actor: user)
+    end
+
     # The no-address arm's copy, pinned exactly. The window: the
     # parked row turns PRIVATE mid-choice — the fixture pins exposure
     # directly because the row is not yet deployed and the pin is the

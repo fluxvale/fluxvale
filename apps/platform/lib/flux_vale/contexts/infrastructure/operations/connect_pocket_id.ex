@@ -21,7 +21,16 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
      `:deleting` instance refuses as `:instance_deleting` — nothing to
      wire on the way out;
   3. read the recipe from the instance's app version (nil or `:in_app`
-     refuses honestly — env injection is the v1 kind);
+     refuses honestly — env injection is the v1 kind). The claim
+     guard (#938) rides here for recipes carrying `claim_probe_path`:
+     the wiring may only land on a CLAIMED app — its first open set
+     the server password. Pre-deploy there is nothing to probe: an
+     undeployed instance is unclaimed by definition, and env at first
+     boot would preempt the password claim (the lockout the guard
+     exists for), so this seam refuses `:instance_unclaimed`
+     immediately; the retrofit probes the live app first (fail-closed,
+     `:claim_probe_failed` refuses too) so no discovery, no audited
+     key use, no mint ever runs on an instance the guard will refuse;
   4. build the callback — the instance's OWN derivation answers the
      origin, and a nil answer refuses `:no_instance_url` HERE, among
      the early guards (before any network leg: no discovery, no
@@ -55,6 +64,7 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
   alias FluxVale.Infrastructure.Instance
   alias FluxVale.Infrastructure.Operations.InstanceEnvDerived
   alias FluxVale.Infrastructure.Operations.InstanceEnvSecret
+  alias FluxVale.Infrastructure.Operations.ProbeInstanceClaim
   alias FluxVale.Infrastructure.Operations.UsePocketIdKey
   alias FluxVale.Infrastructure.PocketId.ApiClient
   alias FluxVale.Infrastructure.PocketIdCustody
@@ -88,6 +98,14 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
   - `:instance_deleting` — the instance is on its way out; nothing
     to wire
   - `:recipe_missing` / `:recipe_not_env` / `:no_callback_path`
+  - `:instance_unclaimed` — the recipe carries a `claim_probe_path`
+    (#938) and the instance cannot answer it yet: a pre-deploy
+    instance is unclaimed by definition (its app has never opened, and
+    env at first boot would preempt the password claim — the exact
+    lockout the guard exists for); a deployed instance answered
+    `bootstrapped: false` at the probe
+  - `:claim_probe_failed` (retrofit) — the claim probe's transport /
+    non-200 / unparseable answer (fail-closed, retryable)
   - `:no_instance_url` (the instance's own derivation answers no URL —
     a private instance with no live address: unattached, or attached
     with nothing its gateway claims and serves — no address to point
@@ -113,6 +131,7 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
     with :ok <- flag_guard(),
          {:ok, app_instance} <- load_wireable(app_instance_id, actor, authorize?),
          {:ok, recipe, callback_path} <- recipe(app_instance),
+         :ok <- claim_guard_pre_deploy(recipe),
          {:ok, callback} <- callback_url(app_instance, callback_path),
          {:ok, pocket_id} <- pocket_id(pocket_id_instance_id, app_instance),
          {:ok, custody} <- custody(pocket_id),
@@ -147,6 +166,7 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
          {:ok, app_instance} <- load_deployed(app_instance_id, actor, authorize?),
          {:ok, recipe, callback_path} <- recipe(app_instance),
          {:ok, callback} <- callback_url(app_instance, callback_path),
+         :ok <- claim_guard_retrofit(app_instance, recipe),
          {:ok, pocket_id} <- pocket_id(pocket_id_instance_id, app_instance),
          {:ok, custody} <- custody(pocket_id),
          {:ok, issuer} <- discover(pocket_id),
@@ -254,6 +274,58 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
     do: :ok
 
   defp deployed_guard(%Instance{status: status}), do: {:error, {:instance_not_deployed, status}}
+
+  # ------------------------------------------------------------------
+  # The claim guard (#938)
+  # ------------------------------------------------------------------
+
+  # A recipe carrying claim_probe_path may only land on a CLAIMED app
+  # (its first open set the server password). Pre-deploy there is
+  # nothing to probe — a not-yet-deployed instance is unclaimed by
+  # definition, and env at first boot would preempt the password claim
+  # (the boot bootstrap makes needsBootstrap() false on first open, so
+  # the owner never gets the password step — OpenID-only until a
+  # signed-in owner sets one). Refuse BEFORE the callback derivation
+  # and every network leg.
+  defp claim_guard_pre_deploy(recipe) do
+    if recipe.claim_probe_path, do: {:error, :instance_unclaimed}, else: :ok
+  end
+
+  # The retrofit's probe arm: the deployed instance answers its claim
+  # probe first — before the Pocket ID legs, so no discovery, no
+  # audited key use, no mint runs on an instance the guard will
+  # refuse. unclaimed refuses with :instance_unclaimed (deploy, open
+  # the app once, set the password, then wire); every probe failure is
+  # the honest :claim_probe_failed passthrough. callback_url/2 has
+  # already refused a nil derivation, so the re-derivation's nil arm
+  # is honest but unreachable.
+  defp claim_guard_retrofit(app_instance, recipe)
+
+  defp claim_guard_retrofit(_app_instance, %{claim_probe_path: nil}), do: :ok
+
+  defp claim_guard_retrofit(app_instance, %{claim_probe_path: path}) do
+    case InstanceEnvDerived.instance_url(app_instance) do
+      nil ->
+        {:error, :no_instance_url}
+
+      url ->
+        outcome = probe_claim(url, path)
+        probe_verdict(outcome)
+    end
+  end
+
+  # The trailing slash stripped — an API base URL carries none
+  # (callback_url/2's stance; the probe appends its path).
+  defp probe_claim(url, path) do
+    base = String.trim_trailing(url, "/")
+    ProbeInstanceClaim.call(base, path)
+  end
+
+  defp probe_verdict({:ok, :claimed}), do: :ok
+
+  defp probe_verdict({:error, :unclaimed}), do: {:error, :instance_unclaimed}
+
+  defp probe_verdict({:error, :probe_failed} = failed), do: failed
 
   # Fresh discovery through the PocketID's own public URL — never a
   # cached answer (§4.4: the wizard's probe cache answers setup

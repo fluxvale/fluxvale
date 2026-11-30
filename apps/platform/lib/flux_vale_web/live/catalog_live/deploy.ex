@@ -1596,7 +1596,11 @@ defmodule FluxValeWeb.CatalogLive.Deploy do
       "That Pocket ID no longer exists — deploy without sign-in, or start again later.",
     forbidden: "That Pocket ID belongs to another organization.",
     flag_disabled: "Pocket ID sign-in wiring is turned off right now.",
-    instance_deleting: "This app is being deleted — there is nothing to wire."
+    instance_deleting: "This app is being deleted — there is nothing to wire.",
+    instance_unclaimed:
+      "This app sets its own password when you first open it. Deploy it, open it once and set that password, then wire sign-in from its page.",
+    claim_probe_failed:
+      "This app didn't answer when FluxVale checked whether it's set up. Make sure it's running, then retry."
   }
 
   defp wiring_failure_copy(reason) when is_map_key(@wiring_failure_copy, reason),
@@ -1625,10 +1629,12 @@ defmodule FluxValeWeb.CatalogLive.Deploy do
   # by an owner act elsewhere (wake-up, re-paste, cluster recovery,
   # the flag). The recipe trio names this app version's own shape and
   # the gone/foreign shapes name facts — retrying cannot fix any of
-  # them, so the panel offers Deploy without sign-in alone. (The
-  # already-running verdict never reaches here — the panel's
-  # running_elsewhere? split intercepts it.)
-  @retry_impossible ~w(recipe_missing recipe_not_env no_callback_path pocket_id_not_found forbidden instance_deleting)a
+  # them, so the panel offers Deploy without sign-in alone.
+  # instance_unclaimed joins them (#938): the fix is deploying and
+  # opening the app once, not retrying. (The already-running verdict
+  # never reaches here — the panel's running_elsewhere? split
+  # intercepts it.)
+  @retry_impossible ~w(recipe_missing recipe_not_env no_callback_path pocket_id_not_found forbidden instance_deleting instance_unclaimed)a
 
   defp retryable?(reason) when reason in @retry_impossible, do: false
   defp retryable?(_reason), do: true

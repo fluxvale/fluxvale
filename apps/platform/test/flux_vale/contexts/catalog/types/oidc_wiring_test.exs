@@ -85,7 +85,7 @@ defmodule FluxVale.Catalog.Types.OidcWiringTest do
       assert {:error, message} = OidcWiring.new(typo)
 
       assert message ==
-               ~s|unknown field(s) ["issur_env"]; supported: [:client_id_env, :client_secret_env, :enabled_env, :issuer_env, :kind, :pkce]|
+               ~s|unknown field(s) ["issur_env"]; supported: [:claim_probe_path, :client_id_env, :client_secret_env, :enabled_env, :issuer_env, :kind, :pkce, :wired_note]|
     end
 
     test "rejects unknown kinds" do
@@ -121,6 +121,60 @@ defmodule FluxVale.Catalog.Types.OidcWiringTest do
     test "rejects non-map input" do
       assert {:error, message} = OidcWiring.new("nope")
       assert message =~ "expected a map"
+    end
+
+    # The two #938 fields: optional, and validated only when present.
+    test "casts claim_probe_path and wired_note when present" do
+      noted =
+        Map.merge(@valid, %{
+          "claim_probe_path" => "/account/needs-bootstrap",
+          "wired_note" => "Your server password keeps working."
+        })
+
+      assert {:ok, wiring} = OidcWiring.new(noted)
+
+      assert wiring.claim_probe_path == "/account/needs-bootstrap"
+      assert wiring.wired_note == "Your server password keeps working."
+
+      # Both are optional — absence (or explicit null) is nil.
+      assert {:ok, wiring} = OidcWiring.new(@valid)
+      assert wiring.claim_probe_path == nil
+      assert wiring.wired_note == nil
+
+      cleared =
+        @valid
+        |> Map.put("claim_probe_path", nil)
+        |> Map.put("wired_note", nil)
+
+      assert {:ok, wiring} = OidcWiring.new(cleared)
+      assert wiring.claim_probe_path == nil
+      assert wiring.wired_note == nil
+    end
+
+    test "rejects a claim_probe_path that is not an absolute path" do
+      for bad <- ["account/needs-bootstrap", "https://x/y", "", " /leading-space"] do
+        probed = Map.put(@valid, "claim_probe_path", bad)
+
+        assert {:error, message} = OidcWiring.new(probed)
+        assert message == "claim_probe_path must be an absolute path starting with /"
+      end
+
+      number = Map.put(@valid, "claim_probe_path", 5)
+
+      assert {:error, message} = OidcWiring.new(number)
+      assert message == "claim_probe_path must be an absolute path starting with /, got: 5"
+    end
+
+    test "rejects an empty wired_note" do
+      empty = Map.put(@valid, "wired_note", "")
+
+      assert {:error, message} = OidcWiring.new(empty)
+      assert message == "wired_note must be a non-empty string"
+
+      number = Map.put(@valid, "wired_note", 5)
+
+      assert {:error, message} = OidcWiring.new(number)
+      assert message == "wired_note must be a non-empty string, got: 5"
     end
 
     test "rejects malformed shapes on the defensive cast arms" do
@@ -164,6 +218,27 @@ defmodule FluxVale.Catalog.Types.OidcWiringTest do
 
       dumped = OidcWiring.dump(wiring)
       refute Map.has_key?(dumped, "enabled_env")
+    end
+
+    test "round-trips the #938 fields — present values dump, nils omit" do
+      noted =
+        Map.merge(@valid, %{
+          "claim_probe_path" => "/account/needs-bootstrap",
+          "wired_note" => "Your server password keeps working."
+        })
+
+      {:ok, wiring} = OidcWiring.new(noted)
+
+      dumped = OidcWiring.dump(wiring)
+      assert dumped["claim_probe_path"] == "/account/needs-bootstrap"
+      assert dumped["wired_note"] == "Your server password keeps working."
+      assert {:ok, ^wiring} = OidcWiring.new(dumped)
+
+      # A recipe without them omits both keys (the enabled_env stance).
+      {:ok, plain_wiring} = OidcWiring.new(@valid)
+      plain_dump = OidcWiring.dump(plain_wiring)
+      refute Map.has_key?(plain_dump, "claim_probe_path")
+      refute Map.has_key?(plain_dump, "wired_note")
     end
 
     test "the nullable attribute's nil arms — cast, dump, and stored read" do

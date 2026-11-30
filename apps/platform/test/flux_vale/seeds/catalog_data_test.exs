@@ -304,6 +304,21 @@ defmodule FluxVale.Seeds.CatalogDataTest do
       assert version.instance_url_env == "ACTUAL_OPENID_SERVER_HOSTNAME"
       assert version.oidc_callback_path == "/openid/callback"
 
+      # #938: the wiring recipe lands typed on the row — the whole
+      # OpenID set rides ACTUAL_* env, the discovery URL's presence is
+      # the enable (no toggle), PKCE on (upstream always sends S256),
+      # and the claim guard probes the first-open state.
+      assert version.oidc_wiring == %{
+               "kind" => "env",
+               "issuer_env" => "ACTUAL_OPENID_DISCOVERY_URL",
+               "client_id_env" => "ACTUAL_OPENID_CLIENT_ID",
+               "client_secret_env" => "ACTUAL_OPENID_CLIENT_SECRET",
+               "pkce" => true,
+               "claim_probe_path" => "/account/needs-bootstrap",
+               "wired_note" =>
+                 "Your server password keeps working, and the first Pocket ID sign-in creates an admin account."
+             }
+
       assert version.default_env_vars == %{}
 
       # #521's contract is the sole owner of its keys: the two
