@@ -833,7 +833,7 @@ defmodule FluxVale.Seeds.CatalogSeedTest do
       assert version.oidc_wiring.claim_probe_path == "/account/needs-bootstrap"
 
       assert version.oidc_wiring.wired_note ==
-               "Your server password keeps working, and the first Pocket ID sign-in creates an admin account."
+               "Your server password keeps working, and the first Pocket ID sign-in creates an admin account. To let every Pocket ID user in, set \"Create users on first sign-in\" to login."
 
       # The #521 lock survives the seed: both bootstrap triggers stay
       # out of users' hands; the recipe is the discovery key's one

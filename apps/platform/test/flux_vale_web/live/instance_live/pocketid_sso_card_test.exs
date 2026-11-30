@@ -182,7 +182,10 @@ defmodule FluxValeWeb.InstanceLive.PocketIdSsoCardTest do
   # sentence in both the wired and the connect state; a nil note keeps
   # the generic copy.
   describe "the recipe's wired_note (#938)" do
-    @note "Your server password keeps working, and the first Pocket ID sign-in creates an admin account."
+    @note "Your server password keeps working, and the first Pocket ID sign-in creates an admin account. To let every Pocket ID user in, set \"Create users on first sign-in\" to login."
+
+    # The rendered form: HEEx escapes the note's double quotes.
+    @note_html String.replace(@note, "\"", "&quot;")
 
     @actual_recipe %{
       "kind" => "env",
@@ -220,7 +223,10 @@ defmodule FluxValeWeb.InstanceLive.PocketIdSsoCardTest do
       |> InstanceFixtures.pin!(namespace: "ns-actual")
     end
 
-    test "the wired state renders the note in place of the generic sentence", %{
+    # A noted recipe replaces the WHOLE headline pair: the card never
+    # claims a sign-in the app will refuse (ActualBudget defaults to
+    # manual user creation).
+    test "the wired state renders the note in place of the headline pair", %{
       conn: conn,
       owner: owner
     } do
@@ -232,7 +238,8 @@ defmodule FluxValeWeb.InstanceLive.PocketIdSsoCardTest do
 
       {:ok, _view, html} = live(conn, ~p"/instances/#{app.id}")
 
-      assert html =~ @note
+      assert html =~ @note_html
+      refute html =~ "All Pocket ID users can sign in"
       refute html =~ "This app&#39;s own login keeps working."
     end
 
@@ -244,11 +251,11 @@ defmodule FluxValeWeb.InstanceLive.PocketIdSsoCardTest do
 
       {:ok, _view, html} = live(conn, ~p"/instances/#{app.id}")
 
-      assert html =~ @note
+      assert html =~ @note_html
       refute html =~ "This app&#39;s own login keeps working."
     end
 
-    test "a recipe without a note keeps the generic sentence", %{conn: conn, owner: owner} do
+    test "a recipe without a note keeps the generic headline pair", %{conn: conn, owner: owner} do
       flag_on!()
       pid_version = pocket_id_version!()
       pocket_id = pocket_id!(pid_version, owner, "pid")
@@ -257,6 +264,7 @@ defmodule FluxValeWeb.InstanceLive.PocketIdSsoCardTest do
 
       {:ok, _view, html} = live(conn, ~p"/instances/#{app.id}")
 
+      assert html =~ "All Pocket ID users can sign in"
       assert html =~ "This app&#39;s own login keeps working."
     end
   end

@@ -772,9 +772,8 @@ defmodule FluxValeWeb.InstanceLive.Show do
                 <% @pocketid_sso_state == :wired -> %>
                   <p class="text-sm text-ink-subtle" data-testid="pocketid-sso-wired">
                     Sign-in wired to your Pocket ID — client <span class="font-medium">FluxVale · {@instance.name}</span>,
-                    created {Calendar.strftime(@pocketid_wiring.wired_at, "%b %d, %Y")}.
-                    All Pocket ID users can sign in. {@pocketid_sso_note ||
-                      "This app's own login keeps working."}
+                    created {Calendar.strftime(@pocketid_wiring.wired_at, "%b %d, %Y")}. {@pocketid_sso_note ||
+                      "All Pocket ID users can sign in. This app's own login keeps working."}
                   </p>
                   <p
                     :if={@pocketid_sso_error}

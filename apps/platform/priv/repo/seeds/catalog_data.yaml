@@ -1298,7 +1298,8 @@
             claim_probe_path: /account/needs-bootstrap
             wired_note: >-
               Your server password keeps working, and the first Pocket ID
-              sign-in creates an admin account.
+              sign-in creates an admin account. To let every Pocket ID
+              user in, set "Create users on first sign-in" to login.
           default_cpu_cores: "0.5"
           default_memory_mb: 512
           default_storage_gb: 10

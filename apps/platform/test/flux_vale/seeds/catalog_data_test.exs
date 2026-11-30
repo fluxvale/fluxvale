@@ -316,7 +316,7 @@ defmodule FluxVale.Seeds.CatalogDataTest do
                "pkce" => true,
                "claim_probe_path" => "/account/needs-bootstrap",
                "wired_note" =>
-                 "Your server password keeps working, and the first Pocket ID sign-in creates an admin account."
+                 "Your server password keeps working, and the first Pocket ID sign-in creates an admin account. To let every Pocket ID user in, set \"Create users on first sign-in\" to login."
              }
 
       assert version.default_env_vars == %{}
