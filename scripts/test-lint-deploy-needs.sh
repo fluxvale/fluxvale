@@ -35,16 +35,25 @@ jobs:
     needs: [deploy-image]
   readiness-gate:
     needs: [watch-deploy]
-  wait-for-ci:
+  run-cancelled:
     needs: [check-changes, platform, cli-gates, linked-issues, platform-image, matrix-green, deploy-image, watch-deploy, readiness-gate]
+    if: cancelled()
+    steps:
+      - run: echo flag
+  wait-for-ci:
+    needs: [check-changes, platform, cli-gates, linked-issues, platform-image, matrix-green, deploy-image, watch-deploy, readiness-gate, run-cancelled]
     if: always()
 EOF
 
 sed 's/needs: \[check-changes, platform, cli-gates\]/needs: [check-changes, platform]/' "$tmp/ok.yml" >"$tmp/missing-lane.yml"
 sed 's/needs: \[check-changes, matrix-green\]/needs: [check-changes, platform]/' "$tmp/ok.yml" >"$tmp/deploy-rewidened.yml"
 sed "s/if: \${{ !cancelled() && github.ref == 'refs\/heads\/main' }}/if: \${{ github.ref == 'refs\/heads\/main' }}/" "$tmp/ok.yml" >"$tmp/weakened-if.yml"
-sed '/platform-image, matrix-green,/s/matrix-green, //' "$tmp/ok.yml" >"$tmp/umbrella-miss.yml"
+sed '/run-cancelled]$/s/matrix-green, //' "$tmp/ok.yml" >"$tmp/umbrella-miss.yml"
 sed "/^  linked-issues:\$/,/^  platform-image:\$/ s/if: github.event_name == 'pull_request'/if: github.event_name == 'push'/" "$tmp/ok.yml" >"$tmp/pr-only-unscoped.yml"
+sed 's/watch-deploy, readiness-gate, run-cancelled]/watch-deploy, readiness-gate]/' "$tmp/ok.yml" >"$tmp/umbrella-forgot-flag.yml"
+sed "/^  run-cancelled:\$/,/^  wait-for-ci:\$/ { /^    if: cancelled()\$/d; s/^      - run: echo flag\$/&\n        if: cancelled()/; }" "$tmp/ok.yml" >"$tmp/flag-if-in-step.yml"
+sed "/^  run-cancelled:\$/,/^    if: cancelled()\$/ s/ platform,//" "$tmp/ok.yml" >"$tmp/flag-needs-diverged.yml"
+sed "s/if: cancelled()/if: always()/" "$tmp/ok.yml" >"$tmp/flag-if-weakened.yml"
 
 pass=0
 failed=0
@@ -79,6 +88,10 @@ expect_fail "deploy-image re-widened past the gate" "$tmp/deploy-rewidened.yml" 
 expect_fail "the gate's if lost its status function" "$tmp/weakened-if.yml" "!cancelled()"
 expect_fail "the umbrella forgot the gate" "$tmp/umbrella-miss.yml" "must list matrix-green"
 expect_fail "a pr_only member that runs on main" "$tmp/pr-only-unscoped.yml" "pr_only member 'linked-issues'"
+expect_fail "the umbrella forgot the flag job" "$tmp/umbrella-forgot-flag.yml" "must list run-cancelled"
+expect_fail "the flag job's needs diverged from the umbrella's" "$tmp/flag-needs-diverged.yml" "must need exactly"
+expect_fail "the flag job's if lost its cancelled()" "$tmp/flag-if-weakened.yml" "must be exactly 'cancelled()'"
+expect_fail "the flag's if moved into its step (the #842 shape)" "$tmp/flag-if-in-step.yml" "no job-level if: found for run-cancelled"
 
 if [ "$failed" -gt 0 ]; then
   echo "FAIL  $failed of $((pass + failed)) cases failed"

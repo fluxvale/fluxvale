@@ -8,6 +8,11 @@
 # this lint reds that day, not at the first deploy that ships while
 # the lane runs.
 #
+# The umbrella's run-cancelled flag job (#912) is pinned here too:
+# wait-for-ci must need it, and its own needs must mirror wait-for-ci's
+# (minus itself) so the flag is exported only after every sibling
+# concludes — after the cancel on a cancelled run, never before it.
+#
 # Usage: scripts/lint-deploy-needs.sh [workflow-file] — defaults to
 # .github/workflows/ci.yml; scripts/test-lint-deploy-needs.sh passes
 # fixtures.
@@ -25,6 +30,10 @@ pr_only="linked-issues platform-image"
 # The deploy chain downstream of (and including) the gate, plus the
 # umbrella — matrix lanes are what is left.
 deploy_chain="matrix-green deploy-image watch-deploy readiness-gate wait-for-ci"
+
+# The umbrella's run-cancelled flag job (#912): machinery, not a
+# lane — it runs no CI, so matrix-green must not wait for it.
+umbrella_flag="run-cancelled"
 
 fail() {
   echo "::error file=${workflow}::$1"
@@ -58,13 +67,16 @@ job_names() {
        on && /^  [a-z][a-z0-9-]*:$/ { sub(/:$/, "", $1); print $1 }' "$workflow"
 }
 
-# job_if <job> — the if: line of a job block (both target jobs carry
-# single-line ifs).
+# job_if <job> — the JOB-LEVEL if: line of a job block (every pinned
+# job writes it single-line, exactly four spaces in). The indent is
+# load-bearing: a step-level `if:` deeper in the block must not satisfy
+# a job-level pin — moving run-cancelled's `cancelled()` into its step
+# (the #842 shape) passed the old any-indent match.
 job_if() {
   awk -v job="  $1:" '
     $0 == job { on = 1; next }
     /^  [a-z][a-z0-9-]*:$/ && on { on = 0 }
-    on && /^ *if: / {
+    on && /^    if: / {
       line = $0
       sub(/^ *if: /, "", line)
       print line
@@ -74,7 +86,7 @@ job_if() {
 }
 
 excluded() {
-  case " $deploy_chain $pr_only check-changes " in
+  case " $deploy_chain $pr_only check-changes $umbrella_flag " in
     *" $1 "*) return 0 ;;
     *) return 1 ;;
   esac
@@ -103,6 +115,29 @@ wf_needs="$(job_needs wait-for-ci)"
 
 grep -qx "matrix-green" <<<"$wf_needs" ||
   fail "wait-for-ci must list matrix-green (every job joins the umbrella)"
+
+# #912: the flag rides a job, and the umbrella must list it like every
+# other job.
+grep -qx "$umbrella_flag" <<<"$wf_needs" ||
+  fail "wait-for-ci must list $umbrella_flag (the run-cancelled flag rides needs — #912)"
+
+rc_needs="$(job_needs "$umbrella_flag")"
+[ -n "$rc_needs" ] ||
+  fail "no needs: list found for $umbrella_flag — is the flag job gone? (scripts/lint-deploy-needs.sh)"
+
+# The mirror contract (#912): the flag job is evaluated only after every
+# sibling the umbrella waits on has concluded — after the cancel on a
+# cancelled run. A shorter needs list can be evaluated before the cancel
+# arrives and miss it: the flag reads false, the #912 recurrence.
+diff <(grep -vx "$umbrella_flag" <<<"$wf_needs" | sort) \
+     <(sort <<<"$rc_needs") >/dev/null ||
+  fail "$umbrella_flag must need exactly wait-for-ci's needs (minus itself) — a flag job evaluated before the cancel arrives misses it (#912)"
+
+rc_if="$(job_if "$umbrella_flag")"
+[ -n "$rc_if" ] ||
+  fail "no job-level if: found for $umbrella_flag — the flag must be exported under a job-level cancelled() (a step-level one reads the job's own token, #912)"
+[ "$rc_if" = "cancelled()" ] ||
+  fail "$umbrella_flag's if must be exactly 'cancelled()' — the service-evaluated, run-level form; anything else breaks the #842 truth table (#912)"
 
 matrix="$(expected_matrix)"
 [ -n "$matrix" ] ||
@@ -147,4 +182,4 @@ grep -qF "github.ref == 'refs/heads/main'" <<<"$di_if" ||
 grep -qF "needs.check-changes.outputs.platform == 'true'" <<<"$di_if" ||
   fail "deploy-image's if must keep the platform-output gate"
 
-echo "lint-deploy-needs: deploy-image waits for the whole matrix (matrix-green) — ok"
+echo "lint-deploy-needs: deploy waits for the whole matrix; the umbrella's run-cancelled flag is pinned — ok"
