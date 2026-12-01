@@ -11,7 +11,7 @@ Pocket ID is the identity app in the catalog. Deploy it, claim it, add a passkey
 
 One identity, one passkey, across your apps. No password reuse, no per-app credential sprawl. Pocket ID speaks OpenID Connect, which most self-hosted apps understand natively.
 
-Six catalog apps consume it today: Forgejo, Kavita, Vaultwarden, ActualBudget, Memos, and Vikunja. Vaultwarden, Vikunja, and ActualBudget wire automatically from the platform. Forgejo, Kavita, and Memos are wired by hand in each app's own settings. Kavita keeps its OpenID settings in a file only its own settings screen writes, and Memos keeps them in its own database behind its settings screen. Umami is not one of them. The self-hosted Umami in the catalog has no OIDC client, because SSO is an Umami Cloud feature.
+Six catalog apps consume it today: Forgejo, Kavita, Vaultwarden, ActualBudget, Memos, and Vikunja. Vaultwarden, Vikunja, and ActualBudget wire automatically from the platform. Forgejo, Kavita, and Memos are wired by hand in each app's own settings. Kavita keeps its OpenID settings in a JSON file, and Memos keeps them in its own database. Umami is not one of them. The self-hosted Umami in the catalog has no OIDC client, because SSO is an Umami Cloud feature.
 
 ## Before you wire an app
 
