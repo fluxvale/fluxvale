@@ -68,6 +68,10 @@ sed "/^    if: \${{ !cancelled() && needs.watch-deploy.result == 'success' }}\$/
 sed "/^  readiness-gate:\$/,/^  run-cancelled:\$/ s/ && / || /" "$tmp/ok.yml" >"$tmp/readiness-if-or.yml"
 sed "s/ && needs.watch-deploy.result == 'success'//" "$tmp/ok.yml" >"$tmp/readiness-loses-result.yml"
 sed "/^  readiness-gate:\$/,/^  run-cancelled:\$/ s/!cancelled()/always()/" "$tmp/ok.yml" >"$tmp/readiness-if-always.yml"
+sed "/^  watch-deploy:\$/,/^  readiness-gate:\$/ s/needs: \[deploy-image\]/needs: [matrix-green]/" "$tmp/ok.yml" >"$tmp/watch-needs-repointed.yml"
+sed "/^  watch-deploy:\$/,/^  readiness-gate:\$/ { /^    needs: \[deploy-image\]\$/d; }" "$tmp/ok.yml" >"$tmp/watch-needs-gone.yml"
+sed "/^  readiness-gate:\$/,/^  run-cancelled:\$/ s/needs: \[watch-deploy\]/needs: [deploy-image]/" "$tmp/ok.yml" >"$tmp/readiness-needs-repointed.yml"
+sed "/^  readiness-gate:\$/,/^  run-cancelled:\$/ { /^    needs: \[watch-deploy\]\$/d; }" "$tmp/ok.yml" >"$tmp/readiness-needs-gone.yml"
 
 pass=0
 failed=0
@@ -118,6 +122,10 @@ expect_fail "the gate's if is gone (the #959 shape)" "$tmp/readiness-no-if.yml" 
 expect_fail "the gate's if softened a conjunction to ||" "$tmp/readiness-if-or.yml" "exact pinned conjunction"
 expect_fail "the gate's if stopped naming the watch's result" "$tmp/readiness-loses-result.yml" "needs.watch-deploy.result"
 expect_fail "the gate's if swapped to always()" "$tmp/readiness-if-always.yml" "!cancelled()"
+expect_fail "the watch's needs re-pointed away from the deploy" "$tmp/watch-needs-repointed.yml" "must need deploy-image"
+expect_fail "the watch's needs deleted" "$tmp/watch-needs-gone.yml" "no needs: list found for watch-deploy"
+expect_fail "the gate's needs re-pointed away from the watch" "$tmp/readiness-needs-repointed.yml" "must need watch-deploy"
+expect_fail "the gate's needs deleted" "$tmp/readiness-needs-gone.yml" "no needs: list found for readiness-gate"
 
 if [ "$failed" -gt 0 ]; then
   echo "FAIL  $failed of $((pass + failed)) cases failed"
