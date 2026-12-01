@@ -119,10 +119,14 @@ docker push "$REGISTRY_HOST/fluxvale/platform-dev:$tag"
 # on `failed to download openapi` for >127s). Poll the document
 # directly before the first apply; on a warm cluster both probes
 # answer instantly. See the #226 block above for the subclasses.
+# --request-timeout=5s: kubectl's default is 0 (no request timeout), so
+# a stalled probe would hang the loop past the deadline check below
+# (a review finding on the first pass) — a finite probe timeout keeps
+# the 180s bound real across requests and sleeps.
 echo "==> waiting for the API server openapi document"
 deadline=$((SECONDS + 180))
-until kubectl get --raw /openapi/v2 >/dev/null 2>&1 \
-  && kubectl get --raw /openapi/v3 >/dev/null 2>&1; do
+until kubectl get --request-timeout=5s --raw /openapi/v2 >/dev/null 2>&1 \
+  && kubectl get --request-timeout=5s --raw /openapi/v3 >/dev/null 2>&1; do
   test "$SECONDS" -lt "$deadline" || {
     bootstrap_retry_log "openapi not servable after 180s — first apply would fail its validation fetch"
     exit 1
