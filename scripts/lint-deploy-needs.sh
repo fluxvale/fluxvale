@@ -10,6 +10,9 @@
 #
 # deploy-image's if names the gate's result itself (#955): the gate's
 # !cancelled() does not exempt downstream jobs from the chain skip.
+# watch-deploy and readiness-gate carry the same escape, each naming
+# the job before it (#959) — the chain skip lands on every job without
+# its own status function.
 #
 # The umbrella's run-cancelled flag job (#912) is pinned here too:
 # wait-for-ci must need it, and its own needs must mirror wait-for-ci's
@@ -191,5 +194,27 @@ grep -qF "needs.matrix-green.result == 'success'" <<<"$di_if" ||
 di_if_exact="\${{ !cancelled() && needs.matrix-green.result == 'success' && github.ref == 'refs/heads/main' && needs.check-changes.outputs.platform == 'true' }}"
 [ "$di_if" = "$di_if_exact" ] ||
   fail "deploy-image's if must be the exact pinned conjunction — a token-present but softened form can deploy through a red gate; change the if only deliberately, with this pin in the same diff (#955)"
+
+wd_if="$(job_if watch-deploy)"
+[ -n "$wd_if" ] ||
+  fail "no if: found for watch-deploy — a deploy-chain job without its own escape is chain-skipped on a path-skipped run (#959)"
+grep -qF '!cancelled()' <<<"$wd_if" ||
+  fail "watch-deploy's if must carry !cancelled() — the chain skip lands on jobs without their own status function (#959)"
+grep -qF "needs.deploy-image.result == 'success'" <<<"$wd_if" ||
+  fail "watch-deploy's if must name the deploy's result (needs.deploy-image.result == 'success') — no deploy, no watch (#959)"
+wd_if_exact="\${{ !cancelled() && needs.deploy-image.result == 'success' }}"
+[ "$wd_if" = "$wd_if_exact" ] ||
+  fail "watch-deploy's if must be the exact pinned conjunction — a token-present but softened form can watch a deploy that never validly ran; change the if only deliberately, with this pin in the same diff (#959)"
+
+rg_if="$(job_if readiness-gate)"
+[ -n "$rg_if" ] ||
+  fail "no if: found for readiness-gate — a deploy-chain job without its own escape is chain-skipped on a path-skipped run (#959)"
+grep -qF '!cancelled()' <<<"$rg_if" ||
+  fail "readiness-gate's if must carry !cancelled() — the chain skip lands on jobs without their own status function (#959)"
+grep -qF "needs.watch-deploy.result == 'success'" <<<"$rg_if" ||
+  fail "readiness-gate's if must name the watch's result (needs.watch-deploy.result == 'success') — no watch, no gate (#959)"
+rg_if_exact="\${{ !cancelled() && needs.watch-deploy.result == 'success' }}"
+[ "$rg_if" = "$rg_if_exact" ] ||
+  fail "readiness-gate's if must be the exact pinned conjunction — a token-present but softened form can gate an unwatched deploy; change the if only deliberately, with this pin in the same diff (#959)"
 
 echo "lint-deploy-needs: deploy waits for the whole matrix; the umbrella's run-cancelled flag is pinned — ok"
