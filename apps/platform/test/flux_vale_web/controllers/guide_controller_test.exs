@@ -14,15 +14,18 @@ defmodule FluxValeWeb.GuideControllerTest do
     test "walks the wiring for anonymous visitors", %{conn: conn} do
       conn = get(conn, ~p"/guides/sign-in-with-pocket-id")
       html = html_response(conn, 200)
+      flat = String.replace(html, ~r/\s+/, " ")
 
       assert html =~ "Sign in with Pocket ID"
       assert html =~ "What this gives you"
 
       # Deploy order: the env-configured apps need the client first.
+      # ActualBudget wires after its first open, so its order is
+      # loose.
       assert html =~ "Deploy Pocket ID first"
-      assert html =~ "Vaultwarden,"
-      assert html =~ "ActualBudget, and Vikunja read their provider settings"
-      assert html =~ "redeploying it with the values"
+      assert flat =~ "Vaultwarden and Vikunja read their provider settings"
+      assert flat =~ "redeploying it with the values"
+      assert flat =~ "ActualBudget wires after its first open"
 
       # The issuer must be reachable from app containers — keep it
       # public.
@@ -81,8 +84,10 @@ defmodule FluxValeWeb.GuideControllerTest do
 
       # Forgejo: the auth source name is part of the callback path.
       assert flat =~ "Name it PocketID, because the name is part of the callback path"
-      # Kavita: the optional logout callback, the catalog comment's claim.
+      # Kavita: the optional logout callback, the catalog comment's claim,
+      # and PKCE on (the ASP.NET default its client rides).
       assert flat =~ "/signout-callback-oidc as the client's logout callback"
+      assert flat =~ "For the Kavita client in Pocket ID, turn on PKCE"
       # Vaultwarden: master password + the second-passkey circularity,
       # and PKCE stated without contradiction (the client side is the
       # opt-in, Vaultwarden's own default matches it).
@@ -90,15 +95,21 @@ defmodule FluxValeWeb.GuideControllerTest do
       assert flat =~ "second passkey for Pocket ID somewhere outside Vaultwarden"
       assert flat =~ "Vaultwarden uses PKCE by default"
       refute flat =~ "PKCE is on by default on both ends"
-      # ActualBudget: the discovery URL input takes the Pocket ID URL,
-      # and the first OpenID sign-in becomes the server owner.
-      assert flat =~ "The discovery URL is your Pocket ID instance's public URL"
-      assert flat =~ "becomes the server owner"
+      # ActualBudget: the first open and its server password claim
+      # the instance, the wiring refuses before that, and the first
+      # Pocket ID sign-in creates the admin account. The stale
+      # deploy-form discovery-URL claim (the catalog refuses the key
+      # since #521) stays gone.
+      assert flat =~ "Open ActualBudget once and set its server password"
+      assert flat =~ "That first open claims the instance"
+      assert flat =~ "the first Pocket ID sign-in creates an admin account"
+      refute flat =~ "Set the discovery URL"
       # Memos: keep one admin password as the recovery path.
       assert flat =~ "Keep one admin password login as your recovery path"
-      # Vikunja: PKCE off (its client sends no challenge), the issuer
-      # with no trailing slash, and the display name is label-only.
-      assert flat =~ "For the Vikunja client, leave PKCE off"
+      # PKCE per client: on for Vaultwarden, Kavita, and ActualBudget,
+      # off for Vikunja (its client sends no challenge).
+      assert flat =~ "Turn PKCE on for the Vaultwarden, Kavita, and ActualBudget clients"
+      assert flat =~ "Leave it off for the Vikunja client"
       assert flat =~ "public URL with no trailing slash. It must match exactly"
       assert flat =~ "whatever the display name says"
       # The suite-wide posture: one local way in, platform sign-in
@@ -132,10 +143,21 @@ defmodule FluxValeWeb.GuideControllerTest do
       flat = String.replace(html, ~r/\s+/, " ")
 
       assert html =~ "The automatic way"
-      assert html =~ "Sign in with your Pocket ID"
+      assert flat =~ "Sign in with your Pocket ID"
       assert html =~ "Settings → API keys"
-      # The scope names both covered apps (Vikunja joined the recipe).
-      assert flat =~ "The automatic path currently covers Vaultwarden and Vikunja"
+      # The scope names all three covered apps (ActualBudget joined
+      # the recipes).
+      assert flat =~ "The automatic path currently covers Vaultwarden, Vikunja, and ActualBudget"
+      # The deploy-form tick is scoped to the deploy-form apps, and
+      # the card names ActualBudget's wire-after-first-open lane —
+      # the wiring refuses pre-deploy until the app is claimed, so
+      # no sentence may promise it the tick.
+      assert flat =~ "on the configuration step for Vaultwarden and Vikunja"
+      assert flat =~ "ActualBudget wires after its first open instead"
+      # Five per-app sections stay manual, ActualBudget's walks the
+      # automatic flow (there is no manual path for it on this
+      # packaging).
+      assert flat =~ "The per-app sections below cover all six"
       # The real card label on the Pocket ID instance page.
       assert flat =~ "Sign-in with Pocket ID"
       # The manual path stays.

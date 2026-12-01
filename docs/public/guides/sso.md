@@ -11,7 +11,7 @@ Pocket ID is the identity app in the catalog. Deploy it, claim it, add a passkey
 
 One identity, one passkey, across your apps. No password reuse, no per-app credential sprawl. Pocket ID speaks OpenID Connect, which most self-hosted apps understand natively.
 
-Six catalog apps consume it today: Forgejo, Kavita, Vaultwarden, ActualBudget, Memos, and Vikunja. Umami is not one of them. The self-hosted Umami in the catalog has no OIDC client, because SSO is an Umami Cloud feature.
+Six catalog apps consume it today: Forgejo, Kavita, Vaultwarden, ActualBudget, Memos, and Vikunja. Vaultwarden, Vikunja, and ActualBudget wire automatically from the platform. Forgejo, Kavita, and Memos are wired by hand in each app's own settings. Kavita keeps its OpenID settings in a JSON file, and Memos keeps them in its own database. Umami is not one of them. The self-hosted Umami in the catalog has no OIDC client, because SSO is an Umami Cloud feature.
 
 ## Before you wire an app
 
@@ -95,7 +95,7 @@ The local admin account keeps working after the OAuth2 source is active. Sign in
 
 ## Wire your other apps
 
-Five other catalog apps consume Pocket ID: Kavita, Vaultwarden, ActualBudget, Memos, and Vikunja. Their callback paths and exact fields are in the [sign-in with Pocket ID guide](https://fluxvale.com/guides/sign-in-with-pocket-id).
+Two other catalog apps wire by hand: Kavita and Memos. Vaultwarden, Vikunja, and ActualBudget are wired for you. The [sign-in with Pocket ID guide](https://fluxvale.com/guides/sign-in-with-pocket-id) has the automatic steps and every app's callback path and fields.
 
 The Pocket ID side is the same for every app: create the client with the app's callback, then unrestrict it if everyone should sign in. The app side differs.
 
