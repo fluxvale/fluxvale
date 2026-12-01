@@ -30,7 +30,7 @@ jobs:
       - run: echo ok
   deploy-image:
     needs: [check-changes, matrix-green]
-    if: github.ref == 'refs/heads/main' && needs.check-changes.outputs.platform == 'true'
+    if: ${{ !cancelled() && needs.matrix-green.result == 'success' && github.ref == 'refs/heads/main' && needs.check-changes.outputs.platform == 'true' }}
   watch-deploy:
     needs: [deploy-image]
   readiness-gate:
@@ -54,6 +54,9 @@ sed 's/watch-deploy, readiness-gate, run-cancelled]/watch-deploy, readiness-gate
 sed "/^  run-cancelled:\$/,/^  wait-for-ci:\$/ { /^    if: cancelled()\$/d; s/^      - run: echo flag\$/&\n        if: cancelled()/; }" "$tmp/ok.yml" >"$tmp/flag-if-in-step.yml"
 sed "/^  run-cancelled:\$/,/^    if: cancelled()\$/ s/ platform,//" "$tmp/ok.yml" >"$tmp/flag-needs-diverged.yml"
 sed "s/if: cancelled()/if: always()/" "$tmp/ok.yml" >"$tmp/flag-if-weakened.yml"
+sed "s/if: \${{ !cancelled() && needs.matrix-green.result == 'success' && github.ref == 'refs\/heads\/main' && needs.check-changes.outputs.platform == 'true' }}/if: github.ref == 'refs\/heads\/main' \&\& needs.check-changes.outputs.platform == 'true'/" "$tmp/ok.yml" >"$tmp/deploy-if-plain.yml"
+sed "s/needs.matrix-green.result == 'success' && //" "$tmp/ok.yml" >"$tmp/deploy-if-loses-result.yml"
+sed "/^  deploy-image:\$/,/^  watch-deploy:\$/ s/!cancelled()/always()/" "$tmp/ok.yml" >"$tmp/deploy-if-always.yml"
 
 pass=0
 failed=0
@@ -92,6 +95,9 @@ expect_fail "the umbrella forgot the flag job" "$tmp/umbrella-forgot-flag.yml" "
 expect_fail "the flag job's needs diverged from the umbrella's" "$tmp/flag-needs-diverged.yml" "must need exactly"
 expect_fail "the flag job's if lost its cancelled()" "$tmp/flag-if-weakened.yml" "must be exactly 'cancelled()'"
 expect_fail "the flag's if moved into its step (the #842 shape)" "$tmp/flag-if-in-step.yml" "no job-level if: found for run-cancelled"
+expect_fail "the deploy's if lost its status function (the #955 shape)" "$tmp/deploy-if-plain.yml" "!cancelled()"
+expect_fail "the deploy's if stopped naming the gate's result" "$tmp/deploy-if-loses-result.yml" "needs.matrix-green.result"
+expect_fail "the deploy's if swapped to always()" "$tmp/deploy-if-always.yml" "!cancelled()"
 
 if [ "$failed" -gt 0 ]; then
   echo "FAIL  $failed of $((pass + failed)) cases failed"

@@ -1253,8 +1253,14 @@ jobs:
     # matrix's verdict): never ship an image while the CI that vets it
     # is still running — a main-only red (flaky test, codecov outage, a
     # timed-out leg) must not ride a deploy.
+    #
+    # The status function is load-bearing (#955): a path-skip lands on
+    # every job in the needs chain lacking its own escape — matrix-green's
+    # !cancelled() spares the gate, not this job (run 46383282657: gate
+    # green, deploy skipped). Name the gate's result here; !cancelled(),
+    # never always() — a cancelled run must not push latest (#913's class).
     needs: [check-changes, matrix-green]
-    if: github.ref == 'refs/heads/main' && needs.check-changes.outputs.platform == 'true'
+    if: ${{ !cancelled() && needs.matrix-green.result == 'success' && github.ref == 'refs/heads/main' && needs.check-changes.outputs.platform == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

@@ -8,6 +8,9 @@
 # this lint reds that day, not at the first deploy that ships while
 # the lane runs.
 #
+# deploy-image's if names the gate's result itself (#955): the gate's
+# !cancelled() does not exempt downstream jobs from the chain skip.
+#
 # The umbrella's run-cancelled flag job (#912) is pinned here too:
 # wait-for-ci must need it, and its own needs must mirror wait-for-ci's
 # (minus itself) so the flag is exported only after every sibling
@@ -181,5 +184,9 @@ grep -qF "github.ref == 'refs/heads/main'" <<<"$di_if" ||
   fail "deploy-image's if must stay main-only"
 grep -qF "needs.check-changes.outputs.platform == 'true'" <<<"$di_if" ||
   fail "deploy-image's if must keep the platform-output gate"
+grep -qF '!cancelled()' <<<"$di_if" ||
+  fail "deploy-image's if must carry !cancelled() — the gate's own status function does not exempt this job from the chain skip (#955)"
+grep -qF "needs.matrix-green.result == 'success'" <<<"$di_if" ||
+  fail "deploy-image's if must name the gate's result (needs.matrix-green.result == 'success') — a failed gate must hold the deploy (#955)"
 
 echo "lint-deploy-needs: deploy waits for the whole matrix; the umbrella's run-cancelled flag is pinned — ok"
