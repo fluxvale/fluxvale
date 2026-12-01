@@ -57,6 +57,7 @@ sed "s/if: cancelled()/if: always()/" "$tmp/ok.yml" >"$tmp/flag-if-weakened.yml"
 sed "s/if: \${{ !cancelled() && needs.matrix-green.result == 'success' && github.ref == 'refs\/heads\/main' && needs.check-changes.outputs.platform == 'true' }}/if: github.ref == 'refs\/heads\/main' \&\& needs.check-changes.outputs.platform == 'true'/" "$tmp/ok.yml" >"$tmp/deploy-if-plain.yml"
 sed "s/needs.matrix-green.result == 'success' && //" "$tmp/ok.yml" >"$tmp/deploy-if-loses-result.yml"
 sed "/^  deploy-image:\$/,/^  watch-deploy:\$/ s/!cancelled()/always()/" "$tmp/ok.yml" >"$tmp/deploy-if-always.yml"
+sed "/^  deploy-image:\$/,/^  watch-deploy:\$/ s/ && / || /" "$tmp/ok.yml" >"$tmp/deploy-if-or.yml"
 
 pass=0
 failed=0
@@ -98,6 +99,7 @@ expect_fail "the flag's if moved into its step (the #842 shape)" "$tmp/flag-if-i
 expect_fail "the deploy's if lost its status function (the #955 shape)" "$tmp/deploy-if-plain.yml" "!cancelled()"
 expect_fail "the deploy's if stopped naming the gate's result" "$tmp/deploy-if-loses-result.yml" "needs.matrix-green.result"
 expect_fail "the deploy's if swapped to always()" "$tmp/deploy-if-always.yml" "!cancelled()"
+expect_fail "the deploy's if softened a conjunction to ||" "$tmp/deploy-if-or.yml" "exact pinned conjunction"
 
 if [ "$failed" -gt 0 ]; then
   echo "FAIL  $failed of $((pass + failed)) cases failed"
