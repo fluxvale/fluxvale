@@ -1443,7 +1443,13 @@ jobs:
   # silent).
   watch-deploy:
     name: Watch deploy (staging + prod)
+    # Same escape as deploy-image (#959): the chain skip lands on every
+    # job lacking its own status function — the deploy ran green on a
+    # platform-only merge while this watch and the gate below skipped
+    # (run 46574560229). Name the deploy's result; !cancelled(), never
+    # always() — a cancelled run must not keep polling or gate a rollout.
     needs: deploy-image
+    if: ${{ !cancelled() && needs.deploy-image.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -1492,7 +1498,12 @@ jobs:
   # structurally. No checkout, no toolchain: curl + jq only.
   readiness-gate:
     name: Readiness gate (staging + prod)
+    # Same escape, one hop further (#959): run whenever the watch ran —
+    # a skipped or failed watch must skip the gate, and a path-skipped
+    # chain must not skip it when the deploy shipped (run 46574560229).
+    # !cancelled(), never always().
     needs: watch-deploy
+    if: ${{ !cancelled() && needs.watch-deploy.result == 'success' }}
     runs-on: ubuntu-24.04
     # watch-deploy already waited up to 20 min for both envs to serve
     # the sha; the gate re-asserts it (the version pin is the gate's
