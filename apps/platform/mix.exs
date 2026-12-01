@@ -110,7 +110,10 @@ defmodule FluxVale.MixProject do
       {:simple_sat, "0.1.4"},
       # ash was lock-only transitive; promoted to a direct pin so the
       # security-bump version is exact (the decimal/yaml_elixir precedent).
-      {:ash, "3.37.3"},
+      {:ash, "3.38.1"},
+      # lock-only transitive; promoted to a direct pin so the security-bump
+      # version is exact (the ash precedent).
+      {:db_connection, "2.10.3"},
       {:ash_authentication, "4.15.1"},
       # security floor: joken's requirement (assent's is optional)
       {:jose, "1.11.13"},
