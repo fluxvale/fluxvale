@@ -29,12 +29,12 @@
 # Config.CSP router.ex:148 - storybook_browser rides the same no-CSP default
 # on the pipeline's put_secure_browser_headers, config-gated internal
 # surface (mirrors the :browser entry)
-# Config.CSRF router.ex:519 - test_inbox_api is admin-gated JSON and its
-# scope is GET-only, no state change to forge (was :445)
-# Config.CSRF router.ex:529 - test_inbox_browser clear-mailbox form carries no
-# CSRF token by design, admin-gated non-prod (router comment; was :455)
-# Config.CSP router.ex:531 - test_inbox_browser is a config-gated non-prod
-# ops surface (404s unless TEST_INBOX_ENABLED; was :457)
+# Config.CSRF router.ex:523 - test_inbox_api is admin-gated JSON and its
+# scope is GET-only, no state change to forge (was :519)
+# Config.CSRF router.ex:533 - test_inbox_browser clear-mailbox form carries no
+# CSRF token by design, admin-gated non-prod (router comment; was :529)
+# Config.CSP router.ex:535 - test_inbox_browser is a config-gated non-prod
+# ops surface (404s unless TEST_INBOX_ENABLED; was :531)
 # Config.CSWH endpoint.ex:14 - /live socket origin checks are configured at
 # app level (check_origin in config/runtime.exs), a non-literal list the
 # scanner cannot resolve
@@ -111,8 +111,8 @@ XSS.Raw: XSS,lib/flux_vale_web/live/admin_live/moderation.ex:1438,370A5E
 XSS.Raw: XSS,lib/flux_vale_web/live/admin_live/moderation.ex:1611,3FAF1A4
 Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:50,2DD33F1
 Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:148,EFC798
-Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:531,1022F4E
 Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:70,65DA151
-Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:519,5B1EF25
-Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:529,7325B90
 SQL.Query: SQL injection,lib/flux_vale/contexts/infrastructure/resources/instance/errored_at_backfill.ex:64,26BF6E7
+Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:535,2ED3710
+Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:523,623CBC9
+Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:533,6E627E4

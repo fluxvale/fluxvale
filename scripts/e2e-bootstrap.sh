@@ -37,15 +37,18 @@ for tool in docker k3d kubectl helm curl; do
   command -v "$tool" >/dev/null || { echo "missing tool: $tool" >&2; exit 1; }
 done
 
-# ---- #226 (k3d openapi EOF subclass): the young k3d apiserver sometimes
-# drops kubectl's OpenAPI validation fetch (`failed to download openapi …
-# EOF`) — runner-side, pre-test, twice observed. `kubectl apply` is
-# idempotent, so a bounded retry is safe HERE ONLY: bootstrap phase,
-# never the suite (a test must not silently rerun). Cap 3 attempts,
-# 10s apart; the last attempt's full error stands on exhaustion (a real
-# manifest failure fails loudly, ~20s slower). The "bootstrap-retry"
-# marker keeps the flake rate measurable from logs; the ::warning::
-# annotation renders on CI only.
+# ---- #226 (k3d openapi subclasses — runner-side, pre-test): the young
+# k3d apiserver sometimes drops kubectl's OpenAPI validation fetch
+# (`failed to download openapi … EOF`), twice observed — the bounded
+# retry below is that backstop. #956's subclass outlasts the retry: an
+# openapi 503 running >127s (Nov 30 nightly), so the preflight wait
+# before the first apply polls the document directly; the retry stays
+# EOF-only. `kubectl apply` is idempotent, so a bounded retry is safe
+# HERE ONLY: bootstrap phase, never the suite (a test must not
+# silently rerun). Cap 3 attempts, 10s apart; the last attempt's full
+# error stands on exhaustion (a real manifest failure fails loudly,
+# ~20s slower). The "bootstrap-retry" marker keeps the flake rate
+# measurable from logs; the ::warning:: annotation renders on CI only.
 bootstrap_retry_log() {
   echo "bootstrap-retry: $*" >&2
   if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
@@ -110,6 +113,26 @@ docker buildx build -f apps/platform/Dockerfile.dev --build-arg "BASE_IMAGE=$bas
   $cache_flags --load \
   -t "$REGISTRY_HOST/fluxvale/platform-dev:$tag" apps/platform
 docker push "$REGISTRY_HOST/fluxvale/platform-dev:$tag"
+
+# ---- #956: a young k3d apiserver answers /health long before its
+# OpenAPI document is servable (Nov 30 nightly: the first apply failed
+# on `failed to download openapi` for >127s). Poll the document
+# directly before the first apply; on a warm cluster both probes
+# answer instantly. See the #226 block above for the subclasses.
+# --request-timeout=5s: kubectl's default is 0 (no request timeout), so
+# a stalled probe would hang the loop past the deadline check below
+# (a review finding on the first pass) — a finite probe timeout keeps
+# the 180s bound real across requests and sleeps.
+echo "==> waiting for the API server openapi document"
+deadline=$((SECONDS + 180))
+until kubectl get --request-timeout=5s --raw /openapi/v2 >/dev/null 2>&1 \
+  && kubectl get --request-timeout=5s --raw /openapi/v3 >/dev/null 2>&1; do
+  test "$SECONDS" -lt "$deadline" || {
+    bootstrap_retry_log "openapi not servable after 180s — first apply would fail its validation fetch"
+    exit 1
+  }
+  sleep 5
+done
 
 # ---- apply, in the Tiltfile's dependency order: namespace/RBAC, the
 # two charts (CRDs land with them), then the CRs + app + route.
