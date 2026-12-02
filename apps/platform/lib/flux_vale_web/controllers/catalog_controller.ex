@@ -54,6 +54,7 @@ defmodule FluxValeWeb.CatalogController do
         # the FAQPage mirrors the rendered FAQ items.
         |> assign(:json_ld, json_ld(app, newest_version))
         |> assign(:faq_json_ld, faq_json_ld(app, newest_version))
+        |> assign(:breadcrumb_json_ld, breadcrumb_json_ld(app))
         |> assign(:app, app)
         |> assign(:newest_version, newest_version)
         |> assign(:wake_estimates, WakeStats.median_total_by_app_safe())
@@ -125,6 +126,39 @@ defmodule FluxValeWeb.CatalogController do
         "@context" => "https://schema.org",
         "@type" => "FAQPage",
         "mainEntity" => questions
+      },
+      escape: :html_safe
+    )
+  end
+
+  # #962: the app page's BreadcrumbList — Home > App catalog > the app
+  # page, grounded in the visible crumb the template renders above the
+  # hero (the FAQPage rule: the markup and what the page shows cannot
+  # drift). Absolute canonical URLs; the last item is the page itself.
+  defp breadcrumb_json_ld(app) do
+    origin = Seo.canonical_origin()
+
+    list_items =
+      [
+        {"Home", "/"},
+        {"App catalog", "/catalog"},
+        {app.name, "/catalog/#{app.slug}"}
+      ]
+      |> Enum.with_index(1)
+      |> Enum.map(fn {{name, path}, position} ->
+        %{
+          "@type" => "ListItem",
+          "position" => position,
+          "name" => name,
+          "item" => origin <> path
+        }
+      end)
+
+    Jason.encode!(
+      %{
+        "@context" => "https://schema.org",
+        "@type" => "BreadcrumbList",
+        "itemListElement" => list_items
       },
       escape: :html_safe
     )

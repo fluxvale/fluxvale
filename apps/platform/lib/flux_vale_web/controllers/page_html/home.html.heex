@@ -504,4 +504,12 @@ layout's flex contract while scoping the landing styles. --%>
   public chrome renders, defined once in layouts.ex. The landing's
   own frame keeps its header; the footer is shared. --%>
   <Layouts.public_footer current_user={@current_user} return_to={@return_to} />
+
+  <%!-- Structured data for crawlers (#962): Organization + WebSite in
+  one @graph, built in the controller with Jason's :html_safe mode, so
+  raw/1 cannot break out of the script block. HEEx does not interpolate
+  curly expressions inside script bodies — percent-bracket it is. --%>
+  <script type="application/ld+json" id="ld-json-organization">
+    <%= raw(@json_ld) %>
+  </script>
 </div>
