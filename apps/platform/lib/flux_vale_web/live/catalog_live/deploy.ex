@@ -870,6 +870,28 @@ defmodule FluxValeWeb.CatalogLive.Deploy do
   # end to end (the K8s Secret's exact contents). Controls ride the
   # system's <.input> (no form field — name/value/explicit attrs, #178
   # wave 2); the label + description stay bespoke (spec metadata).
+  # A boolean spec with NO default (#961, the Forgejo sign-up toggle):
+  # value/2 returns nil, a select with no selected option lets the
+  # browser auto-pick its FIRST one, and that is "true" — closing
+  # registration on every untouched new Forgejo (the #181 brick). The
+  # leading "Not set" option is what the browser auto-picks instead,
+  # and drop_empty/1 drops "" on submit, so an untouched control ships
+  # nothing and the app's upstream default holds. (Tuple order:
+  # options_for_select takes {label, value}, so {"Not set", ""} is the
+  # empty-valued option.)
+  defp env_input(%{spec: %{type: :boolean, default: nil}} = assigns) do
+    ~H"""
+    <.input
+      id={@id}
+      name={@name}
+      type="select"
+      options={[{"Not set", ""}, {"true", "true"}, {"false", "false"}]}
+      value={value(@spec, @value)}
+      class="max-w-xs"
+    />
+    """
+  end
+
   defp env_input(%{spec: %{type: :boolean}} = assigns) do
     ~H"""
     <.input

@@ -320,6 +320,109 @@ defmodule FluxValeWeb.CatalogLive.DeployTest do
     assert has_element?(view, "#env-errors[tabindex='-1']")
   end
 
+  # The nil-default boolean (#961, the Forgejo sign-up toggle): a
+  # two-option select with nothing selected lets the browser auto-pick
+  # its FIRST option ("true") — an untouched control would close
+  # registration on every new Forgejo. The tri-state select leads with
+  # "Not set" so the auto-pick ships nothing.
+  test "a nil-default boolean renders the leading Not set option", %{conn: conn} do
+    version =
+      InstanceFixtures.app_version!(
+        configurable_env_vars: %{
+          "CLOSE_SIGNUP" => %{label: "Close sign-up", type: :boolean}
+        },
+        default_memory_mb: 1024,
+        default_storage_gb: 10,
+        published_at: DateTime.utc_now()
+      )
+
+    app = Ash.load!(version, :app, authorize?: false).app
+
+    {:ok, view, _html} = live(conn, ~p"/apps/#{app.slug}/deploy")
+    to_step_2(view, version)
+
+    assert has_element?(view, "#env-CLOSE_SIGNUP option[value='']", "Not set")
+    assert has_element?(view, "#env-CLOSE_SIGNUP option[value='true']")
+    assert has_element?(view, "#env-CLOSE_SIGNUP option[value='false']")
+    # Nothing is preselected on a fresh form — the blank leads.
+    refute render(element(view, "#env-CLOSE_SIGNUP option[value='true']")) =~ "selected"
+
+    refute render(element(view, "#env-CLOSE_SIGNUP option[value='false']")) =~ "selected"
+  end
+
+  test "an untouched nil-default boolean ships nothing", %{conn: conn} do
+    stub_k8s()
+
+    version =
+      InstanceFixtures.app_version!(
+        configurable_env_vars: %{
+          "CLOSE_SIGNUP" => %{label: "Close sign-up", type: :boolean}
+        },
+        default_memory_mb: 1024,
+        default_storage_gb: 10,
+        published_at: DateTime.utc_now()
+      )
+
+    app = Ash.load!(version, :app, authorize?: false).app
+
+    {:ok, view, _html} = live(conn, ~p"/apps/#{app.slug}/deploy")
+    to_step_2(view, version)
+
+    # An untouched control posts the leading option's "" (the
+    # auto-picked "Not set").
+    to_step_3(view, %{"CLOSE_SIGNUP" => ""})
+    to_step_4(view)
+
+    view
+    |> form("#deploy-form", instance: %{name: "Open Forgejo"})
+    |> render_submit()
+
+    assert_redirect(view)
+
+    instance =
+      Instance
+      |> Ash.Query.filter(name == "Open Forgejo")
+      |> Ash.read_one!(authorize?: false)
+
+    # Nothing ships — first boot rides the app's upstream default.
+    refute Map.has_key?(instance.env_vars, "CLOSE_SIGNUP")
+  end
+
+  test "choosing true on a nil-default boolean ships it", %{conn: conn} do
+    stub_k8s()
+
+    version =
+      InstanceFixtures.app_version!(
+        configurable_env_vars: %{
+          "CLOSE_SIGNUP" => %{label: "Close sign-up", type: :boolean}
+        },
+        default_memory_mb: 1024,
+        default_storage_gb: 10,
+        published_at: DateTime.utc_now()
+      )
+
+    app = Ash.load!(version, :app, authorize?: false).app
+
+    {:ok, view, _html} = live(conn, ~p"/apps/#{app.slug}/deploy")
+    to_step_2(view, version)
+
+    to_step_3(view, %{"CLOSE_SIGNUP" => "true"})
+    to_step_4(view)
+
+    view
+    |> form("#deploy-form", instance: %{name: "Closed Forgejo"})
+    |> render_submit()
+
+    assert_redirect(view)
+
+    instance =
+      Instance
+      |> Ash.Query.filter(name == "Closed Forgejo")
+      |> Ash.read_one!(authorize?: false)
+
+    assert instance.env_vars["CLOSE_SIGNUP"] == "true"
+  end
+
   test "the full flow creates the instance and auto-deploys", %{
     conn: conn,
     user: user,

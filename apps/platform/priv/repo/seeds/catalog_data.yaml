@@ -89,6 +89,8 @@
           answer: No. Git works over HTTPS only in this packaging, and SSH pushes are disabled.
         - question: Can I import existing repositories?
           answer: Yes. Forgejo ships migration tools that pull repositories and issues over HTTPS.
+        - question: Can I close public sign-up?
+          answer: Yes. Register the admin account first, then turn on Close public sign-up in this instance's settings.
       versions:
         - version: "16.0.5"          # upstream stable, 2026-09-17
           image: codeberg.org/forgejo/forgejo:16.0.5
@@ -129,23 +131,25 @@
             FORGEJO__server__DISABLE_SSH: "true"
           # First-run contract (#181, ADR-0034): registration is open on
           # first boot and the first registrant becomes admin.
-          # DISABLE_REGISTRATION is deliberately NOT shipped — Forgejo
-          # defaults it to false (open), and __section__KEY env re-applies
-          # to app.ini at every container start, so pinning it would
-          # silently re-open registration after the owner closes it
-          # in-app. The forbidden_env lock keeps every deploy-time layer
-          # from setting it at all.
+          # Forgejo 16.0.5 has no site-administration registration
+          # switch, so the forbidden_env lock this entry used to carry
+          # (#181) blocked the only working lever — the key moved into
+          # configurable_env_vars below as the owner's setting (#961,
+          # ADR-0034 Amendment 3), shipped with NO default: nothing is
+          # sent at create, so first boot rides Forgejo's upstream
+          # default (open) and the owner closes sign-up by setting the
+          # key to "true". __section__KEY env re-applies to app.ini at
+          # every container start, so the close is durable.
           first_run:
             pattern: first_registered_user_admin
             env:
               FORGEJO__security__INSTALL_LOCK: "true"
-            forbidden_env:
-              - FORGEJO__service__DISABLE_REGISTRATION
+            forbidden_env: []
             # #611 D10: plain sentences, no em dashes or semicolons.
             guidance: >-
               Open the instance URL and register. The first account
-              becomes the admin. Once you are in, close public sign-up
-              in Forgejo's site administration settings.
+              becomes the admin. Then close public sign-up in this
+              instance's settings.
           # Deploy-time user settings — rendered by the #74 deploy form.
           configurable_env_vars:
             FORGEJO__mailer__ENABLED:
@@ -175,6 +179,13 @@
               description: Password for SMTP authentication.
               type: string
               secret: true
+            FORGEJO__service__DISABLE_REGISTRATION:
+              label: Close public sign-up
+              description: >-
+                Turn on to stop new account registration. Register the
+                admin account first, then turn this on. Sign-up stays
+                open until you do.
+              type: boolean
 
 - category:
     name: Media & Entertainment

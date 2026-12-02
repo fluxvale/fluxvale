@@ -167,3 +167,36 @@ indistinguishable from the owner's — which is why the guidance is
 "immediately", not "soon". Per-app generated credentials remain the
 rejected option above; a platform-side mitigation (first-boot access
 gate, forced password change) would be its own amendment.
+
+## Amendment 3: the Forgejo sign-up key is the owner's setting (#961, 2026-12-02)
+
+Forgejo 16.0.5 (the catalog's pinned version) has no
+site-administration registration switch — found on a live instance
+(#961). Rejected-3's premise ("the owner closes sign-up in Forgejo's
+own site administration") is false for this version, and the
+`forbidden_env` lock kept every deploy-time layer from setting the
+only working lever: a Forgejo owner could not close registration at
+all. The key moves from `forbidden_env` to the Forgejo entry's
+`configurable_env_vars` with **no default**: nothing is sent at
+create, so first boot still rides the upstream open default exactly
+as before, and the owner closes registration by setting
+`FORGEJO__service__DISABLE_REGISTRATION` to `"true"` — through the
+deploy form on a new instance, or the in-place env update
+([ADR-0052](00052-instance-env-updates.md)) on a running one.
+
+Rejected-3's other premise ("no recovery path") is outdated too: the
+#731 env seam is the recovery path — an owner who sets `"true"` at
+deploy and locks themselves out flips it back through the instance's
+environment setting. Closing via the key is durable, which is what
+the original not-pinning call (§3) actually protects: `__section__KEY`
+env re-applies to `app.ini` at every container start, `app.ini` lives
+on the instance volume, and a redeploy re-projects the row.
+
+Accepted risk, stated plainly: a deploy-time `"true"` still bricks
+first open until flipped back — the spec's description and the
+instance guidance both say register the admin first, the Linkwarden
+recipe's stance. `ALLOW_ONLY_EXTERNAL_REGISTRATION` stays out of the
+catalog on purpose: set at deploy time with no auth source configured
+it is the same #181 brick, and post-deploy it is already reachable
+through free-form env, so a catalog boolean would add only the
+dangerous half.
