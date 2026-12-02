@@ -51,6 +51,17 @@ defmodule FluxValeWeb.Plugs.RouteNoindexTest do
     assert html =~ @meta
   end
 
+  # The audit script's status-aware rule: a redirecting noindex route
+  # still carries the header. /sign-in/code bounces a direct hit with
+  # no pending request to /sign-in (#219) — the plug has already run by
+  # the time the redirect halts the conn.
+  test "GET /sign-in/code without a pending request redirects, still noindex", %{conn: conn} do
+    conn = get(%{conn | host: "fluxvale.com"}, ~p"/sign-in/code")
+
+    assert redirected_to(conn) == ~p"/sign-in"
+    assert get_resp_header(conn, "x-robots-tag") == @header
+  end
+
   test "GET /feedback/new noindexes on the canonical host", %{conn: conn} do
     conn = get(%{conn | host: "fluxvale.com"}, ~p"/feedback/new")
     html = html_response(conn, 200)
