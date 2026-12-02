@@ -160,4 +160,28 @@ defmodule FluxValeWeb.AgentDocsControllerTest do
     sso_conn = get(conn, ~p"/docs/guides/sso")
     assert html_response(sso_conn, 200) =~ "Pocket ID"
   end
+
+  # #962: the guide's BreadcrumbList — the audit script expects one on
+  # every /docs* URL. Home > Docs > this page, the page itself last and
+  # named by its H1, mirroring the visible crumb above it.
+  test "serves the BreadcrumbList payload", %{conn: conn} do
+    conn = get(conn, ~p"/docs/agents")
+    html = html_response(conn, 200)
+
+    assert [_match, encoded] = Regex.run(~r/id="ld-json-docs-agents">(.*?)<\/script>/s, html)
+    data = Jason.decode!(encoded)
+
+    assert data["@context"] == "https://schema.org"
+    assert data["@type"] == "BreadcrumbList"
+
+    assert [
+             %{"position" => 1, "name" => "Home", "item" => "https://fluxvale.com/"},
+             %{"position" => 2, "name" => "Docs", "item" => "https://fluxvale.com/docs"},
+             %{
+               "position" => 3,
+               "name" => "Set up with your agent",
+               "item" => "https://fluxvale.com/docs/agents"
+             }
+           ] = data["itemListElement"]
+  end
 end

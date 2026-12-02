@@ -16,6 +16,7 @@ defmodule FluxValeWeb.AgentDocsController do
 
   alias FluxVale.Docs
   alias FluxValeWeb.ReturnPath
+  alias FluxValeWeb.Seo
 
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, _params) do
@@ -27,6 +28,43 @@ defmodule FluxValeWeb.AgentDocsController do
     |> assign(:canonical_path, "/docs/agents")
     |> assign(:sections, Docs.sections_with_pages())
     |> assign(:sign_in_path, ReturnPath.sign_in_path(~p"/agent"))
+    |> assign(
+      :breadcrumb_json_ld,
+      breadcrumb_json_ld([
+        {"Home", "/"},
+        {"Docs", "/docs"},
+        {"Set up with your agent", "/docs/agents"}
+      ])
+    )
     |> render(:show)
+  end
+
+  # #962: the agents guide's BreadcrumbList — the audit script expects
+  # one on every /docs* URL. Same shape the docs pages emit: Home >
+  # Docs > this page, the page itself last, named by its H1 (the
+  # visible crumb above renders "Docs / Agent setup").
+  defp breadcrumb_json_ld(items) do
+    origin = Seo.canonical_origin()
+
+    list_items =
+      items
+      |> Enum.with_index(1)
+      |> Enum.map(fn {{name, path}, position} ->
+        %{
+          "@type" => "ListItem",
+          "position" => position,
+          "name" => name,
+          "item" => origin <> path
+        }
+      end)
+
+    Jason.encode!(
+      %{
+        "@context" => "https://schema.org",
+        "@type" => "BreadcrumbList",
+        "itemListElement" => list_items
+      },
+      escape: :html_safe
+    )
   end
 end
