@@ -73,7 +73,7 @@ Save. The source appears in the list, marked active.
 
 Forgejo 16.0.5 has no auto-registration control on the authentication-source form. Its global `[oauth2_client] ENABLE_AUTO_REGISTRATION` setting defaults to `false`, so Forgejo does not create an account for an unknown Pocket ID user. That user lands on `/user/link_account` instead of the dashboard. With registration disabled, that page cannot create the account either.
 
-Closing registration happens outside Forgejo's own UI on this version: turn on **Close public sign-up** in the instance's settings — the deploy form input, or the instance's environment setting after deploy.
+Closing registration happens outside Forgejo's own UI on this version: turn on **Close public sign-up** in the instance's settings: the deploy form input, or the instance's environment setting after deploy.
 
 If the person already has a Forgejo account, do not create a second one. On first sign-in with the `PocketID` source, Forgejo shows the account-linking page at `/user/link_account`. Sign in there with the existing username and password to link the accounts.
 

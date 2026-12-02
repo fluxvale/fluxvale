@@ -172,8 +172,8 @@ gate, forced password change) would be its own amendment.
 
 Forgejo 16.0.5 (the catalog's pinned version) has no
 site-administration registration switch — found on a live instance
-(#961). Rejected-3's premise ("the owner closes sign-up in Forgejo's
-own site administration") is false for this version, and the
+(#961). Decision §2's premise ("the owner closes sign-up in Forgejo's
+own site administration") is false for this version, so the
 `forbidden_env` lock kept every deploy-time layer from setting the
 only working lever: a Forgejo owner could not close registration at
 all. The key moves from `forbidden_env` to the Forgejo entry's
@@ -184,7 +184,7 @@ as before, and the owner closes registration by setting
 deploy form on a new instance, or the in-place env update
 ([ADR-0052](00052-instance-env-updates.md)) on a running one.
 
-Rejected-3's other premise ("no recovery path") is outdated too: the
+Rejected-3's premise ("no recovery path") is outdated too: the
 #731 env seam is the recovery path — an owner who sets `"true"` at
 deploy and locks themselves out flips it back through the instance's
 environment setting. Closing via the key is durable, which is what

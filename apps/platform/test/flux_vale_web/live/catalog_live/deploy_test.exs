@@ -423,6 +423,41 @@ defmodule FluxValeWeb.CatalogLive.DeployTest do
     assert instance.env_vars["CLOSE_SIGNUP"] == "true"
   end
 
+  test "choosing false on a nil-default boolean ships it", %{conn: conn} do
+    stub_k8s()
+
+    version =
+      InstanceFixtures.app_version!(
+        configurable_env_vars: %{
+          "CLOSE_SIGNUP" => %{label: "Close sign-up", type: :boolean}
+        },
+        default_memory_mb: 1024,
+        default_storage_gb: 10,
+        published_at: DateTime.utc_now()
+      )
+
+    app = Ash.load!(version, :app, authorize?: false).app
+
+    {:ok, view, _html} = live(conn, ~p"/apps/#{app.slug}/deploy")
+    to_step_2(view, version)
+
+    to_step_3(view, %{"CLOSE_SIGNUP" => "false"})
+    to_step_4(view)
+
+    view
+    |> form("#deploy-form", instance: %{name: "Public Forgejo"})
+    |> render_submit()
+
+    assert_redirect(view)
+
+    instance =
+      Instance
+      |> Ash.Query.filter(name == "Public Forgejo")
+      |> Ash.read_one!(authorize?: false)
+
+    assert instance.env_vars["CLOSE_SIGNUP"] == "false"
+  end
+
   test "the full flow creates the instance and auto-deploys", %{
     conn: conn,
     user: user,
