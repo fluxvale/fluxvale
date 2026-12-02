@@ -13,17 +13,30 @@ defmodule FluxValeWeb.LlmsTxtController do
 
   use FluxValeWeb, :controller
 
+  alias FluxVale.Blog
+  alias FluxVale.Docs
   alias FluxValeWeb.LlmsFullTxt
   alias FluxValeWeb.LlmsTxt
 
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, _params) do
+    reload_loaders()
     text_resp(conn, LlmsTxt.build())
   end
 
   @spec full(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def full(conn, _params) do
+    reload_loaders()
     text_resp(conn, LlmsFullTxt.build())
+  end
+
+  # Dev hot reload rides here too (the sitemap's own review finding,
+  # #326): without it /llms.txt and /llms-full.txt serve stale docs and
+  # blog content until another docs/blog route is hit. No-op in
+  # test/prod.
+  defp reload_loaders do
+    Docs.maybe_hot_reload()
+    Blog.maybe_hot_reload()
   end
 
   defp text_resp(conn, body) do

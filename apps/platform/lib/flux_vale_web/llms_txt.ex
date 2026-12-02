@@ -11,6 +11,11 @@ defmodule FluxValeWeb.LlmsTxt do
   the catalog read the sitemap makes, the controllers' own meta
   descriptions). The file cannot drift from the site it maps.
 
+  One deliberate exception: the "API & automation" group curates three
+  slugs by hand (cli, mcp, terraform — the pages the owner named), so
+  that one list is a curation choice, not a loader fact; the choice is
+  stated in the PR body.
+
   The catalog read is the only fallible slice: if it raises, the
   catalog section drops out and the rest of the map still renders —
   a 500 on llms.txt would hide the whole file.
@@ -98,15 +103,28 @@ defmodule FluxValeWeb.LlmsTxt do
   end
 
   # Every page at its .md URL (DocsController serves the source there),
-  # grouped by section in sidebar order.
+  # grouped by section in sidebar order. An empty docs tree drops the
+  # section, the same shape as the catalog arm.
   defp docs_section(origin) do
-    groups =
-      Enum.map(Docs.sections_with_pages(), fn {section, pages} ->
-        lines = Enum.map(pages, fn page -> docs_page_line(origin, page) end)
-        Enum.join(["### #{section.title}" | lines], "\n")
-      end)
+    sections = Docs.sections_with_pages()
 
-    "## Docs\n\n" <> Enum.join(groups, "\n\n")
+    if sections == [] do
+      nil
+    else
+      joined =
+        sections
+        |> docs_groups(origin)
+        |> Enum.join("\n\n")
+
+      "## Docs\n\n" <> joined
+    end
+  end
+
+  defp docs_groups(sections, origin) do
+    Enum.map(sections, fn {section, pages} ->
+      lines = Enum.map(pages, fn page -> docs_page_line(origin, page) end)
+      Enum.join(["### #{section.title}" | lines], "\n")
+    end)
   end
 
   defp docs_page_line(origin, page) do
@@ -115,7 +133,7 @@ defmodule FluxValeWeb.LlmsTxt do
 
   # The API surface is what agents come for, so the MCP / CLI /
   # Terraform pages repeat here as a curated group (they also sit in
-  # their docs section above).
+  # their docs section above). No automation pages, no section.
   defp api_section(origin) do
     automation_pages = Docs.pages("automation")
 
@@ -126,7 +144,11 @@ defmodule FluxValeWeb.LlmsTxt do
         link_line(page.title, "#{origin}/docs/automation/#{page.slug}.md", page.description)
       end)
 
-    "## API & automation\n\n" <> Enum.join(lines, "\n")
+    if lines == [] do
+      nil
+    else
+      "## API & automation\n\n" <> Enum.join(lines, "\n")
+    end
   end
 
   defp policies_section(origin) do
@@ -167,7 +189,13 @@ defmodule FluxValeWeb.LlmsTxt do
   end
 
   defp link_line(title, url, summary) do
-    "- [#{title}](#{url}): #{summary}"
+    "- [#{one_line(title)}](#{url}): #{one_line(summary)}"
+  end
+
+  # Taglines and titles are free-form content; a stray newline would
+  # break the one-line `- [Title](URL): summary` shape llms.txt is.
+  defp one_line(text) do
+    String.replace(text, ["\r\n", "\n", "\r"], " ")
   end
 
   # The same public seam the sitemap reads (#164). If the catalog is

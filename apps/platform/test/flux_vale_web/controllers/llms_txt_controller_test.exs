@@ -10,8 +10,11 @@ defmodule FluxValeWeb.LlmsTxtControllerTest do
   # read rides the sandbox.
   use FluxValeWeb.ConnCase, async: false
 
+  import TestSupport.DocsFixtures
+
   alias FluxVale.Blog
   alias FluxVale.Docs
+  alias FluxVale.Docs.Loader
   alias FluxVale.Repo
   alias FluxVale.TestSupport.InstanceFixtures
   alias FluxValeWeb.AgentPrompt
@@ -130,6 +133,37 @@ defmodule FluxValeWeb.LlmsTxtControllerTest do
              "- [Catalog](#{origin}/catalog): A curated catalog of open source apps, ready to run in minutes."
 
     assert body =~ "- [#{app.name}](#{origin}/catalog/#{app.slug}): #{app.tagline}"
+  end
+
+  test "a multi-line tagline flattens to keep the one-line link shape", %{conn: conn} do
+    version = InstanceFixtures.app_version!()
+    app = Ash.load!(version, [app: :category], authorize?: false).app
+
+    # The fixture pins the tagline; the newline rides in through the
+    # update action (the catalog's own edit path).
+    taglined = Ash.update!(app, %{tagline: "two\nlines"}, authorize?: false)
+
+    conn = get(conn, ~p"/llms.txt")
+    body = conn.resp_body
+    origin = Seo.canonical_origin()
+
+    assert body =~ "- [#{taglined.name}](#{origin}/catalog/#{taglined.slug}): two lines"
+    refute body =~ "two\nlines"
+  end
+
+  test "an empty docs tree drops the Docs and API & automation sections", %{conn: conn} do
+    # The fixture root is empty (docs_fixtures' dirs hold no pages until
+    # written); the real content set is restored on exit.
+    dir = content_dir("empty-docs-llms")
+    Loader.load!(dir)
+    on_exit(fn -> Loader.load!() end)
+
+    conn = get(conn, ~p"/llms.txt")
+    body = response(conn, 200)
+
+    refute body =~ "## Docs"
+    refute body =~ "## API & automation"
+    assert body =~ "## Blog"
   end
 
   test "the catalog section degrades when the catalog read raises; docs and blog still render", %{
