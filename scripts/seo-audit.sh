@@ -18,23 +18,30 @@
 #      five OG tags, and NO robots meta and NO X-Robots-Tag (the origin
 #      IS the canonical host).
 #   3. Every noindex URL (sign-in, invites, composer, OAuth):
-#      X-Robots-Tag required on EVERY status — the plug sets the header
-#      on the conn before a controller redirects or errors, so even a
-#      302/400 response carries it; the robots meta required ONLY when
-#      the status is 200 — a rendered page carries a head, a bare
-#      redirect/400 body has no head tags, so demanding the meta there
-#      would demand the impossible.
+#      X-Robots-Tag carrying a BLOCKING directive (the comma-separated
+#      token noindex or none, case-insensitive) on EVERY status — the
+#      plug sets the header on the conn before a controller redirects
+#      or errors, so even a 302/400 response carries it; the robots
+#      meta carrying the same blocking directive ONLY when the status
+#      is 200 — a rendered page has a head, a bare redirect/400 body
+#      has none, so the meta is impossible there, not missing.
+#      Directive VALUES are checked, not tag existence.
 #   4. JSON-LD @type inventory per page class vs the expected map —
 #      a required @type missing is a FAIL; pages where none is required
 #      are never failed for it.
 #   5. /llms.txt: 200, text/plain, links into <origin>/docs/ (the
 #      answer-engine map lands in slice C — until it deploys this check
 #      fails; the script audits the tier's exit, by design).
-#   6. robots.txt: ONLY the app's own block — User-agent: * + Allow: /
-#      + Sitemap: <origin>/sitemap.xml. Deliberately NOT asserted:
+#   6. robots.txt: ONLY the app's own block — `User-agent: *` with
+#      `Allow: /` inside that group, plus the global
+#      `Sitemap: <origin>/sitemap.xml` line. Deliberately NOT asserted:
 #      Cloudflare's managed crawler list or Content-Signal lines — the
 #      operator's AI-crawler policy changes independently of this repo,
 #      and this audit must stay green either way.
+#
+# A broken fetch reads as a FAIL, never as a pass — transport failures
+# (curl's exit code, e.g. a truncated body behind a received 200)
+# included; fetch/1 exposes the exit and every caller rejects it.
 #
 # The indexable set is discovered from the site itself: the hardcoded
 # static routes (sourced from the router) plus app/post/feedback/docs
@@ -104,15 +111,22 @@ pass() {
   PASS_COUNTS[$class]=$(( ${PASS_COUNTS[$class]:-0} + 1 ))
 }
 
-# One fetch per URL: status code on stdout, headers in $2, body in $3.
-# A broken fetch prints loud stderr and surfaces as HTTP 000 — callers
-# treat anything but 200 as a FAIL.
+# curl's exit status, kept apart from the HTTP status: a transport
+# failure (truncated body, DNS, timeout) must read as a FAIL even when
+# response headers - a 200 - already arrived, because curl -w still
+# prints the status of a broken transfer.
+CURL_FAIL=0
+
+# One fetch per URL: status code on stdout, headers in $2, body in $3,
+# curl's exit code in CURL_FAIL. Callers must reject a transport
+# failure; a successful-but-non-200 status is the caller's call.
 fetch() {
   local url="$1" hdr="$2" body="$3"
   rm -f "$hdr" "$body" "$work/curl.err"
 
   code="000"
-  code="$(curl -sS --max-time 30 -D "$hdr" -o "$body" -w '%{http_code}' "$url" 2>"$work/curl.err" || true)"
+  CURL_FAIL=0
+  code="$(curl -sS --max-time 30 -D "$hdr" -o "$body" -w '%{http_code}' "$url" 2>"$work/curl.err")" || CURL_FAIL=$?
 
   if [ -s "$work/curl.err" ]; then
     sed 's/^/  curl: /' "$work/curl.err" >&2
@@ -139,8 +153,8 @@ scrape_from() {
   local code
   code="$(fetch "$ORIGIN$page" "$work/scrape.hdr" "$work/scrape.html")"
 
-  if [ "$code" != "200" ]; then
-    fail "inventory" "$page | index page fetch failed (HTTP $code) — its links could not be discovered"
+  if [ "$CURL_FAIL" != "0" ] || [ "$code" != "200" ]; then
+    fail "inventory" "$page | index page fetch failed (HTTP $code, curl exit $CURL_FAIL) — its links could not be discovered"
     return 0
   fi
 
@@ -204,8 +218,8 @@ grep -v '^/about$' "$work/indexable.txt" >"$work/sitemap_expected.txt" || true
 
 sitemap_code="$(fetch "$ORIGIN/sitemap.xml" "$work/sitemap.hdr" "$work/sitemap.body")"
 
-if [ "$sitemap_code" != "200" ]; then
-  fail "sitemap" "/sitemap.xml | fetch failed (HTTP $sitemap_code)"
+if [ "$CURL_FAIL" != "0" ] || [ "$sitemap_code" != "200" ]; then
+  fail "sitemap" "/sitemap.xml | fetch failed (HTTP $sitemap_code, curl exit $CURL_FAIL)"
   echo "sitemap: FAIL (HTTP $sitemap_code)"
 else
   grep -o '<loc>[^<]*</loc>' "$work/sitemap.body" \
@@ -251,8 +265,8 @@ while IFS= read -r path; do
   body="$work/page.html"
   code="$(fetch "$ORIGIN$path" "$hdr" "$body")"
 
-  if [ "$code" != "200" ]; then
-    fail "page" "$path | HTTP $code (expected 200)"
+  if [ "$CURL_FAIL" != "0" ] || [ "$code" != "200" ]; then
+    fail "page" "$path | HTTP $code (expected 200; curl exit $CURL_FAIL)"
     printf '%s | %s | - | - | - | - | -\n' "$path" "$code"
     continue
   fi
@@ -370,27 +384,55 @@ for path in "${NOINDEX_ROUTES[@]}"; do
   body="$work/noindex.html"
   code="$(fetch "$ORIGIN$path" "$hdr" "$body")"
 
-  has_meta="no"
-  has_header="no"
-  if [ -s "$body" ] && grep -q 'name="robots"' "$body"; then
-    has_meta="yes"
+  # The directive VALUE is what crawlers obey, not the tag's
+  # existence: a blocking signal is the comma-separated token
+  # `noindex` or `none`, case-insensitive — `X-Robots-Tag: index` or a
+  # bare tag with an `index,follow` content must not pass. Multiple
+  # X-Robots-Tag header lines (CDN-appended) count when ANY carries a
+  # blocking token.
+  header_values=""
+  if [ -s "$hdr" ]; then
+    header_values="$(sed -n 's/^[Xx]-[Rr]obots-[Tt]ag:[[:space:]]*//p' "$hdr" | tr -d '\r')"
   fi
-  if [ -s "$hdr" ] && grep -qi '^x-robots-tag:' "$hdr"; then
+  has_header="no"
+  if printf '%s\n' "$header_values" \
+    | tr '[:upper:]' '[:lower:]' | tr ',' '\n' \
+    | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' \
+    | grep -qx 'noindex\|none'; then
     has_header="yes"
   fi
 
-  # Status-aware by design: the header rides EVERY response (the plug
-  # sets it on the conn before a controller redirects or errors), but
-  # the robots meta can only exist in a rendered head — required on a
-  # 200, impossible on a bare 302/400 body and never demanded there.
-  noindex_ok="yes"
-  if [ "$has_header" = "no" ]; then
-    noindex_ok="no"
-    fail "noindex" "$path | X-Robots-Tag header missing (HTTP $code)"
+  has_meta="no"
+  meta_tag=""
+  if [ -s "$body" ]; then
+    meta_tag="$(grep -o '<meta[^>]*>' "$body" | grep -i 'name="robots"' | head -n1 || true)"
   fi
-  if [ "$code" = "200" ] && [ "$has_meta" = "no" ]; then
+  meta_content="$(printf '%s' "$meta_tag" | sed -n 's/.*content="\([^"]*\)".*/\1/p' || true)"
+  if printf '%s\n' "$meta_content" \
+    | tr '[:upper:]' '[:lower:]' | tr ',' '\n' \
+    | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' \
+    | grep -qx 'noindex\|none'; then
+    has_meta="yes"
+  fi
+
+  # Status-aware by design: the header must carry a blocking directive
+  # on EVERY response (the plug sets it on the conn before a controller
+  # redirects or errors); the robots meta must carry one only when the
+  # status is 200 — a rendered page has a head, a bare 302/400 body
+  # has none, so the meta is impossible there and never demanded. A
+  # transport failure fails outright regardless of status.
+  noindex_ok="yes"
+  if [ "$CURL_FAIL" != "0" ]; then
     noindex_ok="no"
-    fail "noindex" "$path | robots meta missing (HTTP $code)"
+    fail "noindex" "$path | fetch transport failure (curl exit $CURL_FAIL, HTTP $code)"
+  fi
+  if [ "$CURL_FAIL" = "0" ] && [ "$has_header" = "no" ]; then
+    noindex_ok="no"
+    fail "noindex" "$path | X-Robots-Tag missing or non-blocking — needs noindex/none (HTTP $code)"
+  fi
+  if [ "$CURL_FAIL" = "0" ] && [ "$code" = "200" ] && [ "$has_meta" = "no" ]; then
+    noindex_ok="no"
+    fail "noindex" "$path | robots meta missing or non-blocking — needs noindex/none (HTTP 200)"
   fi
   if [ "$noindex_ok" = "yes" ]; then
     pass "noindex"
@@ -414,8 +456,8 @@ done
 echo
 llms_code="$(fetch "$ORIGIN/llms.txt" "$work/llms.hdr" "$work/llms.body")"
 
-if [ "$llms_code" != "200" ]; then
-  fail "llms-txt" "/llms.txt | fetch failed (HTTP $llms_code)"
+if [ "$CURL_FAIL" != "0" ] || [ "$llms_code" != "200" ]; then
+  fail "llms-txt" "/llms.txt | fetch failed (HTTP $llms_code, curl exit $CURL_FAIL)"
   echo "llms.txt: FAIL (HTTP $llms_code)"
 else
   content_type="$(grep -i '^content-type:' "$work/llms.hdr" | tr -d '\r' || true)"
@@ -437,16 +479,28 @@ fi
 
 robots_code="$(fetch "$ORIGIN/robots.txt" "$work/robots.hdr" "$work/robots.body")"
 
-if [ "$robots_code" != "200" ]; then
-  fail "robots-txt" "/robots.txt | fetch failed (HTTP $robots_code)"
+if [ "$CURL_FAIL" != "0" ] || [ "$robots_code" != "200" ]; then
+  fail "robots-txt" "/robots.txt | fetch failed (HTTP $robots_code, curl exit $CURL_FAIL)"
   echo "robots.txt: FAIL (HTTP $robots_code)"
 else
   # ONLY the app's own block. Cloudflare's managed crawler list and
   # Content-Signal lines are the operator's policy, outside this repo —
-  # never asserted here (see the header).
+  # never asserted here (see the header). Directives belong to their
+  # user-agent group, so `Allow: /` must sit in the wildcard group —
+  # not in some other crawler's group while the wildcard one forbids.
+  # The group is the run of lines from `User-agent: *` to the next
+  # `User-agent:` line.
+  wildcard_group="$(awk '
+    /^[Uu]ser-[Aa]gent:/ {
+      in_group = ($0 ~ /^[Uu]ser-[Aa]gent:[[:space:]]*\*[[:space:]]*$/)
+      next
+    }
+    in_group { print }
+  ' "$work/robots.body")"
+
   robots_gap=""
   grep -q '^User-agent: \*$' "$work/robots.body" || robots_gap="$robots_gap 'User-agent: *'"
-  grep -q '^Allow: /$' "$work/robots.body" || robots_gap="$robots_gap 'Allow: /'"
+  printf '%s\n' "$wildcard_group" | grep -q '^Allow: /$' || robots_gap="$robots_gap 'Allow: /' (inside the User-agent: * group)"
   grep -q "^Sitemap: $ORIGIN/sitemap.xml$" "$work/robots.body" || robots_gap="$robots_gap 'Sitemap: $ORIGIN/sitemap.xml'"
 
   if [ -z "$robots_gap" ]; then
