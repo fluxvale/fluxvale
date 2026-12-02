@@ -71,15 +71,16 @@ defmodule FluxVale.Infrastructure.InstanceTest do
       default_cpu_cores: Decimal.new("0.5"),
       default_memory_mb: 512,
       default_storage_gb: 10,
-      # Production shape (#181): INSTALL_LOCK and the registration lock
-      # live in the first-run contract, not the operator defaults.
+      # Production shape (#181, #961): INSTALL_LOCK lives in the
+      # first-run contract, not the operator defaults, and nothing is
+      # forbidden anymore — the sign-up key is the owner's setting.
       default_env_vars: %{
         "FORGEJO__database__DB_TYPE" => "sqlite3"
       },
       first_run: %{
         "pattern" => "first_registered_user_admin",
         "env" => %{"FORGEJO__security__INSTALL_LOCK" => "true"},
-        "forbidden_env" => ["FORGEJO__service__DISABLE_REGISTRATION"],
+        "forbidden_env" => [],
         "guidance" => "Register first — the first account becomes admin."
       },
       configurable_env_vars: %{
@@ -95,6 +96,13 @@ defmodule FluxVale.Infrastructure.InstanceTest do
           type: :boolean,
           default: false,
           required: true,
+          secret: false
+        },
+        "FORGEJO__service__DISABLE_REGISTRATION" => %{
+          label: "Close public sign-up",
+          type: :boolean,
+          default: nil,
+          required: false,
           secret: false
         }
       }
@@ -292,8 +300,8 @@ defmodule FluxVale.Infrastructure.InstanceTest do
       # user values win over the layers below the contract
       assert instance.env_vars["FORGEJO__mailer__SMTP_PORT"] == "2525"
       assert instance.env_vars["USER_EXTRA"] == "x"
-      # the forbidden key never ships — registration-open rides the
-      # app's upstream default (#181)
+      # the toggle ships nothing untouched — its default is unset, so
+      # first boot rides the app's upstream open default (#961)
       refute Map.has_key?(instance.env_vars, "FORGEJO__service__DISABLE_REGISTRATION")
     end
 
@@ -334,8 +342,24 @@ defmodule FluxVale.Infrastructure.InstanceTest do
              )
 
       # The forbidden half: the #181 failure mode, closed at the seam.
+      # Forgejo's registration key is a setting now (#961), so this
+      # half rides a synthetic contract key on its own version (the
+      # app_version_test precedent) — the shape any still-locked app
+      # gets.
+      locked_version =
+        InstanceFixtures.app_version!(
+          first_run: %{
+            "pattern" => "first_registered_user_admin",
+            "env" => %{},
+            "forbidden_env" => ["APP__service__DISABLE_REGISTRATION"],
+            "guidance" => "Register first."
+          }
+        )
+
+      locked_attrs = %{name: "Locked", app_version_id: locked_version.id, env_vars: %{}}
+
       forbidden_half =
-        Map.put(attrs, :env_vars, %{"FORGEJO__service__DISABLE_REGISTRATION" => "true"})
+        Map.put(locked_attrs, :env_vars, %{"APP__service__DISABLE_REGISTRATION" => "true"})
 
       assert {:error, %Ash.Error.Invalid{errors: errors}} =
                Instance.create(forbidden_half, actor: user())
@@ -343,7 +367,7 @@ defmodule FluxVale.Infrastructure.InstanceTest do
       assert Enum.any?(
                errors,
                &(&1.message =~ "first-run contract" and
-                   &1.message =~ "FORGEJO__service__DISABLE_REGISTRATION")
+                   &1.message =~ "APP__service__DISABLE_REGISTRATION")
              )
 
       # Case-variant spelling of the forbidden key — Forgejo's
@@ -351,7 +375,7 @@ defmodule FluxVale.Infrastructure.InstanceTest do
       # hits the same setting; the lock folds too (hostile-review
       # finding, #181).
       case_variant_half =
-        Map.put(attrs, :env_vars, %{"FORGEJO__Service__DISABLE_REGISTRATION" => "true"})
+        Map.put(locked_attrs, :env_vars, %{"APP__Service__DISABLE_REGISTRATION" => "true"})
 
       assert {:error, %Ash.Error.Invalid{errors: errors}} =
                Instance.create(case_variant_half, actor: user())
@@ -359,8 +383,16 @@ defmodule FluxVale.Infrastructure.InstanceTest do
       assert Enum.any?(
                errors,
                &(&1.message =~ "first-run contract" and
-                   &1.message =~ "FORGEJO__Service__DISABLE_REGISTRATION")
+                   &1.message =~ "APP__Service__DISABLE_REGISTRATION")
              )
+    end
+
+    # The old forbidden lock is gone (#961): the sign-up key is the
+    # owner's setting, and setting it to "true" at create ships it.
+    test "the sign-up key ships when the owner sets it (#961)" do
+      instance = created!(env_vars: %{"FORGEJO__service__DISABLE_REGISTRATION" => "true"})
+
+      assert instance.env_vars["FORGEJO__service__DISABLE_REGISTRATION"] == "true"
     end
 
     test "holds the guarantee even for a drifted version (contract merges last, #181)" do

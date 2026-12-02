@@ -56,7 +56,7 @@ defmodule FluxVale.Seeds.CatalogDataTest do
       # verbatim equality — copy edits must not break the loader test.
       assert version.first_run["pattern"] == "first_registered_user_admin"
       assert version.first_run["env"] == %{"FORGEJO__security__INSTALL_LOCK" => "true"}
-      assert version.first_run["forbidden_env"] == ["FORGEJO__service__DISABLE_REGISTRATION"]
+      assert version.first_run["forbidden_env"] == []
 
       guidance = version.first_run["guidance"]
       assert guidance =~ "first account becomes the admin"

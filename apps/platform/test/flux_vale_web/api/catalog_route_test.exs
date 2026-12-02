@@ -285,7 +285,7 @@ defmodule FluxValeWeb.Api.CatalogRouteTest do
   # versions ever encoded — the seeded Forgejo's real specs (and first_run
   # contract) 500'd both reads with "Jason.Encoder not implemented for
   # EnvVarSpec". The fixture carries that crash shape, shaped from the
-  # seed YAML (a subset: two of its six specs, guidance shortened).
+  # seed YAML (a subset: two of its seven specs, guidance shortened).
   describe "version reads — populated env specs (#362)" do
     setup do
       forgejo_version =
@@ -302,7 +302,7 @@ defmodule FluxValeWeb.Api.CatalogRouteTest do
           first_run: %{
             "pattern" => "first_registered_user_admin",
             "env" => %{"FORGEJO__security__INSTALL_LOCK" => "true"},
-            "forbidden_env" => ["FORGEJO__service__DISABLE_REGISTRATION"],
+            "forbidden_env" => [],
             "guidance" =>
               "Open the instance URL and register — the first account becomes the admin."
           }
@@ -355,7 +355,7 @@ defmodule FluxValeWeb.Api.CatalogRouteTest do
       assert row["attributes"]["first_run"] == %{
                "pattern" => "first_registered_user_admin",
                "env" => %{"FORGEJO__security__INSTALL_LOCK" => "true"},
-               "forbidden_env" => ["FORGEJO__service__DISABLE_REGISTRATION"],
+               "forbidden_env" => [],
                "guidance" =>
                  "Open the instance URL and register — the first account becomes the admin."
              }

@@ -85,7 +85,7 @@ defmodule FluxVale.Seeds.CatalogSeedTest do
       assert version.recommended_size.slug == "small"
     end
 
-    test "seeds the Forgejo first-run contract (#181, ADR-0034)" do
+    test "seeds the Forgejo first-run contract (#181, #961, ADR-0034)" do
       assert :ok == Seeds.seed_pricing!()
       assert :ok == Seeds.seed_catalog!()
 
@@ -93,16 +93,24 @@ defmodule FluxVale.Seeds.CatalogSeedTest do
 
       assert %FirstRunContract{} = contract
       assert contract.pattern == :first_registered_user_admin
-      # INSTALL_LOCK moved from default_env_vars into the contract (its
-      # one home); registration-open rides the upstream default plus
-      # the forbidden lock, not a shipped value.
+      # INSTALL_LOCK stays in the contract (its one home). Forgejo
+      # 16.0.5 has no site-administration registration switch, so
+      # nothing is forbidden anymore: the sign-up key is the owner's
+      # deploy-time setting now, with NO default — first boot rides
+      # the upstream open default.
       assert contract.env == %{"FORGEJO__security__INSTALL_LOCK" => "true"}
-      assert contract.forbidden_env == ["FORGEJO__service__DISABLE_REGISTRATION"]
+      assert contract.forbidden_env == []
       assert contract.guidance =~ "first account"
 
       version = version_for!("forgejo")
       assert version.default_env_vars["FORGEJO__security__INSTALL_LOCK"] == nil
-      assert version.configurable_env_vars["FORGEJO__service__DISABLE_REGISTRATION"] == nil
+
+      toggle = version.configurable_env_vars["FORGEJO__service__DISABLE_REGISTRATION"]
+      assert %EnvVarSpec{} = toggle
+      assert toggle.type == :boolean
+      # No default: nothing ships at create, sign-up stays open until
+      # the owner turns the toggle on.
+      assert toggle.default == nil
     end
 
     test "shipped env-var schema passes the typed cast (issue exit criterion)" do
@@ -111,9 +119,9 @@ defmodule FluxVale.Seeds.CatalogSeedTest do
 
       version = version_for!("forgejo")
 
-      # The sign-up toggle is gone from the deploy-time surface — the
-      # contract owns that key now (asserted above).
-      refute Map.has_key?(version.configurable_env_vars, "FORGEJO__service__DISABLE_REGISTRATION")
+      # The sign-up toggle IS the deploy-time surface now (#961) — the
+      # contract locks nothing (asserted above).
+      assert Map.has_key?(version.configurable_env_vars, "FORGEJO__service__DISABLE_REGISTRATION")
 
       passwd = version.configurable_env_vars["FORGEJO__mailer__PASSWD"]
       assert passwd.type == :string
