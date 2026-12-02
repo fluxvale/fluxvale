@@ -19,9 +19,17 @@ defmodule FluxValeWeb.SitemapXML do
   lastmod: the latest `status_changed_at` across posts (every move
   stamps it; the moves that reshape the roadmap's columns are all but
   the two open exits, decline and duplicate fold).
+
+  The public docs ride bare locs (#962): ADR-0044 deferred docs URLs
+  here because evergreen pages have no honest `lastmod` — the launch
+  SEO pass called the deferral in, and the static slice's bare-loc
+  shape settles the semantics. The slice covers the docs index,
+  /docs/agents (a literal route, not a section), one URL per section,
+  and one URL per page.
   """
 
   alias FluxVale.Blog.Post
+  alias FluxVale.Docs.Page
   alias FluxValeWeb.Seo
   alias FluxValeWeb.XML
 
@@ -33,10 +41,14 @@ defmodule FluxValeWeb.SitemapXML do
   updated_at date) + one URL per published blog post (lastmod = the
   post's date) + one URL per feedback post (lastmod = updated_at)`.
   /roadmap rides the static slice with its own lastmod (the latest
-  feedback status_changed_at, T9).
+  feedback status_changed_at, T9). The docs tree rides bare locs (#962):
+  the index, /docs/agents, one URL per section, one per page — no
+  lastmod, per ADR-0044's follow-up.
   """
-  @spec build([struct()], [Post.t()], [FluxVale.Feedback.Post.t()]) :: iodata()
-  def build(apps, posts, feedback_posts) do
+  @spec build([struct()], [Post.t()], [FluxVale.Feedback.Post.t()], [
+          {FluxVale.Docs.Sections.section(), [Page.t()]}
+        ]) :: iodata()
+  def build(apps, posts, feedback_posts, docs_sections) do
     # ADR-00025 §3's static slice: the landing, the catalog index, the
     # pricing page (#396), the feedback board (#412), the blog index,
     # the published policy pages (#140), and the published guide (#511)
@@ -67,6 +79,7 @@ defmodule FluxValeWeb.SitemapXML do
         ["<url><loc>", XML.escape(loc), "</loc></url>"]
       end,
       roadmap_url(feedback_posts),
+      docs_urls(docs_sections),
       for app <- apps do
         [
           "<url><loc>",
@@ -100,6 +113,27 @@ defmodule FluxValeWeb.SitemapXML do
 
   defp lastmod(struct) do
     date(struct.updated_at)
+  end
+
+  # #962 — ADR-0044's deferred follow-up, called in by the launch SEO
+  # pass: the docs tree joins — the index, /docs/agents (a literal
+  # route beside the section param, because "agents" is a page, not a
+  # section), one URL per section, one per page. Evergreen pages have
+  # no honest lastmod (ADR-0044's deferral), so the static slice's
+  # bare-loc shape settles it: no lastmod on any docs URL.
+  defp docs_urls(docs_sections) do
+    paths =
+      ["/docs", "/docs/agents"] ++
+        Enum.flat_map(docs_sections, &section_paths/1)
+
+    for path <- paths do
+      ["<url><loc>", XML.escape(Seo.canonical_origin() <> path), "</loc></url>"]
+    end
+  end
+
+  # The section page first, then its pages — sidebar order preserved.
+  defp section_paths({section, pages}) do
+    ["/docs/#{section.key}" | Enum.map(pages, &"/docs/#{section.key}/#{&1.slug}")]
   end
 
   # #412 T9: the roadmap row — a static URL WITH a lastmod, the latest
