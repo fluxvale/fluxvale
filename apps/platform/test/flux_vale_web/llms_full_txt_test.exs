@@ -53,13 +53,18 @@ defmodule FluxValeWeb.LlmsFullTxtTest do
   end
 
   test "one --- separates pages, in section order then page order", %{dir: dir} do
-    write_page!(dir, "guides", "a-page", page_frontmatter("a-page"), "First body.")
-    write_page!(dir, "help", "z-page", page_frontmatter("z-page"), "Second body.")
+    # Declared order must differ from alphabetical or the test cannot
+    # tell them apart: getting-started is the FIRST declared section
+    # but sorts third alphabetically, automation is declared fourth
+    # and sorts first — an alphabetically sorting loader would flip
+    # these two and fail the assertion.
+    write_page!(dir, "getting-started", "a-page", page_frontmatter("a-page"), "First body.")
+    write_page!(dir, "automation", "z-page", page_frontmatter("z-page"), "Second body.")
 
     :ok = Loader.load!(dir)
 
-    # Page order (guides before help) with exactly one `---` between
-    # the two page blocks.
+    # Declared section order (getting-started before automation) with
+    # exactly one `---` between the two page blocks.
     assert LlmsFullTxt.build() =~ "First body.\n\n---\n\n# Page z-page"
   end
 end

@@ -18,7 +18,8 @@ defmodule FluxValeWeb.LlmsTxt do
 
   The catalog read is the only fallible slice: if it raises, the
   catalog section drops out and the rest of the map still renders —
-  a 500 on llms.txt would hide the whole file.
+  a 500 on llms.txt would hide the whole file. The failure is LOUD
+  (Logger.error) even though the page stays up.
   """
 
   alias FluxVale.Blog
@@ -31,6 +32,8 @@ defmodule FluxValeWeb.LlmsTxt do
   alias FluxValeWeb.PolicyController
   alias FluxValeWeb.PricingController
   alias FluxValeWeb.Seo
+
+  require Logger
 
   @doc "The `/llms.txt` body."
   @spec build() :: String.t()
@@ -200,16 +203,21 @@ defmodule FluxValeWeb.LlmsTxt do
 
   # The same public seam the sitemap reads (#164). If the catalog is
   # unreachable the read raises — rescue to an empty list so the
-  # section degrades instead of 500ing the whole map away. ExUnit
-  # cannot simulate a DB outage (DBConnection reconnects by design);
-  # the controller test forces the raise by dropping the table inside
-  # its sandboxed transaction.
+  # section degrades instead of 500ing the whole map away. The rescue
+  # stays deliberately broad (a read failure is any failure — DB
+  # outage, schema drift, a code bug all mean "no catalog data"), and
+  # the failure is logged so the degraded map is never silent.
+  # ExUnit cannot simulate a DB outage (DBConnection reconnects by
+  # design); the controller test forces the raise by dropping the
+  # table inside its sandboxed transaction.
   defp catalog_apps do
     App
     |> Ash.Query.for_read(:read, %{}, actor: nil)
     |> Ash.Query.sort(:slug)
     |> Ash.read!()
   rescue
-    _read_error -> []
+    read_error ->
+      Logger.error("llms.txt catalog read failed: " <> Exception.message(read_error))
+      []
   end
 end
