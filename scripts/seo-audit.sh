@@ -41,6 +41,10 @@
 # links scraped from /catalog, /blog, /feedback, and /docs.
 set -euo pipefail
 
+# sort/comm collation must not depend on the invoking environment: the
+# set arithmetic compares sorted files, so one locale.
+export LC_ALL=C
+
 if [ ! -f apps/platform/mix.exs ]
 then
   echo "run from the repo root" >&2
@@ -269,8 +273,10 @@ while IFS= read -r path; do
 
   # Canonical: present and equal to origin+path (/about canonicalizes
   # to / by design). The <link> tag can carry attributes before
-  # rel="canonical" (phx-r) — match the tag, then pull the href.
-  canonical="$(grep -m1 -o '<link[^>]*>' "$body" | grep -m1 'rel="canonical"' || true)"
+  # rel="canonical" (phx-r) — scan ALL link tags, then pick the
+  # canonical one, so another link rendering first cannot break the
+  # match; the second grep takes the canonical tag itself.
+  canonical="$(grep -o '<link[^>]*>' "$body" | grep -m1 'rel="canonical"' || true)"
   canonical="${canonical#*href=\"}"
   canonical="${canonical%%\"*}"
 

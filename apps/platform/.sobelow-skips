@@ -74,8 +74,9 @@
 # moderation post detail, same sanitized-at-store renderer, admin-gated
 # XSS.SendResp feed_controller.ex:20 - AtomFeed.build escapes every
 # interpolation via FluxValeWeb.XML.escape
-# XSS.SendResp sitemap_controller.ex:44 - SitemapXML.build escapes every
-# interpolation via FluxValeWeb.XML.escape
+# XSS.SendResp sitemap_controller.ex:53 - SitemapXML.build escapes every
+# interpolation via FluxValeWeb.XML.escape (was :44 before the docs
+# slice moved the send_resp)
 # Traversal.FileModule markdown.ex:22 - parse_file/1's callers are the
 # blog and docs loaders, both passing priv-tree content paths
 # (operator-authored, code-owned) - no user input reaches it
@@ -98,7 +99,6 @@ XSS.Raw: XSS,lib/flux_vale_web/controllers/feedback_html/show.html.heex:79,4E21C
 XSS.Raw: XSS,lib/flux_vale_web/controllers/pricing_html/show.html.heex:85,1744370
 XSS.Raw: XSS,lib/flux_vale_web/live/feedback_live/comments_island.ex:158,7CDABB1
 XSS.SendResp: XSS in `send_resp`,lib/flux_vale_web/controllers/feed_controller.ex:20,3BA012B
-XSS.SendResp: XSS in `send_resp`,lib/flux_vale_web/controllers/sitemap_controller.ex:44,5912C23
 XSS.SendResp: XSS in `send_resp`,lib/flux_vale_web/wake.ex:81,2A94C5B
 
 Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/markdown.ex:22,783095E
@@ -116,3 +116,4 @@ SQL.Query: SQL injection,lib/flux_vale/contexts/infrastructure/resources/instanc
 Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:535,2ED3710
 Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:523,623CBC9
 Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:533,6E627E4
+XSS.SendResp: XSS in `send_resp`,lib/flux_vale_web/controllers/sitemap_controller.ex:53,4FB13CC
