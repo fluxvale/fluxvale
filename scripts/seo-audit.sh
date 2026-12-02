@@ -17,8 +17,13 @@
 #      description, canonical == origin+path (except /about -> /), the
 #      five OG tags, and NO robots meta and NO X-Robots-Tag (the origin
 #      IS the canonical host).
-#   3. Every noindex URL (sign-in, invites, composer, OAuth): robots
-#      meta AND X-Robots-Tag both present.
+#   3. Every noindex URL (sign-in, invites, composer, OAuth):
+#      X-Robots-Tag required on EVERY status — the plug sets the header
+#      on the conn before a controller redirects or errors, so even a
+#      302/400 response carries it; the robots meta required ONLY when
+#      the status is 200 — a rendered page carries a head, a bare
+#      redirect/400 body has no head tags, so demanding the meta there
+#      would demand the impossible.
 #   4. JSON-LD @type inventory per page class vs the expected map —
 #      a required @type missing is a FAIL; pages where none is required
 #      are never failed for it.
@@ -368,23 +373,31 @@ for path in "${NOINDEX_ROUTES[@]}"; do
     has_header="yes"
   fi
 
+  # Status-aware by design: the header rides EVERY response (the plug
+  # sets it on the conn before a controller redirects or errors), but
+  # the robots meta can only exist in a rendered head — required on a
+  # 200, impossible on a bare 302/400 body and never demanded there.
+  noindex_ok="yes"
+  if [ "$has_header" = "no" ]; then
+    noindex_ok="no"
+    fail "noindex" "$path | X-Robots-Tag header missing (HTTP $code)"
+  fi
+  if [ "$code" = "200" ] && [ "$has_meta" = "no" ]; then
+    noindex_ok="no"
+    fail "noindex" "$path | robots meta missing (HTTP $code)"
+  fi
+  if [ "$noindex_ok" = "yes" ]; then
+    pass "noindex"
+  fi
+
   if [ "$has_meta" = "yes" ] && [ "$has_header" = "yes" ]; then
     robots="meta+header"
-    pass "noindex"
+  elif [ "$has_meta" = "yes" ]; then
+    robots="meta-only"
+  elif [ "$has_header" = "yes" ]; then
+    robots="header-only"
   else
-    if [ "$has_meta" = "yes" ]; then
-      robots="meta-only"
-    elif [ "$has_header" = "yes" ]; then
-      robots="header-only"
-    else
-      robots="none"
-    fi
-    if [ "$has_meta" = "no" ]; then
-      fail "noindex" "$path | robots meta missing (HTTP $code)"
-    fi
-    if [ "$has_header" = "no" ]; then
-      fail "noindex" "$path | X-Robots-Tag header missing (HTTP $code)"
-    fi
+    robots="none"
   fi
 
   printf '%s | %s | - | - | - | %s | -\n' "$path" "$code" "$robots"
