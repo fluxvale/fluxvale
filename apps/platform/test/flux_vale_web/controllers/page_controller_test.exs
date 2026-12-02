@@ -526,4 +526,41 @@ defmodule FluxValeWeb.PageControllerTest do
     assert length(String.split(body, ~s(href="/pricing"))) - 1 == 3
     assert body =~ ~r/href="\/pricing"[^>]*>\s*Pricing\s*<\/a>/
   end
+
+  # #962: the landing serves the Organization + WebSite graph — the one
+  # public page that shipped no structured data. Decoded, never grepped:
+  # types, names, urls, logo, and the absence of invented claims.
+  test "GET / serves the Organization + WebSite JSON-LD graph (#962)", %{conn: conn} do
+    conn = get(conn, ~p"/")
+    html = html_response(conn, 200)
+
+    assert [_match, encoded] = Regex.run(~r/id="ld-json-organization">(.*?)<\/script>/s, html)
+    data = Jason.decode!(encoded)
+
+    assert data["@context"] == "https://schema.org"
+
+    assert [%{"@type" => "Organization"} = org, %{"@type" => "WebSite"} = website] =
+             data["@graph"]
+
+    assert org["name"] == "FluxVale"
+    assert org["url"] == "https://fluxvale.com"
+    assert org["logo"] == "https://fluxvale.com/images/fluxvale-mark-512.png"
+    assert website["name"] == "FluxVale"
+    assert website["url"] == "https://fluxvale.com"
+
+    # No invented claims: no social profiles, no site search.
+    refute Map.has_key?(org, "sameAs")
+    refute Map.has_key?(data, "potentialAction")
+  end
+
+  # #962: the signed-in arm is not a crawler surface — the dashboard
+  # render must not pick the landing's graph up.
+  test "GET / signed-in (the dashboard arm) serves no landing JSON-LD (#962)", %{conn: conn} do
+    {_user, session_conn} = SessionHelpers.user_with_session(conn)
+
+    html = html_response(get(session_conn, ~p"/"), 200)
+
+    assert html =~ ~s(data-testid="dashboard-balance")
+    refute html =~ "ld-json-organization"
+  end
 end

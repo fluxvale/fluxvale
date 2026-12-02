@@ -29,12 +29,12 @@
 # Config.CSP router.ex:148 - storybook_browser rides the same no-CSP default
 # on the pipeline's put_secure_browser_headers, config-gated internal
 # surface (mirrors the :browser entry)
-# Config.CSRF router.ex:523 - test_inbox_api is admin-gated JSON and its
-# scope is GET-only, no state change to forge (was :519)
-# Config.CSRF router.ex:533 - test_inbox_browser clear-mailbox form carries no
-# CSRF token by design, admin-gated non-prod (router comment; was :529)
-# Config.CSP router.ex:535 - test_inbox_browser is a config-gated non-prod
-# ops surface (404s unless TEST_INBOX_ENABLED; was :531)
+# Config.CSRF router.ex:543 - test_inbox_api is admin-gated JSON and its
+# scope is GET-only, no state change to forge (was :523)
+# Config.CSRF router.ex:553 - test_inbox_browser clear-mailbox form carries no
+# CSRF token by design, admin-gated non-prod (router comment; was :533)
+# Config.CSP router.ex:555 - test_inbox_browser is a config-gated non-prod
+# ops surface (404s unless TEST_INBOX_ENABLED; was :535)
 # Config.CSWH endpoint.ex:14 - /live socket origin checks are configured at
 # app level (check_origin in config/runtime.exs), a non-literal list the
 # scanner cannot resolve
@@ -56,11 +56,11 @@
 # operator-authored markdown
 # XSS.Raw blog_html/show.html.heex:31 - raw(@json_ld) is Jason :html_safe
 # encoded by the controller (template comment)
-# XSS.Raw catalog_html/show.html.heex:32 - raw(@json_ld), same #164 pattern
-# (was :113 before the catalog page reflow)
-# XSS.Raw catalog_html/show.html.heex:38 - raw(@faq_json_ld), the #611 FAQ
+# XSS.Raw catalog_html/show.html.heex:43 - raw(@json_ld), same #164 pattern
+# (was :32 before the #962 crumb landed above the hero)
+# XSS.Raw catalog_html/show.html.heex:49 - raw(@faq_json_ld), the #611 FAQ
 # block built in the controller from the exact rendered items - same
-# code-built JSON-LD class as :32
+# code-built JSON-LD class as :43
 # XSS.Raw feedback_html/show.html.heex:79 - raw(@description_html) is the
 # sanitized UGC markdown renderer (template comment)
 # XSS.Raw pricing_html/show.html.heex:85 - raw(@json_ld) is Jason :html_safe
@@ -85,6 +85,19 @@
 # blog's raw(@post.html) entry rides (ADR-0044)
 # XSS.SendResp wake.ex:81 - bodies are static literals passed by the two wake
 # controllers (the shared transport since that refactor)
+# XSS.Raw page_html/home.html.heex:513 - raw(@json_ld) is Jason :html_safe
+# encoded by the controller (the #962 Organization + WebSite graph)
+# XSS.Raw agent_docs_html/show.html.heex:103 - raw(@breadcrumb_json_ld) is
+# Jason :html_safe encoded by the controller (the #962 docs BreadcrumbList)
+# XSS.Raw catalog_html/show.html.heex:55 - raw(@breadcrumb_json_ld), the
+# #962 crumb payload built in the controller - same code-built JSON-LD
+# class as :43
+# XSS.Raw docs_html/index.html.heex:54 - raw(@breadcrumb_json_ld), same
+# #962 docs BreadcrumbList builder
+# XSS.Raw docs_html/section.html.heex:33 - raw(@breadcrumb_json_ld), same
+# #962 docs BreadcrumbList builder
+# XSS.Raw docs_html/show.html.heex:30 - raw(@breadcrumb_json_ld), same
+# #962 docs BreadcrumbList builder
 Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:14,67F3024
 Config.CSWH: Cross-Site Websocket Hijacking,lib/flux_vale_web/endpoint.ex:14,5E9E795
 Config.CSWH: Cross-Site Websocket Hijacking,lib/flux_vale_web/endpoint.ex:42,737217C
@@ -105,15 +118,21 @@ Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/markdown
 XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/show.html.heex:21,649324B
 Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:42,36485A
 Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/seeds/catalog_data.ex:71,17AF253
-XSS.Raw: XSS,lib/flux_vale_web/controllers/catalog_html/show.html.heex:32,4291E74
-XSS.Raw: XSS,lib/flux_vale_web/controllers/catalog_html/show.html.heex:38,57AE9CB
 XSS.Raw: XSS,lib/flux_vale_web/live/admin_live/moderation.ex:1438,370A5E
 XSS.Raw: XSS,lib/flux_vale_web/live/admin_live/moderation.ex:1611,3FAF1A4
 Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:50,2DD33F1
 Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:148,EFC798
 Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:70,65DA151
 SQL.Query: SQL injection,lib/flux_vale/contexts/infrastructure/resources/instance/errored_at_backfill.ex:64,26BF6E7
-Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:535,2ED3710
-Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:523,623CBC9
-Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:533,6E627E4
 XSS.SendResp: XSS in `send_resp`,lib/flux_vale_web/controllers/sitemap_controller.ex:53,4FB13CC
+Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:555,3474008
+Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:543,765C8EE
+Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:553,4265F04
+XSS.Raw: XSS,lib/flux_vale_web/controllers/agent_docs_html/show.html.heex:103,97DCCD
+XSS.Raw: XSS,lib/flux_vale_web/controllers/catalog_html/show.html.heex:43,7E03405
+XSS.Raw: XSS,lib/flux_vale_web/controllers/catalog_html/show.html.heex:49,6324088
+XSS.Raw: XSS,lib/flux_vale_web/controllers/catalog_html/show.html.heex:55,66D09B2
+XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/index.html.heex:54,3A55B53
+XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/section.html.heex:33,1B177A4
+XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/show.html.heex:30,7FA89F9
+XSS.Raw: XSS,lib/flux_vale_web/controllers/page_html/home.html.heex:513,395FF4A

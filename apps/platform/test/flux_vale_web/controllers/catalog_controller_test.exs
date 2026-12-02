@@ -1375,6 +1375,53 @@ defmodule FluxValeWeb.CatalogControllerTest do
       assert safe["acceptedAnswer"]["text"] =~ hostile
     end
 
+    # #962: the app page's BreadcrumbList mirrors the visible crumb the
+    # page renders above the hero (the grounding convention: the markup
+    # and the visible crumb cannot drift) — Home > App catalog > the
+    # app, absolute URLs, the app the current page.
+    test "the app page renders the visible crumb and its BreadcrumbList", %{conn: conn} do
+      app = catalog_app!()
+
+      html = html_response(get(conn, ~p"/catalog/#{app.slug}"), 200)
+
+      # The visible crumb: Home / App catalog / the app name — the name
+      # is the current page, so it is text, not a link.
+      crumb =
+        html
+        |> String.split(~s(class="docs-crumb))
+        |> List.last()
+        |> String.split("</p>")
+        |> List.first()
+
+      assert crumb =~ ~s(href="/")
+      assert crumb =~ "Home"
+      assert crumb =~ ~s(href="/catalog")
+      assert crumb =~ "App catalog"
+      assert crumb =~ app.name
+
+      assert [_match, encoded] =
+               Regex.run(~r/id="ld-json-app-breadcrumb">(.*?)<\/script>/s, html)
+
+      data = Jason.decode!(encoded)
+
+      assert data["@context"] == "https://schema.org"
+      assert data["@type"] == "BreadcrumbList"
+
+      # Pins — the app name is a remote call, patterns take literals.
+      app_name = app.name
+      app_item = "https://fluxvale.com/catalog/#{app.slug}"
+
+      assert [
+               %{"position" => 1, "name" => "Home", "item" => "https://fluxvale.com/"},
+               %{
+                 "position" => 2,
+                 "name" => "App catalog",
+                 "item" => "https://fluxvale.com/catalog"
+               },
+               %{"position" => 3, "name" => ^app_name, "item" => ^app_item}
+             ] = data["itemListElement"]
+    end
+
     test "an unknown slug is a real 404 — crawlers get the truth", %{conn: conn} do
       # The endpoint rescues NoRouteError and renders the error view —
       # the crawler-visible fact is the 404 status itself.

@@ -5,6 +5,17 @@
   rhythm. The curated sections self-omit when unauthored (plan §5), so
   an app without screenshots or features gets no gap. --%>
   <div class="catalog-page">
+    <%!-- #962: the visible crumb grounds the BreadcrumbList below (the
+    FAQPage rule: the markup and the visible content cannot drift) —
+    the docs-crumb idiom, spacing matched to this page's hero band.
+    The app name is the current page, so it is text, not a link. --%>
+    <p class="docs-crumb pt-6">
+      <a href={~p"/"}>Home</a>
+      <span aria-hidden="true">/</span>
+      <a href={~p"/catalog"}>App catalog</a>
+      <span aria-hidden="true">/</span>
+      <span>{@app.name}</span>
+    </p>
     <div class="pt-6 pb-12">
       <CatalogPageComponents.hero
         app={@app}
@@ -36,5 +47,11 @@
   the controller from the exact items the FAQ section renders. --%>
   <script type="application/ld+json" id="ld-json-faq">
     <%= raw(@faq_json_ld) %>
+  </script>
+
+  <%!-- #962: the page hierarchy rides its own block — the visible
+  crumb above the hero is its ground truth. --%>
+  <script type="application/ld+json" id="ld-json-app-breadcrumb">
+    <%= raw(@breadcrumb_json_ld) %>
   </script>
 </Layouts.public>

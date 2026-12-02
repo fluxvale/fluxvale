@@ -95,4 +95,11 @@ centered. --%>
       </div>
     </article>
   </div>
+
+  <%!-- Structured data for crawlers (#962): the BreadcrumbList (Home >
+  Docs > this page), built in the controller with Jason's :html_safe
+  mode, so raw/1 cannot break out of the script block. --%>
+  <script type="application/ld+json" id="ld-json-docs-agents">
+    <%= raw(@breadcrumb_json_ld) %>
+  </script>
 </Layouts.public>

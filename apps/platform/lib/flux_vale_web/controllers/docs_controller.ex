@@ -15,6 +15,7 @@ defmodule FluxValeWeb.DocsController do
   alias FluxVale.Docs
   alias FluxVale.Docs.Page
   alias FluxVale.Docs.Sections
+  alias FluxValeWeb.Seo
 
   @docs_description "Guides and answers for running your apps on FluxVale"
 
@@ -26,6 +27,7 @@ defmodule FluxValeWeb.DocsController do
     |> assign(:page_description, @docs_description)
     |> assign(:canonical_path, "/docs")
     |> assign(:sections, Docs.sections_with_pages())
+    |> assign(:breadcrumb_json_ld, breadcrumb_json_ld([{"Home", "/"}, {"Docs", "/docs"}]))
     |> render(:index)
   end
 
@@ -46,6 +48,14 @@ defmodule FluxValeWeb.DocsController do
         |> assign(:sections, sections)
         |> assign(:section, section)
         |> assign(:pages, pages)
+        |> assign(
+          :breadcrumb_json_ld,
+          breadcrumb_json_ld([
+            {"Home", "/"},
+            {"Docs", "/docs"},
+            {section.title, "/docs/#{section.key}"}
+          ])
+        )
         |> render(:section)
     end
   end
@@ -58,14 +68,55 @@ defmodule FluxValeWeb.DocsController do
         raise Phoenix.Router.NoRouteError, conn: conn, router: FluxValeWeb.Router
 
       %Page{} = page ->
+        section = Sections.get(page.section)
+
         conn
         |> assign(:page_title, "#{page.title} · FluxVale Docs")
         |> assign(:page_description, page.description)
         |> assign(:canonical_path, "/docs/#{page.section}/#{page.slug}")
         |> assign(:sections, Docs.sections_with_pages())
-        |> assign(:section, Sections.get(page.section))
+        |> assign(:section, section)
         |> assign(:page, page)
+        |> assign(
+          :breadcrumb_json_ld,
+          breadcrumb_json_ld([
+            {"Home", "/"},
+            {"Docs", "/docs"},
+            {section.title, "/docs/#{section.key}"},
+            {page.title, "/docs/#{page.section}/#{page.slug}"}
+          ])
+        )
         |> render(:show)
     end
+  end
+
+  # #962: the docs' BreadcrumbList — Home > Docs, then the section and
+  # the page where present, mirroring the visible docs-crumb (the
+  # grounding convention: structured data mirrors what the page
+  # renders). Names and paths arrive as {name, path} tuples; URLs are
+  # absolute canonical, the last item the page itself.
+  defp breadcrumb_json_ld(items) do
+    origin = Seo.canonical_origin()
+
+    list_items =
+      items
+      |> Enum.with_index(1)
+      |> Enum.map(fn {{name, path}, position} ->
+        %{
+          "@type" => "ListItem",
+          "position" => position,
+          "name" => name,
+          "item" => origin <> path
+        }
+      end)
+
+    Jason.encode!(
+      %{
+        "@context" => "https://schema.org",
+        "@type" => "BreadcrumbList",
+        "itemListElement" => list_items
+      },
+      escape: :html_safe
+    )
   end
 end

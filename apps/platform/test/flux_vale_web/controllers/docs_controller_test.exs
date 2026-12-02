@@ -46,6 +46,18 @@ defmodule FluxValeWeb.DocsControllerTest do
       # landing header + the sitemap.
       assert html =~ ~s(data-testid="footer-guides")
       assert html =~ ~s(aria-label="Footer")
+
+      # #962: the index's BreadcrumbList — Home > Docs, absolute URLs.
+      assert [_match, encoded] = Regex.run(~r/id="ld-json-docs">(.*?)<\/script>/s, html)
+      data = Jason.decode!(encoded)
+
+      assert data["@context"] == "https://schema.org"
+      assert data["@type"] == "BreadcrumbList"
+
+      assert [
+               %{"position" => 1, "name" => "Home", "item" => "https://fluxvale.com/"},
+               %{"position" => 2, "name" => "Docs", "item" => "https://fluxvale.com/docs"}
+             ] = data["itemListElement"]
     end
   end
 
@@ -80,6 +92,20 @@ defmodule FluxValeWeb.DocsControllerTest do
       assert "/docs/guides" in nav_hrefs
 
       refute html =~ ~s(aria-current="page")
+
+      # #962: the section's BreadcrumbList — Home > Docs > Guides.
+      assert [_match, encoded] = Regex.run(~r/id="ld-json-docs">(.*?)<\/script>/s, html)
+      data = Jason.decode!(encoded)
+
+      assert [
+               %{"position" => 1, "name" => "Home", "item" => "https://fluxvale.com/"},
+               %{"position" => 2, "name" => "Docs", "item" => "https://fluxvale.com/docs"},
+               %{
+                 "position" => 3,
+                 "name" => "Guides",
+                 "item" => "https://fluxvale.com/docs/guides"
+               }
+             ] = data["itemListElement"]
     end
 
     test "an unknown section is a real 404", %{conn: conn} do
@@ -116,6 +142,26 @@ defmodule FluxValeWeb.DocsControllerTest do
 
       # The body is rendered markdown, not raw source.
       assert html =~ "The <strong>body</strong>."
+
+      # #962: the page's BreadcrumbList — Home > Docs > Guides > this
+      # page, the page's own title as the last item's name.
+      assert [_match, encoded] = Regex.run(~r/id="ld-json-docs">(.*?)<\/script>/s, html)
+      data = Jason.decode!(encoded)
+
+      assert [
+               %{"position" => 1, "name" => "Home", "item" => "https://fluxvale.com/"},
+               %{"position" => 2, "name" => "Docs", "item" => "https://fluxvale.com/docs"},
+               %{
+                 "position" => 3,
+                 "name" => "Guides",
+                 "item" => "https://fluxvale.com/docs/guides"
+               },
+               %{
+                 "position" => 4,
+                 "name" => "Page fixture-page",
+                 "item" => "https://fluxvale.com/docs/guides/fixture-page"
+               }
+             ] = data["itemListElement"]
     end
 
     test "a known section with an unknown slug is a real 404", %{conn: conn} do

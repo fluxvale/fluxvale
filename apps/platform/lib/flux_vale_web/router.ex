@@ -200,8 +200,12 @@ defmodule FluxValeWeb.Router do
     match(:options, "/oauth/*path", OAuth.PreflightController, :options)
   end
 
+  # #962: the consent pages are forms, not content — noindex on every
+  # host, the canonical one included (SeoNoindex covers the rest). The
+  # scope holds only the browser-mounted pair, so the plug stays
+  # route-scoped; the wire endpoints above keep their :oauth_api scope.
   scope "/", FluxValeWeb do
-    pipe_through(:browser)
+    pipe_through([:browser, FluxValeWeb.Plugs.RouteNoindex])
 
     get("/oauth/authorize", OAuth.AuthorizationController, :authorize)
     post("/oauth/authorize", OAuth.AuthorizationController, :consent)
@@ -248,6 +252,18 @@ defmodule FluxValeWeb.Router do
     forward("/", FluxValeWeb.AshJsonApiRouter)
   end
 
+  # #412 T5 + #962: the composer — the fixed path kept BEFORE :show's
+  # /feedback/:slug below (router clauses compile in source order, and a
+  # later fixed route would be eaten by the :slug route — the
+  # /blog/feed lesson). Its own scope ON PURPOSE (#962): the composer is
+  # a form, not content — noindex on every host, canonical included.
+  # :public_seo stays, so the chrome resolution is unchanged.
+  scope "/", FluxValeWeb do
+    pipe_through([:browser, :public_seo, FluxValeWeb.Plugs.RouteNoindex])
+
+    live("/feedback/new", FeedbackLive.Composer)
+  end
+
   # #164: the public SEO routes — programmatic-SEO catalog pages, the
   # anonymous-OK SSR mirrors of the authenticated CatalogLive browse. The
   # authenticated live_session below is untouched: anonymous deploy clicks
@@ -268,12 +284,6 @@ defmodule FluxValeWeb.Router do
     # below (clauses compile in source order), and /roadmap is the
     # better shared URL.
     get("/roadmap", FeedbackController, :roadmap)
-
-    # #412 T5: the composer — the fixed path the comment below reserved,
-    # declared BEFORE :show's /feedback/:slug (router clauses compile in
-    # source order, and a later fixed route would be eaten by the :slug
-    # route — the /blog/feed lesson).
-    live("/feedback/new", FeedbackLive.Composer)
 
     # #412 T4: the public feedback board — the same SSR pattern as the
     # catalog above.
@@ -372,22 +382,32 @@ defmodule FluxValeWeb.Router do
     get("/guides/sign-in-with-pocket-id", GuideController, :sign_in_with_pocket_id)
   end
 
+  # #962: the three anonymous auth LiveViews — sign-in, its code step,
+  # and the invite acceptance — are form surfaces, not content: noindex
+  # on every host, the canonical one included (SeoNoindex covers the
+  # rest). One scope for the trio; the POST-only session writes and the
+  # Google OIDC hops keep their plain :browser scope below.
+  scope "/", FluxValeWeb do
+    pipe_through([:browser, FluxValeWeb.Plugs.RouteNoindex])
+
+    # #21: passwordless sign-in — LiveView flow; the POST-only session
+    # write (token in the body, never a URL) rides the scope below.
+    live("/sign-in", AuthLive.SignIn, :email)
+    live("/sign-in/code", AuthLive.SignIn, :code)
+    # #502: the invitee's accept landing — anonymous by design (the
+    # invitee has no session yet, acceptance mints one), OUTSIDE the
+    # :authenticated live_session below.
+    live("/invites/accept", AuthLive.InviteAccept)
+  end
+
   scope "/", FluxValeWeb do
     pipe_through(:browser)
 
-    # #21: passwordless sign-in — LiveView flow + the POST-only session
-    # write (token in the body, never a URL)
-    live("/sign-in", AuthLive.SignIn, :email)
     # #219: the native fallback's two hops — the request-code POST and
     # its PRG landing (the code step, address riding the session), so
     # sign-in completes with the WebSocket handshake blocked. The
     # verify POST is the session write below, in its code arm.
     post("/auth/sign-in", SignInController, :create)
-    live("/sign-in/code", AuthLive.SignIn, :code)
-    # #502: the invitee's accept landing — anonymous by design (the
-    # invitee has no session yet, acceptance mints one), so it sits
-    # beside /sign-in, OUTSIDE the :authenticated live_session below.
-    live("/invites/accept", AuthLive.InviteAccept)
     post("/auth/session", SessionController, :create)
     delete("/auth/session", SessionController, :delete)
 

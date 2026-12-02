@@ -8,6 +8,7 @@ defmodule FluxValeWeb.PageController do
   import Phoenix.LiveView.Controller
 
   alias FluxValeWeb.DashboardLive
+  alias FluxValeWeb.Seo
 
   # #205: session-aware root, GitHub-style — anonymous `/` renders the
   # landing dead view (unchanged; crawlers never carry a session, so
@@ -50,7 +51,34 @@ defmodule FluxValeWeb.PageController do
       )
     )
     |> assign(:price_floor_cents, price_floor_cents())
+    |> assign(:json_ld, json_ld())
     |> render(:home)
+  end
+
+  # #962: the landing's structured data — the one public page that
+  # shipped none (the launch SEO audit lean). One @graph, two entities:
+  # the Organization (with the brand mark's 512px PNG as its logo) and
+  # the WebSite. No `sameAs` (no social profiles exist — never invent)
+  # and no `potentialAction` SearchAction (no site search). Assigned in
+  # this arm only: the signed-in dashboard arm is not a crawler surface.
+  defp json_ld do
+    origin = Seo.canonical_origin()
+
+    Jason.encode!(
+      %{
+        "@context" => "https://schema.org",
+        "@graph" => [
+          %{
+            "@type" => "Organization",
+            "name" => "FluxVale",
+            "url" => origin,
+            "logo" => origin <> "/images/fluxvale-mark-512.png"
+          },
+          %{"@type" => "WebSite", "name" => "FluxVale", "url" => origin}
+        ]
+      },
+      escape: :html_safe
+    )
   end
 
   # The landing pricing band's floor (#396, #558): the compute-class
