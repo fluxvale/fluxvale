@@ -61,7 +61,7 @@ defmodule FluxValeWeb.LlmsTxt do
     String.trim("""
     # FluxVale
 
-    > FluxVale deploys open-source apps as managed cloud instances — \
+    > FluxVale deploys open-source apps as managed cloud instances, \
     for the teams that self-host and for the agents that work for them.
 
     Every docs page is linked below at its raw Markdown (`.md`) URL; \

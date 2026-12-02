@@ -26,7 +26,7 @@ defmodule FluxValeWeb.LlmsFullTxtTest do
   test "the header says what the file is and points at /llms.txt" do
     body = LlmsFullTxt.build()
 
-    assert body =~ "# FluxVale — the complete docs corpus"
+    assert body =~ "# FluxVale: the complete docs corpus"
     assert body =~ "`/llms.txt` is the site map and the agent quickstart"
   end
 

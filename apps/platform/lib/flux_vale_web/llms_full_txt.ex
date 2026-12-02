@@ -26,7 +26,7 @@ defmodule FluxValeWeb.LlmsFullTxt do
     pages = Enum.map(Docs.all_pages(), &Docs.markdown/1)
 
     header = """
-    # FluxVale — the complete docs corpus
+    # FluxVale: the complete docs corpus
 
     The full text of every docs page, in section order then page order, \
     one `---` between pages. `/llms.txt` is the site map and the agent \

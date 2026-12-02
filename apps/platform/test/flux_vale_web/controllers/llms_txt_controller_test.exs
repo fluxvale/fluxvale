@@ -28,7 +28,10 @@ defmodule FluxValeWeb.LlmsTxtControllerTest do
 
     body = conn.resp_body
     assert body =~ "# FluxVale"
-    assert body =~ "> FluxVale deploys open-source apps as managed cloud instances"
+
+    assert body =~
+             "> FluxVale deploys open-source apps as managed cloud instances, for the teams that self-host and for the agents that work for them."
+
     assert body =~ "## Set up with your agent"
   end
 
@@ -191,7 +194,7 @@ defmodule FluxValeWeb.LlmsTxtControllerTest do
     assert get_resp_header(conn, "content-type") == ["text/plain; charset=utf-8"]
 
     body = conn.resp_body
-    assert body =~ "# FluxVale — the complete docs corpus"
+    assert body =~ "# FluxVale: the complete docs corpus"
     # A distinctive line from a real page's source, frontmatter stripped,
     # under its prepended H1.
     assert body =~ "# Create your first app"
