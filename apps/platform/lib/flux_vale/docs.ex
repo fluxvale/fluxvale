@@ -10,6 +10,7 @@ defmodule FluxVale.Docs do
   alias FluxVale.Docs.Loader
   alias FluxVale.Docs.Page
   alias FluxVale.Docs.Sections
+  alias FluxVale.Markdown
 
   @doc "Every loaded page, section order then page order."
   @spec all_pages() :: [Page.t()]
@@ -37,6 +38,33 @@ defmodule FluxVale.Docs do
   def get(section_key, slug) do
     section_pages = pages(section_key)
     Enum.find(section_pages, &(&1.slug == slug))
+  end
+
+  @doc """
+  One page's markdown as served (#962): frontmatter stripped, and when
+  the body opens without an H1 — all of today's pages carry the title
+  only in frontmatter — `# {title}` plus the description line goes on
+  top, so the raw markdown reads the way the rendered page does. The
+  single shaper for the two serving surfaces: the
+  `/docs/:section/:slug.md` route and `/llms-full.txt`'s per-page
+  slice cannot drift.
+  """
+  @spec markdown(Page.t()) :: String.t()
+  def markdown(%Page{} = page) do
+    # The source passed lint and parse at load — it cannot fail here.
+    {:ok, _frontmatter, raw_body} = Markdown.parse(page.source)
+    body = String.trim(raw_body)
+
+    first_line =
+      body
+      |> String.split("\n", parts: 2)
+      |> hd()
+
+    if String.starts_with?(first_line, "# ") do
+      body
+    else
+      "# #{page.title}\n\n#{page.description}\n\n#{body}"
+    end
   end
 
   @doc """

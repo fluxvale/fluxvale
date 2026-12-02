@@ -236,22 +236,6 @@ defmodule FluxValeWeb.AgentPromptTest do
     assert AgentPrompt.install(:vscode, ctx) == AgentPrompt.install(:generic, ctx)
   end
 
-  test "the links are stable absolute URLs on the serving environment", %{ctx: ctx} do
-    links = AgentPrompt.links(ctx)
-
-    assert {"Agent setup", ctx.api_base <> "/docs/agents"} in links
-    assert {"MCP server", ctx.api_base <> "/docs/automation/mcp"} in links
-    assert {"Terraform provider", ctx.api_base <> "/docs/automation/terraform"} in links
-
-    for {_title, url} <- links do
-      assert String.starts_with?(url, ctx.api_base <> "/docs/")
-    end
-  end
-
-  test "the links carry the SSO guide", %{ctx: ctx} do
-    assert {"SSO with Pocket ID", ctx.api_base <> "/docs/guides/sso"} in AgentPrompt.links(ctx)
-  end
-
   test "the public prompt matches the committed golden fixture" do
     assert File.read!("test/fixtures/agent_prompt.txt") ==
              AgentPrompt.prompt(AgentPrompt.public_context())

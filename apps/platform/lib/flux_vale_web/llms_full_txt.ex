@@ -12,19 +12,18 @@ defmodule FluxValeWeb.LlmsFullTxt do
   changelog) becomes a deliberate content decision; this module
   generates everything the loaders have until then — no curation code.
 
-  Pages whose body already opens with an H1 stand as-is; pages whose
-  title lives only in the frontmatter (all of today's) get `# {title}`
-  plus the description line prepended, so the corpus reads the way the
-  rendered pages do.
+  Pages render through `FluxVale.Docs.markdown/1` — the same shaper
+  the `/docs/:section/:slug.md` route serves, so the two surfaces
+  cannot drift: frontmatter stripped, `# {title}` plus the description
+  line prepended when the body has no H1.
   """
 
   alias FluxVale.Docs
-  alias FluxVale.Markdown
 
   @doc "The `/llms-full.txt` body."
   @spec build() :: String.t()
   def build do
-    pages = Enum.map(Docs.all_pages(), &page_markdown/1)
+    pages = Enum.map(Docs.all_pages(), &Docs.markdown/1)
 
     header = """
     # FluxVale — the complete docs corpus
@@ -37,22 +36,5 @@ defmodule FluxValeWeb.LlmsFullTxt do
     # The `---` is strictly a BETWEEN-PAGES separator; the header just
     # ends with a blank line.
     String.trim(header) <> "\n\n" <> Enum.join(pages, "\n\n---\n\n") <> "\n"
-  end
-
-  defp page_markdown(page) do
-    # The source passed lint and parse at load — it cannot fail here.
-    {:ok, _frontmatter, raw_body} = Markdown.parse(page.source)
-    body = String.trim(raw_body)
-
-    first_line =
-      body
-      |> String.split("\n", parts: 2)
-      |> hd()
-
-    if String.starts_with?(first_line, "# ") do
-      body
-    else
-      "# #{page.title}\n\n#{page.description}\n\n#{body}"
-    end
   end
 end

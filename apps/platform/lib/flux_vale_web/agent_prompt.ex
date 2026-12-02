@@ -258,18 +258,6 @@ defmodule FluxValeWeb.AgentPrompt do
     Jason.encode!(%{"mcpServers" => %{"fluxvale" => entry}}, pretty: true)
   end
 
-  @doc "The doc links the panel carries — stable, same-environment URLs. (/llms.txt maps every docs page instead, #962.)"
-  @spec links(t()) :: [{String.t(), String.t()}]
-  def links(%__MODULE__{} = ctx) do
-    [
-      {"Agent setup", ctx.api_base <> ~p"/docs/agents"},
-      {"MCP server", ctx.api_base <> ~p"/docs/automation/mcp"},
-      {"CLI quickstart", ctx.api_base <> ~p"/docs/automation/cli"},
-      {"Terraform provider", ctx.api_base <> ~p"/docs/automation/terraform"},
-      {"SSO with Pocket ID", ctx.api_base <> ~p"/docs/guides/sso"}
-    ]
-  end
-
   defp token_url(%__MODULE__{} = ctx),
     do: ctx.api_base <> ~p"/settings/developer#api-tokens"
 

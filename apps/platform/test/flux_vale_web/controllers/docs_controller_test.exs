@@ -173,16 +173,19 @@ defmodule FluxValeWeb.DocsControllerTest do
   end
 
   describe "GET /docs/:section/:slug.md" do
-    test "serves the page's raw markdown source as text/markdown (#962)", %{conn: conn} do
+    test "serves the page-shaped markdown, frontmatter stripped (#962)", %{conn: conn} do
       conn = get(conn, ~p"/docs/guides/fixture-page.md")
 
       assert response(conn, 200)
       assert get_resp_header(conn, "content-type") == ["text/markdown; charset=utf-8"]
 
-      # The file verbatim — frontmatter included, no HTML render.
+      # Page-shaped: frontmatter gone, title + description on top — the
+      # same shaper /llms-full.txt uses (Docs.markdown/1), no HTML render.
       page = Docs.get("guides", "fixture-page")
-      assert conn.resp_body == page.source
-      assert conn.resp_body =~ "title: Page fixture-page"
+      assert conn.resp_body == Docs.markdown(page)
+      refute conn.resp_body =~ "title: Page fixture-page"
+      assert conn.resp_body =~ "# Page fixture-page"
+      assert conn.resp_body =~ "A test page about fixture-page."
       assert conn.resp_body =~ "The **body**."
       refute conn.resp_body =~ "<strong>"
     end

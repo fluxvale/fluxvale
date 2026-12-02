@@ -8,9 +8,10 @@ defmodule FluxValeWeb.DocsController do
   and page templates as plain HTML. Unknown sections and slugs are
   real 404s — and a section with no pages is "not here", so a future
   section ships with its first page, never as an empty shell. Pages
-  also serve their raw markdown at `/docs/:section/:slug.md` (#962):
-  llms.txt links every page there, and the suffix rides the same
-  `:slug` param — no extra route.
+  also serve their markdown at `/docs/:section/:slug.md` (#962) —
+  page-shaped raw markdown, frontmatter stripped (`Docs.markdown/1`,
+  the same shaper /llms-full.txt uses); llms.txt links every page
+  there, and the suffix rides the same `:slug` param — no extra route.
   """
 
   use FluxValeWeb, :controller
@@ -67,9 +68,10 @@ defmodule FluxValeWeb.DocsController do
     Docs.maybe_hot_reload()
 
     # llms.txt links every page at its .md URL (#962); the suffix rides
-    # the same :slug param (no extra route) — strip it and serve the
-    # raw source, frontmatter included, instead of the HTML render.
-    # Unknown slugs 404 exactly like the HTML arm.
+    # the same :slug param (no extra route) — serve the page-shaped
+    # markdown: frontmatter stripped, title + description on top, the
+    # same shaper /llms-full.txt uses (Docs.markdown/1). Unknown slugs
+    # 404 exactly like the HTML arm.
     markdown? = String.ends_with?(slug, ".md")
 
     case Docs.get(key, String.replace_suffix(slug, ".md", "")) do
@@ -80,7 +82,7 @@ defmodule FluxValeWeb.DocsController do
         if markdown? do
           conn
           |> put_resp_content_type("text/markdown")
-          |> send_resp(200, page.source)
+          |> send_resp(200, Docs.markdown(page))
         else
           section = Sections.get(page.section)
 
