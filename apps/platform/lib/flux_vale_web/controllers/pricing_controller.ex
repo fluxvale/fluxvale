@@ -19,6 +19,10 @@ defmodule FluxValeWeb.PricingController do
 
   @pricing_description "Prices follow the resources you choose. Estimate your monthly cost with the live calculator."
 
+  @doc "The page's one-line summary — the SEO meta and /llms.txt's link line (#962)."
+  @spec description() :: String.t()
+  def description, do: @pricing_description
+
   def show(conn, _params) do
     conn
     |> assign(:page_title, "Pricing · FluxVale")

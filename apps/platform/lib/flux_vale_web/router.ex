@@ -291,14 +291,16 @@ defmodule FluxValeWeb.Router do
     get("/feedback/:slug", FeedbackController, :show)
   end
 
-  # #765: the machine-readable agent entry point — one stable link for
-  # any agent, rendering the fixture the `/agent` panel and the
-  # dashboard's onboarding modal render. `/docs/agents` is the
-  # impersonal guide (#817).
+  # #765 + #962: the machine-readable entry points — /llms.txt is the
+  # site map AND the agent quickstart (the prompt the `/agent` panel
+  # and the dashboard's onboarding modal render), /llms-full.txt the
+  # complete docs corpus. `/docs/agents` is the impersonal guide
+  # (#817).
   scope "/", FluxValeWeb do
     pipe_through(:text_plain)
 
     get("/llms.txt", LlmsTxtController, :show)
+    get("/llms-full.txt", LlmsTxtController, :full)
   end
 
   scope "/", FluxValeWeb do

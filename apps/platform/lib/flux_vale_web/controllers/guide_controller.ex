@@ -11,6 +11,10 @@ defmodule FluxValeWeb.GuideController do
 
   @sign_in_with_pocket_id_description "One passkey identity for your app suite, wired app by app"
 
+  @doc "The page's one-line summary — the SEO meta and /llms.txt's link line (#962)."
+  @spec description() :: String.t()
+  def description, do: @sign_in_with_pocket_id_description
+
   def sign_in_with_pocket_id(conn, _params) do
     conn
     |> assign(:page_title, "Sign in with Pocket ID · FluxVale")

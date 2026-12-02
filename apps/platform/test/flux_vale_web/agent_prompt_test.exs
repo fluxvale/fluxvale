@@ -236,36 +236,9 @@ defmodule FluxValeWeb.AgentPromptTest do
     assert AgentPrompt.install(:vscode, ctx) == AgentPrompt.install(:generic, ctx)
   end
 
-  test "the links are stable absolute URLs on the serving environment", %{ctx: ctx} do
-    links = AgentPrompt.links(ctx)
-
-    assert {"Agent setup", ctx.api_base <> "/docs/agents"} in links
-    assert {"MCP server", ctx.api_base <> "/docs/automation/mcp"} in links
-    assert {"Terraform provider", ctx.api_base <> "/docs/automation/terraform"} in links
-
-    for {_title, url} <- links do
-      assert String.starts_with?(url, ctx.api_base <> "/docs/")
-    end
-  end
-
-  test "the links carry the SSO guide", %{ctx: ctx} do
-    assert {"SSO with Pocket ID", ctx.api_base <> "/docs/guides/sso"} in AgentPrompt.links(ctx)
-  end
-
   test "the public prompt matches the committed golden fixture" do
     assert File.read!("test/fixtures/agent_prompt.txt") ==
              AgentPrompt.prompt(AgentPrompt.public_context())
-  end
-
-  test "llms.txt renders the same prompt plus the link list", %{ctx: ctx} do
-    body = AgentPrompt.llms_txt(ctx)
-
-    assert body =~ "# FluxVale"
-    assert body =~ AgentPrompt.prompt(ctx)
-
-    for {title, url} <- AgentPrompt.links(ctx) do
-      assert body =~ "- [#{title}](#{url})"
-    end
   end
 
   test "the public context leaves the org as a placeholder" do
@@ -316,12 +289,11 @@ defmodule FluxValeWeb.AgentPromptTest do
     assert AgentPrompt.auth_note(ctx) =~ joined
   end
 
-  test "prompt/1 and llms_txt/1 carry the remote CLI bridge note", %{ctx: ctx} do
+  test "prompt/1 carries the remote CLI bridge note", %{ctx: ctx} do
     expected =
       "On a machine without a browser, sign in with `fluxvale mcp login` and connect the client through `fluxvale mcp serve`."
 
     assert AgentPrompt.prompt(ctx) =~ expected
-    assert AgentPrompt.llms_txt(ctx) =~ expected
   end
 
   # Step 3's text: from its number up to step 4's.

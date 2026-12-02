@@ -1,14 +1,26 @@
 defmodule FluxValeWeb.LlmsTxtControllerTest do
   @moduledoc false
 
-  # /llms.txt (#765): plain text, no HTML negotiation, the prompt the
-  # signed-in surfaces render, and links that resolve.
+  # /llms.txt (#962): the site map AND the quickstart — the agent setup
+  # prompt verbatim, then the curated links, everything generated from
+  # the loaders. /llms-full.txt beside it: the complete docs corpus.
 
-  use FluxValeWeb.ConnCase, async: true
+  # async: false — the body reads the docs' and blog's
+  # :persistent_term sets (globals other fixtures swap) and the catalog
+  # read rides the sandbox.
+  use FluxValeWeb.ConnCase, async: false
 
+  import TestSupport.DocsFixtures
+
+  alias FluxVale.Blog
+  alias FluxVale.Docs
+  alias FluxVale.Docs.Loader
+  alias FluxVale.Repo
+  alias FluxVale.TestSupport.InstanceFixtures
   alias FluxValeWeb.AgentPrompt
+  alias FluxValeWeb.Seo
 
-  test "serves the machine-readable prompt as text/plain", %{conn: conn} do
+  test "GET /llms.txt serves the map as text/plain", %{conn: conn} do
     conn = get(conn, ~p"/llms.txt")
 
     assert response(conn, 200)
@@ -16,8 +28,11 @@ defmodule FluxValeWeb.LlmsTxtControllerTest do
 
     body = conn.resp_body
     assert body =~ "# FluxVale"
-    assert body =~ AgentPrompt.prompt(AgentPrompt.public_context())
-    assert body =~ "MCP server: #{AgentPrompt.mcp_url()}"
+
+    assert body =~
+             "> FluxVale deploys open-source apps as managed cloud instances, for the teams that self-host and for the agents that work for them."
+
+    assert body =~ "## Set up with your agent"
   end
 
   test "an agent sending Accept: text/plain is not refused", %{conn: conn} do
@@ -29,25 +44,163 @@ defmodule FluxValeWeb.LlmsTxtControllerTest do
     assert response(conn, 200)
   end
 
-  test "every doc link in the body resolves", %{conn: _conn} do
-    body = AgentPrompt.llms_txt(AgentPrompt.public_context())
-    links = AgentPrompt.links(AgentPrompt.public_context())
-
-    for {_title, url} <- links do
-      assert body =~ url
-      path = String.replace_prefix(url, FluxValeWeb.Endpoint.url(), "")
-      assert path =~ ~r"^/docs/"
-
-      conn = get(build_conn(), path)
-      assert response(conn, 200), "#{path} did not resolve"
-    end
-  end
-
-  test "the body carries the SSO ask and the guide link", %{conn: conn} do
+  test "the quickstart is the public setup prompt verbatim", %{conn: conn} do
     conn = get(conn, ~p"/llms.txt")
     body = conn.resp_body
 
-    assert body =~ "Ask me once whether I want single sign-on (OIDC) for my apps."
-    assert body =~ "- [SSO with Pocket ID](#{FluxValeWeb.Endpoint.url()}/docs/guides/sso)"
+    assert body =~ AgentPrompt.prompt(AgentPrompt.public_context())
+    assert body =~ "You are my FluxVale setup agent."
+    assert body =~ "MCP server: #{AgentPrompt.mcp_url()}"
+  end
+
+  test "every docs page is linked at its .md URL with its description", %{conn: conn} do
+    conn = get(conn, ~p"/llms.txt")
+    body = conn.resp_body
+    origin = Seo.canonical_origin()
+
+    for page <- Docs.all_pages() do
+      line =
+        "- [#{page.title}](#{origin}/docs/#{page.section}/#{page.slug}.md): #{page.description}"
+
+      assert body =~ line
+    end
+  end
+
+  test "the .md links resolve — the docs serve raw markdown there", %{conn: conn} do
+    conn = get(conn, ~p"/llms.txt")
+    origin = Seo.canonical_origin()
+
+    page = Docs.get("getting-started", "first-app")
+    url = "#{origin}/docs/#{page.section}/#{page.slug}.md"
+    assert conn.resp_body =~ url
+
+    path = String.replace_prefix(url, origin, "")
+    markdown_conn = get(build_conn(), path)
+
+    assert response(markdown_conn, 200)
+    assert get_resp_header(markdown_conn, "content-type") == ["text/markdown; charset=utf-8"]
+  end
+
+  test "the curated links ride: pricing, policies, blog, the sign-in guide", %{conn: conn} do
+    conn = get(conn, ~p"/llms.txt")
+    body = conn.resp_body
+    origin = Seo.canonical_origin()
+
+    assert body =~ "## Product"
+
+    assert body =~
+             "- [Pricing](#{origin}/pricing): Prices follow the resources you choose. Estimate your monthly cost with the live calculator."
+
+    assert body =~ "## Policies"
+
+    assert body =~
+             "- [Refund policy](#{origin}/policies/refund): FluxVale wallet balance is non-refundable and never expires"
+
+    assert body =~
+             "- [Terms of Service](#{origin}/policies/terms): The agreement between you and FluxVale"
+
+    assert body =~
+             "- [Acceptable Use Policy](#{origin}/policies/acceptable-use): What you may and may not run on FluxVale"
+
+    assert body =~
+             "- [Privacy policy](#{origin}/policies/privacy): What FluxVale collects, what it never collects, and how your data is handled"
+
+    assert body =~ "## Blog"
+    assert body =~ "- [Blog](#{origin}/blog): Updates and guides from the FluxVale team"
+
+    assert body =~ "## Guides"
+
+    assert body =~
+             "- [Sign in with Pocket ID](#{origin}/guides/sign-in-with-pocket-id): One passkey identity for your app suite, wired app by app"
+  end
+
+  test "the blog's published posts are linked", %{conn: conn} do
+    conn = get(conn, ~p"/llms.txt")
+    body = conn.resp_body
+    origin = Seo.canonical_origin()
+
+    for post <- Blog.published() do
+      assert body =~ "- [#{post.title}](#{origin}/blog/#{post.slug}): #{post.description}"
+    end
+  end
+
+  test "the catalog rides: the index and each app's name and tagline", %{conn: conn} do
+    version = InstanceFixtures.app_version!()
+    app = Ash.load!(version, [app: :category], authorize?: false).app
+
+    conn = get(conn, ~p"/llms.txt")
+    body = conn.resp_body
+    origin = Seo.canonical_origin()
+
+    assert body =~
+             "- [Catalog](#{origin}/catalog): A curated catalog of open source apps, ready to run in minutes."
+
+    assert body =~ "- [#{app.name}](#{origin}/catalog/#{app.slug}): #{app.tagline}"
+  end
+
+  test "a multi-line tagline flattens to keep the one-line link shape", %{conn: conn} do
+    version = InstanceFixtures.app_version!()
+    app = Ash.load!(version, [app: :category], authorize?: false).app
+
+    # The fixture pins the tagline; the newline rides in through the
+    # update action (the catalog's own edit path).
+    taglined = Ash.update!(app, %{tagline: "two\nlines"}, authorize?: false)
+
+    conn = get(conn, ~p"/llms.txt")
+    body = conn.resp_body
+    origin = Seo.canonical_origin()
+
+    assert body =~ "- [#{taglined.name}](#{origin}/catalog/#{taglined.slug}): two lines"
+    refute body =~ "two\nlines"
+  end
+
+  test "an empty docs tree drops the Docs and API & automation sections", %{conn: conn} do
+    # The fixture root is empty (docs_fixtures' dirs hold no pages until
+    # written); the real content set is restored on exit.
+    dir = content_dir("empty-docs-llms")
+    Loader.load!(dir)
+    on_exit(fn -> Loader.load!() end)
+
+    conn = get(conn, ~p"/llms.txt")
+    body = response(conn, 200)
+
+    refute body =~ "## Docs"
+    refute body =~ "## API & automation"
+    assert body =~ "## Blog"
+  end
+
+  test "the catalog section degrades when the catalog read raises; docs and blog still render", %{
+    conn: conn
+  } do
+    # ExUnit cannot simulate a DB outage (DBConnection reconnects by
+    # design), but a dropped table raises the same way — real DDL in
+    # this test's sandboxed transaction, invisible to parallel lanes,
+    # rolled back on exit.
+    Repo.query!("DROP TABLE apps CASCADE")
+
+    conn = get(conn, ~p"/llms.txt")
+    body = response(conn, 200)
+
+    assert body =~ "## Docs"
+    assert body =~ "## Blog"
+    assert body =~ "- [Pricing]"
+    refute body =~ "## Catalog"
+  end
+
+  test "GET /llms-full.txt serves the corpus as text/plain", %{conn: conn} do
+    conn = get(conn, ~p"/llms-full.txt")
+
+    assert response(conn, 200)
+    assert get_resp_header(conn, "content-type") == ["text/plain; charset=utf-8"]
+
+    body = conn.resp_body
+    assert body =~ "# FluxVale: the complete docs corpus"
+    # A distinctive line from a real page's source, frontmatter stripped,
+    # under its prepended H1.
+    assert body =~ "# Create your first app"
+    assert body =~ "Deploying an app on FluxVale takes a few clicks."
+    # The setup prompt lives in /llms.txt, not here.
+    refute body =~ "Finish setup with your agent"
+    refute body =~ "MCP server:"
   end
 end

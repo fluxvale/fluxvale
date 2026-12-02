@@ -7,7 +7,11 @@ defmodule FluxValeWeb.DocsController do
   (persistent_term reads); the sectioned sidebar rides the section
   and page templates as plain HTML. Unknown sections and slugs are
   real 404s — and a section with no pages is "not here", so a future
-  section ships with its first page, never as an empty shell.
+  section ships with its first page, never as an empty shell. Pages
+  also serve their markdown at `/docs/:section/:slug.md` (#962) —
+  page-shaped raw markdown, frontmatter stripped (`Docs.markdown/1`,
+  the same shaper /llms-full.txt uses); llms.txt links every page
+  there, and the suffix rides the same `:slug` param — no extra route.
   """
 
   use FluxValeWeb, :controller
@@ -63,30 +67,43 @@ defmodule FluxValeWeb.DocsController do
   def show(conn, %{"section" => key, "slug" => slug}) do
     Docs.maybe_hot_reload()
 
-    case Docs.get(key, slug) do
+    # llms.txt links every page at its .md URL (#962); the suffix rides
+    # the same :slug param (no extra route) — serve the page-shaped
+    # markdown: frontmatter stripped, title + description on top, the
+    # same shaper /llms-full.txt uses (Docs.markdown/1). Unknown slugs
+    # 404 exactly like the HTML arm.
+    markdown? = String.ends_with?(slug, ".md")
+
+    case Docs.get(key, String.replace_suffix(slug, ".md", "")) do
       nil ->
         raise Phoenix.Router.NoRouteError, conn: conn, router: FluxValeWeb.Router
 
       %Page{} = page ->
-        section = Sections.get(page.section)
+        if markdown? do
+          conn
+          |> put_resp_content_type("text/markdown")
+          |> send_resp(200, Docs.markdown(page))
+        else
+          section = Sections.get(page.section)
 
-        conn
-        |> assign(:page_title, "#{page.title} · FluxVale Docs")
-        |> assign(:page_description, page.description)
-        |> assign(:canonical_path, "/docs/#{page.section}/#{page.slug}")
-        |> assign(:sections, Docs.sections_with_pages())
-        |> assign(:section, section)
-        |> assign(:page, page)
-        |> assign(
-          :breadcrumb_json_ld,
-          breadcrumb_json_ld([
-            {"Home", "/"},
-            {"Docs", "/docs"},
-            {section.title, "/docs/#{section.key}"},
-            {page.title, "/docs/#{page.section}/#{page.slug}"}
-          ])
-        )
-        |> render(:show)
+          conn
+          |> assign(:page_title, "#{page.title} · FluxVale Docs")
+          |> assign(:page_description, page.description)
+          |> assign(:canonical_path, "/docs/#{page.section}/#{page.slug}")
+          |> assign(:sections, Docs.sections_with_pages())
+          |> assign(:section, section)
+          |> assign(:page, page)
+          |> assign(
+            :breadcrumb_json_ld,
+            breadcrumb_json_ld([
+              {"Home", "/"},
+              {"Docs", "/docs"},
+              {section.title, "/docs/#{section.key}"},
+              {page.title, "/docs/#{page.section}/#{page.slug}"}
+            ])
+          )
+          |> render(:show)
+        end
     end
   end
 

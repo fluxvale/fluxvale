@@ -29,12 +29,6 @@
 # Config.CSP router.ex:148 - storybook_browser rides the same no-CSP default
 # on the pipeline's put_secure_browser_headers, config-gated internal
 # surface (mirrors the :browser entry)
-# Config.CSRF router.ex:543 - test_inbox_api is admin-gated JSON and its
-# scope is GET-only, no state change to forge (was :523)
-# Config.CSRF router.ex:553 - test_inbox_browser clear-mailbox form carries no
-# CSRF token by design, admin-gated non-prod (router comment; was :533)
-# Config.CSP router.ex:555 - test_inbox_browser is a config-gated non-prod
-# ops surface (404s unless TEST_INBOX_ENABLED; was :535)
 # Config.CSWH endpoint.ex:14 - /live socket origin checks are configured at
 # app level (check_origin in config/runtime.exs), a non-literal list the
 # scanner cannot resolve
@@ -125,9 +119,6 @@ Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:148,EFC7
 Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:70,65DA151
 SQL.Query: SQL injection,lib/flux_vale/contexts/infrastructure/resources/instance/errored_at_backfill.ex:64,26BF6E7
 XSS.SendResp: XSS in `send_resp`,lib/flux_vale_web/controllers/sitemap_controller.ex:53,4FB13CC
-Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:555,3474008
-Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:543,765C8EE
-Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:553,4265F04
 XSS.Raw: XSS,lib/flux_vale_web/controllers/agent_docs_html/show.html.heex:103,97DCCD
 XSS.Raw: XSS,lib/flux_vale_web/controllers/catalog_html/show.html.heex:43,7E03405
 XSS.Raw: XSS,lib/flux_vale_web/controllers/catalog_html/show.html.heex:49,6324088
@@ -136,3 +127,16 @@ XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/index.html.heex:54,3A55B53
 XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/section.html.heex:33,1B177A4
 XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/show.html.heex:30,7FA89F9
 XSS.Raw: XSS,lib/flux_vale_web/controllers/page_html/home.html.heex:513,395FF4A
+# Config.CSRF router.ex:545 - test_inbox_api is admin-gated JSON and its
+# scope is GET-only, no state change to forge (was :543)
+Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:545,2A4C148
+# Config.CSRF router.ex:555 - test_inbox_browser clear-mailbox form carries no
+# CSRF token by design, admin-gated non-prod (router comment; was :553)
+Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:555,5491EB8
+# Config.CSP router.ex:557 - test_inbox_browser is a config-gated non-prod
+# ops surface (404s unless TEST_INBOX_ENABLED; was :555)
+Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:557,6D9BB1D
+# Traversal.FileModule loader.ex:83 - the path comes from Lint.file_paths()
+# enumerating the lint-validated content tree at boot, never from request
+# input
+Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/docs/loader.ex:83,3F268F8

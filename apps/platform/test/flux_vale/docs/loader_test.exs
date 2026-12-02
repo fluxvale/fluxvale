@@ -34,6 +34,28 @@ defmodule FluxVale.Docs.LoaderTest do
       assert page.source_path == Path.join(dir, "guides/defaults-page.md")
     end
 
+    test "keeps the page's source markdown verbatim (#962: the .md route and llms-full.txt serve it)",
+         %{
+           dir: dir
+         } do
+      write_page!(dir, "guides", "source-page", page_frontmatter("source-page"), "The **body**.")
+
+      :ok = Loader.load!(dir)
+      [page] = Loader.loaded()
+
+      # The file as written — frontmatter included, one trailing newline.
+      assert page.source == """
+             ---
+             title: Page source-page
+             description: A test page about source-page.
+             order: 10
+             slug: source-page
+             ---
+
+             The **body**.
+             """
+    end
+
     test "renders markdown once, with GFM extensions and no raw HTML", %{dir: dir} do
       body = """
       ## A section

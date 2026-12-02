@@ -78,8 +78,11 @@ defmodule FluxVale.Docs.Loader do
     dir
     |> Lint.file_paths()
     |> Enum.map(fn path ->
-      {:ok, attrs, body} = Markdown.parse_file(path)
-      build_page(path, attrs, body)
+      # One read: the raw source rides the page (the .md route and
+      # /llms-full.txt serve it, #962), the parse splits it.
+      source = File.read!(path)
+      {:ok, attrs, body} = Markdown.parse(source)
+      build_page(path, attrs, body, source)
     end)
     |> sort_pages()
   end
@@ -95,7 +98,7 @@ defmodule FluxVale.Docs.Loader do
     end
   end
 
-  defp build_page(path, attrs, body) do
+  defp build_page(path, attrs, body, source) do
     %Page{
       title: attrs["title"],
       description: attrs["description"],
@@ -103,6 +106,7 @@ defmodule FluxVale.Docs.Loader do
       slug: attrs["slug"],
       section: section_of(path),
       html: Markdown.render(body),
+      source: source,
       source_path: path
     }
   end

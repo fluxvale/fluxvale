@@ -1,15 +1,14 @@
 defmodule FluxValeWeb.AgentPrompt do
   @moduledoc """
   The post-signup handoff's one source of truth (#765): the prompt an
-  agent follows to finish setup, the per-client install snippets, and
-  the machine-readable `llms.txt` body.
-
+  agent follows to finish setup and the per-client install snippets.
   The prompt renders on the signed-in surfaces — the `/agent` panel
   (org-specific) and the dashboard's onboarding modal — so it cannot
   fork. `/docs/agents` is the impersonal guide pointing there (#817);
-  `/llms.txt` stays the machine-readable entry. The public context
-  carries placeholder org values; the panel carries the signed-in
-  user's personal org.
+  `/llms.txt` stays the machine-readable entry, embedding the public
+  prompt verbatim as its quickstart (`FluxValeWeb.LlmsTxt`, #962).
+  The public context carries placeholder org values; the panel carries
+  the signed-in user's personal org.
 
   Auth is one swappable setting. `:pat` renders the token path: the
   prompt names the token mint and the snippets carry a `FLUXVALE_PAT`
@@ -96,7 +95,7 @@ defmodule FluxValeWeb.AgentPrompt do
           mcp_url: String.t()
         }
 
-  @doc "The public, org-agnostic context — `/llms.txt`'s alone."
+  @doc "The public, org-agnostic context — `/llms.txt`'s quickstart (`FluxValeWeb.LlmsTxt`) and the golden fixture."
   @spec public_context() :: t()
   def public_context do
     %__MODULE__{
@@ -257,40 +256,6 @@ defmodule FluxValeWeb.AgentPrompt do
     entry = server_entry(ctx, "${env:FLUXVALE_PAT}")
 
     Jason.encode!(%{"mcpServers" => %{"fluxvale" => entry}}, pretty: true)
-  end
-
-  @doc "The doc links the panel and `/llms.txt` carry — stable, same-environment URLs."
-  @spec links(t()) :: [{String.t(), String.t()}]
-  def links(%__MODULE__{} = ctx) do
-    [
-      {"Agent setup", ctx.api_base <> ~p"/docs/agents"},
-      {"MCP server", ctx.api_base <> ~p"/docs/automation/mcp"},
-      {"CLI quickstart", ctx.api_base <> ~p"/docs/automation/cli"},
-      {"Terraform provider", ctx.api_base <> ~p"/docs/automation/terraform"},
-      {"SSO with Pocket ID", ctx.api_base <> ~p"/docs/guides/sso"}
-    ]
-  end
-
-  @doc "The machine-readable `/llms.txt` body."
-  @spec llms_txt(t()) :: String.t()
-  def llms_txt(%__MODULE__{} = ctx) do
-    doc_links = links(ctx)
-    rendered_links = Enum.map_join(doc_links, "\n", fn {title, url} -> "- [#{title}](#{url})" end)
-
-    """
-    # FluxVale
-
-    > FluxVale deploys open-source apps as managed cloud instances. An agent can \
-    finish a new account's setup over the FluxVale MCP server (streamable HTTP).
-
-    ## Set up with your agent
-
-    #{prompt(ctx)}
-
-    ## Links
-
-    #{rendered_links}
-    """
   end
 
   defp token_url(%__MODULE__{} = ctx),

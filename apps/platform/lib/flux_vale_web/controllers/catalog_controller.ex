@@ -19,6 +19,10 @@ defmodule FluxValeWeb.CatalogController do
 
   @catalog_description "A curated catalog of open source apps, ready to run in minutes."
 
+  @doc "The index page's one-line summary — the SEO meta and /llms.txt's link line (#962)."
+  @spec description() :: String.t()
+  def description, do: @catalog_description
+
   def index(conn, _params) do
     categories = Category.list_with_apps!(actor: nil)
 
