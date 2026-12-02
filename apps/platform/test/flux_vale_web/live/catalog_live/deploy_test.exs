@@ -341,7 +341,7 @@ defmodule FluxValeWeb.CatalogLive.DeployTest do
     {:ok, view, _html} = live(conn, ~p"/apps/#{app.slug}/deploy")
     to_step_2(view, version)
 
-    assert has_element?(view, "#env-CLOSE_SIGNUP option[value='']", "Not set")
+    assert has_element?(view, "#env-CLOSE_SIGNUP option:first-child[value='']", "Not set")
     assert has_element?(view, "#env-CLOSE_SIGNUP option[value='true']")
     assert has_element?(view, "#env-CLOSE_SIGNUP option[value='false']")
     # Nothing is preselected on a fresh form — the blank leads.
