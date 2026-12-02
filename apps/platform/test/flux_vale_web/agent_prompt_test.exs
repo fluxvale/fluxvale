@@ -257,17 +257,6 @@ defmodule FluxValeWeb.AgentPromptTest do
              AgentPrompt.prompt(AgentPrompt.public_context())
   end
 
-  test "llms.txt renders the same prompt plus the link list", %{ctx: ctx} do
-    body = AgentPrompt.llms_txt(ctx)
-
-    assert body =~ "# FluxVale"
-    assert body =~ AgentPrompt.prompt(ctx)
-
-    for {title, url} <- AgentPrompt.links(ctx) do
-      assert body =~ "- [#{title}](#{url})"
-    end
-  end
-
   test "the public context leaves the org as a placeholder" do
     ctx = AgentPrompt.public_context()
 
@@ -316,12 +305,11 @@ defmodule FluxValeWeb.AgentPromptTest do
     assert AgentPrompt.auth_note(ctx) =~ joined
   end
 
-  test "prompt/1 and llms_txt/1 carry the remote CLI bridge note", %{ctx: ctx} do
+  test "prompt/1 carries the remote CLI bridge note", %{ctx: ctx} do
     expected =
       "On a machine without a browser, sign in with `fluxvale mcp login` and connect the client through `fluxvale mcp serve`."
 
     assert AgentPrompt.prompt(ctx) =~ expected
-    assert AgentPrompt.llms_txt(ctx) =~ expected
   end
 
   # Step 3's text: from its number up to step 4's.

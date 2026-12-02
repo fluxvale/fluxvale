@@ -1,11 +1,13 @@
 defmodule FluxVale.Docs.Page do
   @moduledoc """
   One compiled public docs page (ADR-0044 §3): frontmatter fields plus
-  the boot-time render product. Built by `FluxVale.Docs.Loader`;
-  consumers read it through `FluxVale.Docs`.
+  the boot-time render products — the rendered HTML and the raw
+  markdown source (the `.md` route and `/llms-full.txt` serve the
+  source, #962). Built by `FluxVale.Docs.Loader`; consumers read it
+  through `FluxVale.Docs`.
   """
 
-  @enforce_keys [:title, :description, :order, :slug, :section, :html, :source_path]
+  @enforce_keys [:title, :description, :order, :slug, :section, :html, :source, :source_path]
 
   defstruct @enforce_keys
 
@@ -16,6 +18,7 @@ defmodule FluxVale.Docs.Page do
           slug: String.t(),
           section: String.t(),
           html: String.t(),
+          source: String.t(),
           source_path: Path.t()
         }
 end

@@ -20,6 +20,10 @@ defmodule FluxValeWeb.BlogController do
 
   @blog_description "Updates and guides from the FluxVale team"
 
+  @doc "The index page's one-line summary — the SEO meta and /llms.txt's link line (#962)."
+  @spec description() :: String.t()
+  def description, do: @blog_description
+
   def index(conn, _params) do
     Blog.maybe_hot_reload()
 

@@ -16,6 +16,22 @@ defmodule FluxValeWeb.PolicyController do
   @acceptable_use_description "What you may and may not run on FluxVale"
   @privacy_description "What FluxVale collects, what it never collects, and how your data is handled"
 
+  @doc "The four policy pages' one-line summaries — the SEO meta and /llms.txt's link lines (#962)."
+  @spec descriptions() :: %{
+          refund: String.t(),
+          terms: String.t(),
+          acceptable_use: String.t(),
+          privacy: String.t()
+        }
+  def descriptions do
+    %{
+      refund: @refund_description,
+      terms: @terms_description,
+      acceptable_use: @acceptable_use_description,
+      privacy: @privacy_description
+    }
+  end
+
   def refund(conn, _params) do
     conn
     |> assign(:page_title, "Refund policy · FluxVale")
