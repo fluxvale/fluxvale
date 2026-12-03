@@ -140,12 +140,14 @@ defmodule FluxValeWeb.DocsControllerTest do
       assert html =~ "Page fixture-page · FluxVale Docs</title>"
       assert html =~ ~s(rel="canonical" href="https://fluxvale.com/docs/guides/fixture-page">)
       assert html =~ ~s(name="description" content="A test page about fixture-page.")
-      # A page shares its section's card (#962).
+      # A page shares its section's card (#962), with the page's own
+      # description as the alt.
       assert html =~
                ~s(property="og:image" content="https://fluxvale.com/images/og/docs-guides.png">)
 
       assert html =~ ~s(property="og:image:width" content="1200">)
       assert html =~ ~s(property="og:image:height" content="630">)
+      assert html =~ ~s(property="og:image:alt" content="A test page about fixture-page.")
 
       # The breadcrumb names the section, the sidebar marks the page.
       assert html =~ ~s(href="/docs/guides">Guides)

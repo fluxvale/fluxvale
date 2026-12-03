@@ -140,3 +140,8 @@ Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:557,6D9B
 # enumerating the lint-validated content tree at boot, never from request
 # input
 Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/docs/loader.ex:83,3F268F8
+# Traversal.FileModule blog/lint.ex:225 - the og_image path is checked
+# before the read: app-absolute, Path.expand contained inside the
+# static root, existing and a regular file (the lint IS the traversal
+# guard; was the #962 og-image card rule)
+Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/blog/lint.ex:225,7E39CA7

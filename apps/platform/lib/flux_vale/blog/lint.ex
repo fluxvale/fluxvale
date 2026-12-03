@@ -202,6 +202,11 @@ defmodule FluxVale.Blog.Lint do
           not File.exists?(expanded) ->
             ["\"og_image\" does not resolve to a shipped static file (#{path})"]
 
+          # exists? is also true for directories: a dropped-filename
+          # og_image (e.g. /images/catalog) must lint, not crash.
+          not File.regular?(expanded) ->
+            ["\"og_image\" must resolve to a file, not a directory (#{path})"]
+
           true ->
             # The #962 rule (FluxValeWeb.OgImages): a post image is a
             # card, not any image — 1200x630 PNG, at most 300 KB.

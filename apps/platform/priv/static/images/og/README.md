@@ -1,10 +1,11 @@
 # The OG card family
 
 One 1200x630 card per shared page (#962), on the site's dark tokens
-(`docs/design-system.md`): the brand mark, an eyebrow naming the family,
-the page's title in Instrument Serif, its meta description in Geist.
-The rule they follow lives in `FluxValeWeb.OgImages` — 1200x630 PNG,
-at most 300 KB, pinned by `test/flux_vale_web/og_images_test.exs`.
+(`docs/design-system.md`): the brand mark, the FLUXVALE wordmark as
+the one eyebrow line, the page's title in Instrument Serif, its meta
+description in Geist. The rule they follow lives in
+`FluxValeWeb.OgImages`: 1200x630 PNG, at most 300 KB, pinned by
+`test/flux_vale_web/og_images_test.exs`.
 
 ## How they were made
 

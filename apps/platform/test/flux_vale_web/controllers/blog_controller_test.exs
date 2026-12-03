@@ -38,6 +38,10 @@ defmodule FluxValeWeb.BlogControllerTest do
       assert html =~ ~s(property="og:image" content="https://fluxvale.com/images/og/blog.png">)
       assert html =~ ~s(property="og:image:width" content="1200">)
       assert html =~ ~s(property="og:image:height" content="630">)
+
+      assert html =~
+               ~s(property="og:image:alt" content="Updates and guides from the FluxVale team">)
+
       assert html =~ ~s(rel="alternate")
       assert html =~ ~s(href="https://fluxvale.com/blog/feed")
       assert html =~ ~s(type="application/atom+xml")

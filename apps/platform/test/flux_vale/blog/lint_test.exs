@@ -197,6 +197,16 @@ defmodule FluxVale.Blog.LintTest do
       assert error =~ ~s("og_image" does not resolve to a shipped static file)
     end
 
+    # exists? is true for directories too: a dropped-filename og_image
+    # (a real directory under the static root) lints, never crashes.
+    test "a directory og_image is rejected, not a crash", %{dir: dir} do
+      directory_og = post_frontmatter("dirgy", ["og_image: /images/catalog"])
+      write_post!(dir, "dirgy", directory_og)
+
+      assert {:error, [error]} = Lint.check(dir)
+      assert error =~ ~s("og_image" must resolve to a file, not a directory)
+    end
+
     test "an og_image that escapes the static root is rejected", %{dir: dir} do
       escaping = post_frontmatter("escaping", ["og_image: /images/../../mix.exs"])
       write_post!(dir, "escaping", escaping)
