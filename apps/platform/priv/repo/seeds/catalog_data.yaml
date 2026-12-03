@@ -674,8 +674,9 @@
       # Icon vendored (#716) — upstream: https://raw.githubusercontent.com/linkwarden/linkwarden/v2.17.0/assets/logo.png
       # (the rounded-square app mark: cyan bolt on a solid dark field,
       # so it reads on the icon tile in both themes). The served file is
-      # a 180x180 downscale; the verbatim 551x551 original is kept
-      # unserved at apps/platform/priv/repo/catalog-icons/linkwarden/.
+      # a 180x180 downscale. The verbatim 551x551 original is kept
+      # unserved at apps/platform/priv/repo/catalog-icons/linkwarden/,
+      # the owner's decision (Dec 2).
       icon_url: /images/catalog/linkwarden/icon.png
       source_url: https://github.com/linkwarden/linkwarden
       docs_url: https://docs.linkwarden.app

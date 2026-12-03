@@ -9,7 +9,7 @@ weight in a vendored icon). Exception: the served Linkwarden icon is a
 180x180 downscale of the upstream 551x551 mark, whose verbatim bytes
 are kept unserved at
 `apps/platform/priv/repo/catalog-icons/linkwarden/icon-551x551.png`
-(Terence's decision, Dec 2). The marks identify the catalogued apps and
+(the owner's decision, Dec 2). The marks identify the catalogued apps and
 are not covered by the repository's FSL license. Screenshots in these
 directories are our own captures of FluxVale-deployed instances (the
 #611 plan's D2), not upstream assets.
