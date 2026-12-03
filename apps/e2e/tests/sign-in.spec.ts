@@ -56,15 +56,36 @@ test("sign in with the WebSocket handshake blocked", async ({
   await expect(page.getByRole("heading", { name: "Catalog" })).toBeVisible();
 });
 
-// #219: the same two native POSTs with no JavaScript at all.
+// #219: the same two native POSTs with no JavaScript at all. #967
+// closes this door: the token the server verifies is produced by the
+// Turnstile widget and page JavaScript, neither of which runs here,
+// so the POST carries the empty server-rendered input and the check
+// refuses it before the mail path. The test keeps the #219 flow
+// shape and now proves the refusal: back on /sign-in (the PRG, never
+// /sign-in/code), the shared retry copy, and no mail for the
+// address in the TestInbox.
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("sign in with JavaScript disabled", async ({ page, request }) => {
+  test("a JavaScript-off sign-in is refused with no mail", async ({
+    page,
+    request,
+  }) => {
+    const inbox = new TestInbox(request, testInboxToken!);
     const email = `test+nojs-${runId}@fluxvale.com`;
-    await nativeSignIn(page, new TestInbox(request, testInboxToken!), email);
 
-    await page.goto("/apps");
-    await expect(page.getByRole("heading", { name: "Catalog" })).toBeVisible();
+    await page.goto("/sign-in");
+    await page.getByTestId("sign-in-email").fill(email);
+    await page.getByTestId("send-code").click();
+
+    // The POST lands back on the email step with the refusal flash.
+    // Wait on the copy, not the URL: the page is already on /sign-in
+    // when the click fires.
+    await expect(page.getByText("We couldn't verify the form")).toBeVisible({
+      timeout: 15_000,
+    });
+
+    expect(new URL(page.url()).pathname).toBe("/sign-in");
+    await inbox.assertNoMail(email);
   });
 });

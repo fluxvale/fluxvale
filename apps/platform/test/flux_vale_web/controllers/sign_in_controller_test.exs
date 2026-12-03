@@ -8,11 +8,22 @@ defmodule FluxValeWeb.SignInControllerTest do
   """
 
   use FluxValeWeb.ConnCase, async: true
+  use Mimic
 
   alias FluxVale.Identity
   alias FluxVale.Ops.AccessRule
 
   @email "native-sign-in-#{System.unique_integer()}@fluxvale.com"
+
+  # Cloudflare's public dummy token shape: the stubbed verify in setup
+  # answers it, individual tests stub a refusal over the same seam.
+  @turnstile_token "XXXX.DUMMY.TOKEN.XXXX"
+
+  setup do
+    # 967: the widget token rides every POST, the check answers yes
+    stub(FluxValeWeb.Turnstile, :verify, fn _token -> :ok end)
+    :ok
+  end
 
   defp deliver_and_extract_code do
     assert_receive {:email, %Swoosh.Email{text_body: body}}, 1_000
@@ -21,7 +32,12 @@ defmodule FluxValeWeb.SignInControllerTest do
   end
 
   defp request_code(conn, email, params \\ %{}) do
-    post(conn, ~p"/auth/sign-in", Map.merge(%{"email" => email}, params))
+    # 967: the token rides the POST like the form carries it
+    post(
+      conn,
+      ~p"/auth/sign-in",
+      Map.merge(%{"email" => email, "cf-turnstile-response" => @turnstile_token}, params)
+    )
   end
 
   test "the full round-trip rides native POSTs only, no LiveView connection", %{conn: conn} do
@@ -164,5 +180,35 @@ defmodule FluxValeWeb.SignInControllerTest do
     page = get(conn, ~p"/sign-in/code?return_to=%2Ffeedback%2Fsome-post")
 
     assert redirected_to(page) == ~p"/sign-in?return_to=%2Ffeedback%2Fsome-post"
+  end
+
+  # 967: a POST with no widget token is refused before the mail path.
+  # The redirect lands on the email step, never the code page, and the
+  # PRG hands the retry a fresh widget. The stub mirrors the real
+  # module's blank short-circuit (the setup stub answers every token).
+  test "a tokenless POST is refused with the retry copy", %{conn: conn} do
+    stub(FluxValeWeb.Turnstile, :verify, fn
+      nil -> {:error, :invalid}
+      _token -> :ok
+    end)
+
+    refused = post(conn, ~p"/auth/sign-in", %{"email" => @email})
+
+    assert redirected_to(refused) == ~p"/sign-in"
+    assert Phoenix.Flash.get(refused.assigns.flash, :error) =~ "verify the form"
+    refute_received {:email, %Swoosh.Email{}}
+  end
+
+  # 967: a token that fails verification is refused exactly the same
+  # way, the visitor cannot act on the difference between the two
+  # refusal reasons.
+  test "a token that fails verification is refused the same way", %{conn: conn} do
+    stub(FluxValeWeb.Turnstile, :verify, fn _token -> {:error, :invalid} end)
+
+    refused = request_code(conn, @email)
+
+    assert redirected_to(refused) == ~p"/sign-in"
+    assert Phoenix.Flash.get(refused.assigns.flash, :error) =~ "verify the form"
+    refute_received {:email, %Swoosh.Email{}}
   end
 end

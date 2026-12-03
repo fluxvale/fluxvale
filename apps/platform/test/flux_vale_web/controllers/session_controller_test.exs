@@ -15,6 +15,10 @@ defmodule FluxValeWeb.SessionControllerTest do
   # sandbox rollback keeps the send throttle out of the way.
   @email "native-csrf-#{System.unique_integer()}@fluxvale.com"
 
+  # Cloudflare's public dummy token shape (#967): the stubbed check in
+  # the step-1 describe answers it.
+  @turnstile_token "XXXX.DUMMY.TOKEN.XXXX"
+
   # Controller-invocation level (the LiveView flow is covered in
   # SignInTest): create/2 must refuse a token whose owner a rule now
   # denies — the controller accepts any valid token, including one minted
@@ -186,8 +190,19 @@ defmodule FluxValeWeb.SessionControllerTest do
   # straight to the session write (the connected flow hands it a token,
   # pinned above). Same operation, same guarantees, same copy.
   describe "native code verify (#219)" do
+    setup do
+      # 967: the step-1 request rides the widget token and the check
+      # answers yes (these pins are about the verify step)
+      stub(FluxValeWeb.Turnstile, :verify, fn _token -> :ok end)
+      :ok
+    end
+
     defp request_code(conn, email, params \\ %{}) do
-      post(conn, ~p"/auth/sign-in", Map.merge(%{"email" => email}, params))
+      post(
+        conn,
+        ~p"/auth/sign-in",
+        Map.merge(%{"email" => email, "cf-turnstile-response" => @turnstile_token}, params)
+      )
     end
 
     defp deliver_and_extract_code do

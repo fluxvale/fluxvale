@@ -62,6 +62,107 @@ const DetailsDismiss = {
   },
 }
 
+// #967: the email sign-in form's Cloudflare Turnstile widget. The
+// component (FluxValeWeb.Components.Turnstile) server-renders the
+// container with phx-update="ignore", the hidden cf-turnstile-response
+// input inside it, and the async api.js script tag. The render below
+// runs at module level rather than inside the hook's mounted(): LiveView
+// hooks mount on the join patch (deps/phoenix_live_view view.ts,
+// maybeAddNewHook), and the #219 WebSocket-blocked page never joins, so
+// a join-gated render would leave that page's widget dead and its
+// native POST tokenless. Page JavaScript runs there, and this render
+// only needs the DOM and window.turnstile. The Turnstile hook exists
+// for the connected transport alone: push_event can reach only hooks,
+// so the server's turnstile-reset (every refused submit consumed the
+// single-use token) rides it.
+const turnstileWidgets = new WeakMap()
+
+const applyGate = (state) => {
+  if (state.submit) state.submit.disabled = state.input.value === ""
+}
+
+const armTurnstile = (el) => {
+  const armed = turnstileWidgets.get(el)
+
+  if (armed) {
+    // The join patch morphs the server-rendered form over the DOM
+    // this module armed at boot, and the morph restores the button's
+    // server-rendered enabled state. Re-derive the gate from the
+    // token state: no token yet means still gated.
+    applyGate(armed)
+    return
+  }
+
+  const state = {
+    widgetId: null,
+    poll: null,
+    input: el.querySelector("input[name='cf-turnstile-response']"),
+    submit: el.closest("form")?.querySelector("button[type='submit']"),
+  }
+  turnstileWidgets.set(el, state)
+
+  // The token is single-use at siteverify: the token in the input is
+  // the whole armed state, and the submit button follows it. The
+  // server renders the button enabled (the no-JavaScript door, which
+  // the server-side check refuses), so this only tightens while JS
+  // runs.
+  const setToken = (token) => {
+    state.input.value = token
+    applyGate(state)
+  }
+  setToken("")
+
+  // The api.js tag is async: poll briefly for window.turnstile rather
+  // than assume it landed.
+  state.poll = setInterval(() => {
+    if (!window.turnstile) return
+    clearInterval(state.poll)
+    state.poll = null
+    state.widgetId = window.turnstile.render(el, {
+      sitekey: el.dataset.sitekey,
+      theme: "auto",
+      callback: setToken,
+      "expired-callback": () => setToken(""),
+      "error-callback": () => setToken(""),
+    })
+  }, 50)
+}
+
+const resetTurnstile = (el) => {
+  const state = turnstileWidgets.get(el)
+  if (!state) return
+  state.input.value = ""
+  if (state.submit) state.submit.disabled = true
+  if (state.widgetId !== null) window.turnstile.reset(state.widgetId)
+}
+
+const disarmTurnstile = (el) => {
+  const state = turnstileWidgets.get(el)
+  if (!state) return
+  turnstileWidgets.delete(el)
+  if (state.poll) clearInterval(state.poll)
+  if (state.widgetId !== null) window.turnstile.remove(state.widgetId)
+}
+
+const Turnstile = {
+  mounted() {
+    // Subscribe first: handleEvent is the framework-installed
+    // subscription method on the hook instance (LiveView 1.2 warns
+    // when a hook object defines it instead).
+    this.handleEvent("turnstile-reset", () => resetTurnstile(this.el))
+
+    // The module-level boot arm covered the initial page. This call
+    // re-gates after the join morph (the morph restores the button's
+    // enabled server state) and covers a container that arrives with
+    // a later patch (the connected change-email round trip back to
+    // the email step). Idempotent.
+    armTurnstile(this.el)
+  },
+  destroyed() {
+    disarmTurnstile(this.el)
+  },
+}
+
 // No longpoll fallback (#215 — phx.new scaffold default, not a decision):
 // on a slow edge its poll cycle resurrects the socket mid-sign-out and
 // LiveView's isUnloaded guard reloads /, aborting the pending /sign-in
@@ -69,7 +170,7 @@ const DetailsDismiss = {
 // resurrect-after-disconnect race.
 const liveSocket = new LiveSocket("/live", Socket, {
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, DetailsDismiss},
+  hooks: {...colocatedHooks, DetailsDismiss, Turnstile},
 })
 
 // #219: the sign-in forms carry native POST fallbacks (action + method)
@@ -98,6 +199,13 @@ window.addEventListener("phx:page-loading-stop", _info => topbar.hide())
 
 // connect if there are any LiveViews on the page
 liveSocket.connect()
+
+// #967: arm the widget container the initial HTML carried. On a page
+// whose socket never joins (the #219 blocked-handshake fallback) the
+// hook below never mounts, and this call is the one that renders the
+// widget.
+const turnstileEl = document.getElementById("turnstile-widget")
+if (turnstileEl) armTurnstile(turnstileEl)
 
 // In-app PostHog (ADR-0049), gated on the server-rendered hook: absent,
 // nothing here runs — no init, no network. Armed, the cookieless

@@ -23,6 +23,16 @@ defmodule FluxValeWeb.AuthLive.SignIn do
   connected experience is unchanged; `assets/js/app.js` lets a fallback
   form submit natively while the socket is down (LiveView's own submit
   handler would otherwise swallow it).
+
+  #967 closes the JavaScript-off door on this fallback. The email
+  form carries a Cloudflare Turnstile check ahead of
+  `Identity.request_auth_code/1`, and a browser that runs no
+  JavaScript cannot produce the token the check verifies. Such a POST
+  is refused with the retry copy and no mail sent. The
+  WebSocket-blocked fallback keeps working: page JavaScript still
+  runs, the widget produces a token, and the native POST carries it
+  (assets/js/app.js renders the widget at module level, since hooks
+  mount on the join patch a blocked page never gets).
   """
 
   use FluxValeWeb, :live_view
@@ -31,6 +41,7 @@ defmodule FluxValeWeb.AuthLive.SignIn do
   alias FluxVale.Identity.GoogleOIDC
   alias FluxValeWeb.AuthFlow
   alias FluxValeWeb.ReturnPath
+  alias FluxValeWeb.Turnstile
 
   # Outside any live_session (anonymous surface), so the locale hook is
   # declared here — the router's :authenticated list doesn't cover this
@@ -87,6 +98,11 @@ defmodule FluxValeWeb.AuthLive.SignIn do
                 New accounts start with an invitation. An admin invites
                 your address and the email carries the accept link.
               </p>
+              <%!-- #967: the Cloudflare Turnstile check, between the
+              invitation hint and the action. Renders nothing at all
+              when no site key is configured, so an unconfigured
+              deployment keeps the pre-#967 form. --%>
+              <FluxValeWeb.Components.Turnstile.turnstile />
               <.button
                 type="submit"
                 class="w-full"
@@ -236,19 +252,40 @@ defmodule FluxValeWeb.AuthLive.SignIn do
     end
   end
 
-  def handle_event("request-code", %{"email" => email}, socket) do
-    outcome = Identity.request_auth_code(email)
+  def handle_event("request-code", %{"email" => email} = params, socket) do
+    # #967: the Turnstile check runs BEFORE the mail path, so a refused
+    # submit never touches the identity operation, the resend throttle,
+    # or the database.
+    case Turnstile.verify(params["cf-turnstile-response"]) do
+      :ok ->
+        outcome = Identity.request_auth_code(email)
 
-    case AuthFlow.request_outcome(outcome) do
-      {:ok, message} ->
+        case AuthFlow.request_outcome(outcome) do
+          {:ok, message} ->
+            {:noreply,
+             socket
+             |> assign(step: :code, email: email)
+             |> assign(form: to_form(%{"code" => ""}))
+             |> put_flash(:info, message)}
+
+          {:error, message} ->
+            # Every submit consumed the single-use token, so an arm
+            # that stays on the email step re-rolls the widget for the
+            # retry.
+            {:noreply,
+             socket
+             |> put_flash(:error, message)
+             |> push_event("turnstile-reset", %{})}
+        end
+
+      {:error, _reason} ->
+        # Both refusal reasons share one sentence (the shared copy
+        # seam). The token is single-use: reset the widget so the
+        # retry gets a fresh one.
         {:noreply,
          socket
-         |> assign(step: :code, email: email)
-         |> assign(form: to_form(%{"code" => ""}))
-         |> put_flash(:info, message)}
-
-      {:error, message} ->
-        {:noreply, put_flash(socket, :error, message)}
+         |> put_flash(:error, Turnstile.refusal_copy())
+         |> push_event("turnstile-reset", %{})}
     end
   end
 

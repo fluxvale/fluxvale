@@ -11,10 +11,25 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
 
   @email "lv-test-#{System.unique_integer()}@fluxvale.com"
 
+  setup do
+    # 967: every submit rides the widget token, the check answers yes
+    stub(FluxValeWeb.Turnstile, :verify, fn _token -> :ok end)
+    :ok
+  end
+
   defp deliver_and_extract_code do
     assert_receive {:email, %Swoosh.Email{text_body: body}}, 1_000
     [code] = Regex.run(~r/code is (\d{6})\./, body, capture: :all_but_first)
     code
+  end
+
+  # 967: the hidden cf-turnstile-response input rides the DOM, so the
+  # serialization carries it (as its rendered value, the empty string
+  # before the widget fills it). LiveViewTest pins hidden fields to
+  # their rendered value, and the transport-carry test below proves
+  # the param reaches the server params.
+  defp email_form(view, email) do
+    form(view, "#email-form", %{"email" => email, "cf-turnstile-response" => ""})
   end
 
   test "renders the email step", %{conn: conn} do
@@ -48,7 +63,7 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
     refute has_element?(view, ~s(nav[aria-label="Primary"]))
 
     view
-    |> form("#email-form", email: @email)
+    |> email_form(@email)
     |> render_submit()
 
     # The flash path rides the minimal layout's flash group
@@ -67,7 +82,7 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
 
     result =
       view
-      |> form("#email-form", email: @email)
+      |> email_form(@email)
       |> render_submit()
 
     assert result =~ "code-form"
@@ -92,7 +107,7 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
     {:ok, view, _html} = live(conn, "/sign-in?return_to=/feedback/some-post")
 
     view
-    |> form("#email-form", email: @email)
+    |> email_form(@email)
     |> render_submit()
 
     code = deliver_and_extract_code()
@@ -111,7 +126,7 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
     {:ok, view, _html} = live(conn, "/sign-in?return_to=//evil.com")
 
     view
-    |> form("#email-form", email: @email)
+    |> email_form(@email)
     |> render_submit()
 
     code = deliver_and_extract_code()
@@ -152,8 +167,7 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
     conn: conn
   } do
     {:ok, view, _html} = live(conn, ~p"/sign-in")
-    email_form = form(view, "#email-form", email: @email)
-    render_submit(email_form)
+    render_submit(email_form(view, @email))
     _code = deliver_and_extract_code()
 
     result =
@@ -171,7 +185,7 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
 
     result =
       view
-      |> form("#email-form", email: @email)
+      |> email_form(@email)
       |> render_submit()
 
     assert result =~ "code-form"
@@ -184,7 +198,7 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
 
     resend_result =
       view
-      |> form("#email-form", email: @email)
+      |> email_form(@email)
       |> render_submit()
 
     assert resend_result =~ "wait a minute"
@@ -195,7 +209,7 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
 
     result =
       view
-      |> form("#email-form", email: "not-an-email")
+      |> email_form("not-an-email")
       |> render_submit()
 
     # NB: the apostrophe arrives HTML-escaped — assert on the stable tail
@@ -216,7 +230,7 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
 
     result =
       view
-      |> form("#email-form", email: "outsider-#{System.unique_integer()}@example.com")
+      |> email_form("outsider-#{System.unique_integer()}@example.com")
       |> render_submit()
 
     assert result =~ "Ask an admin for access"
@@ -234,7 +248,7 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
     {:ok, view, _html} = live(conn, ~p"/sign-in")
 
     view
-    |> form("#email-form", email: @email)
+    |> email_form(@email)
     |> render_submit()
 
     code = deliver_and_extract_code()
@@ -259,7 +273,7 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
 
     html =
       view
-      |> form("#email-form", email: @email)
+      |> email_form(@email)
       |> render_submit()
 
     # NB: apostrophe arrives HTML-escaped — assert on the stable tail
@@ -274,7 +288,7 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
 
     result =
       view
-      |> form("#email-form", email: @email)
+      |> email_form(@email)
       |> render_submit()
 
     assert result =~ "code-form"
@@ -307,7 +321,7 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
     {:ok, view, _html} = live(conn, ~p"/sign-in")
 
     view
-    |> form("#email-form", email: @email)
+    |> email_form(@email)
     |> render_submit()
 
     result =
@@ -330,7 +344,7 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
     {:ok, view, _html} = live(conn, ~p"/sign-in")
 
     view
-    |> form("#email-form", email: outsider)
+    |> email_form(outsider)
     |> render_submit()
 
     code = deliver_and_extract_code()
@@ -360,7 +374,7 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
     {:ok, view, _html} = live(conn, ~p"/sign-in")
 
     view
-    |> form("#email-form", email: invited)
+    |> email_form(invited)
     |> render_submit()
 
     code = deliver_and_extract_code()
@@ -384,7 +398,7 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
     {:ok, view, _html} = live(conn, ~p"/sign-in")
 
     view
-    |> form("#email-form", email: external)
+    |> email_form(external)
     |> render_submit()
 
     code = deliver_and_extract_code()
@@ -398,5 +412,78 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
     session = Plug.Conn.get_session(conn)
     assert %{id: id} = FluxValeWeb.UserAuth.resolve_user(session)
     assert id == existing.id
+  end
+
+  # 967: the hidden token input inside the ignored container is a real
+  # form field, so the phx-submit serialization carries the param to
+  # the check (the empty rendered value here, the widget's token in a
+  # real browser)
+  test "the submit carries the widget token param", %{conn: conn} do
+    parent = self()
+
+    stub(FluxValeWeb.Turnstile, :verify, fn token ->
+      send(parent, {:turnstile_token, token})
+      :ok
+    end)
+
+    {:ok, view, _html} = live(conn, ~p"/sign-in")
+
+    view
+    |> email_form(@email)
+    |> render_submit()
+
+    assert_received {:turnstile_token, ""}
+    assert has_element?(view, "#code-form")
+  end
+
+  # 967: the widget rides the email step, the hook container with the
+  # hidden token input inside it (a real form field in the DOM, so
+  # both transports serialize it)
+  test "the email step renders the turnstile widget", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/sign-in")
+
+    assert has_element?(view, "#turnstile-widget")
+    assert has_element?(view, "#turnstile-widget input[name='cf-turnstile-response']")
+    assert has_element?(view, "script[src*='challenges.cloudflare.com']")
+  end
+
+  # 967: a token that does not verify refuses the submit before the
+  # mail path, flashes the one shared refusal sentence, stays on the
+  # email step, and re-rolls the widget (the token is single-use at
+  # siteverify, so the retry needs a fresh one)
+  test "an invalid token refuses the submit with no mail", %{conn: conn} do
+    stub(FluxValeWeb.Turnstile, :verify, fn _token -> {:error, :invalid} end)
+
+    {:ok, view, _html} = live(conn, ~p"/sign-in")
+
+    view
+    |> email_form(@email)
+    |> render_submit()
+
+    assert has_element?(view, "#flash-group", "verify the form")
+    assert has_element?(view, "#flash-group", "Please wait a moment and try again.")
+    assert has_element?(view, "#email-form")
+    refute has_element?(view, "#code-form")
+    assert_push_event(view, "turnstile-reset", %{})
+    refute_received {:email, %Swoosh.Email{}}
+  end
+
+  # 967: fail closed. An unreachable siteverify refuses exactly like a
+  # bad token, the visitor cannot act on the difference.
+  test "an unreachable check refuses the submit the same way", %{conn: conn} do
+    stub(FluxValeWeb.Turnstile, :verify, fn _token -> {:error, :unreachable} end)
+
+    {:ok, view, _html} = live(conn, ~p"/sign-in")
+
+    view
+    |> email_form(@email)
+    |> render_submit()
+
+    assert has_element?(view, "#flash-group", "verify the form")
+    assert has_element?(view, "#flash-group", "Please wait a moment and try again.")
+    assert has_element?(view, "#email-form")
+    refute has_element?(view, "#code-form")
+    assert_push_event(view, "turnstile-reset", %{})
+    refute_received {:email, %Swoosh.Email{}}
   end
 end

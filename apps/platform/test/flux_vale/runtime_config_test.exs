@@ -20,12 +20,15 @@ defmodule FluxVale.RuntimeConfigTest do
   # Prod's block insists on these; set so the prod reads below don't
   # raise. PLATFORM_ENV rides along (#196): a prod-shaped run without
   # it is exactly the misconfiguration the block refuses to boot on.
+  # The Turnstile pair rides along too (#967): the same raise shape.
   @prod_env %{
     "DATABASE_URL" => "ecto://u:p@h/db",
     "SECRET_KEY_BASE" => "test-secret-key-base",
     "TOKEN_SIGNING_SECRET" => "test-token-signing-secret",
     "PLATFORM_ENV" => "production",
-    "ACCESS_GATEWAY_NAMESPACE" => "fluxvale-access"
+    "ACCESS_GATEWAY_NAMESPACE" => "fluxvale-access",
+    "TURNSTILE_SITE_KEY" => "1x00000000000000000000AA",
+    "TURNSTILE_SECRET_KEY" => "1x0000000000000000000000000000000AA"
   }
 
   describe "INSTANCES_SLUG_PREFIX" do

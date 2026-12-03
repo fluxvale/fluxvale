@@ -23,3 +23,8 @@ DB_USER
 SECRET_KEY_BASE
 TOKEN_SIGNING_SECRET
 ACCESS_GATEWAY_NAMESPACE
+# #967: the sign-in form's Turnstile pair, required together in a
+# prod-mode boot (the site key is a public literal in the overlays,
+# the secret rides the 1Password render)
+TURNSTILE_SITE_KEY
+TURNSTILE_SECRET_KEY
