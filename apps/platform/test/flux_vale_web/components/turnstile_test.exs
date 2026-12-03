@@ -7,8 +7,8 @@ defmodule FluxValeWeb.Components.TurnstileTest do
   each test stubs the `:turnstile` app env with capture-and-restore.
   """
 
-  # async: false — the render tests mutate the global :turnstile app
-  # env (read at render time by the component); it must not race
+  # async: false, the render tests mutate the global :turnstile app
+  # env (read at render time by the component). It must not race
   # sibling modules that read the same key.
   use FluxValeWeb.ConnCase, async: false
 
@@ -37,7 +37,7 @@ defmodule FluxValeWeb.Components.TurnstileTest do
   end
 
   # Sets :turnstile for the current test and restores whatever came
-  # before (the stub_build_sha shape) — assertions own their
+  # before (the stub_build_sha shape), assertions own their
   # preconditions.
   defp stub_turnstile(value) do
     previous = Application.get_env(:flux_vale, :turnstile)

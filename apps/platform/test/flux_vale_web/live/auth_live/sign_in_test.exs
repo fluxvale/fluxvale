@@ -11,11 +11,6 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
 
   @email "lv-test-#{System.unique_integer()}@fluxvale.com"
 
-  # Cloudflare's public dummy token shape: test sitekeys emit it, and
-  # the stubbed verify answers it in setup. Individual tests stub a
-  # refusal over the same seam.
-  @turnstile_token "XXXX.DUMMY.TOKEN.XXXX"
-
   setup do
     # 967: every submit rides the widget token, the check answers yes
     stub(FluxValeWeb.Turnstile, :verify, fn _token -> :ok end)
