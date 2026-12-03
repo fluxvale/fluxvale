@@ -15,9 +15,12 @@ bash scripts/seo-audit.sh
 ```
 
 The script audits the live origin, `https://fluxvale.com` by default
-(pass another origin as the first argument). A run prints a per-URL
-table, then the summary block. The run must end `all PASS` with exit
-0, and the summary block goes into the deploy note:
+(pass another origin as the first argument, for inspecting one page's
+tags: the all-PASS bar holds only for the canonical production
+origin, since the sitemap and every canonical are pinned to it). A
+run prints a per-URL table, then the summary block. On production the
+run must end `all PASS` with exit 0, and the summary block goes into
+the deploy note:
 
 ```
 == summary (https://fluxvale.com) ==
@@ -67,17 +70,20 @@ the key pages, expect everything to move slower than Google.
 
 ## 3. What keeps the sitemap and llms.txt current
 
-Catalog apps, blog posts, feedback posts, docs pages and sections land
-in both files on their own: the sitemap and `/llms.txt` read the same
-loaders as the pages do. So do the link summaries, the quickstart, and
-`/llms-full.txt`. Drafts are excluded everywhere by the same host
-rule. Publishing content needs no sitemap or llms.txt edit.
+Catalog apps, blog posts and docs pages land in the sitemap and
+`/llms.txt` on their own: both files read the same loaders as the
+pages do. Docs pages are URLs in the sitemap and `.md` links under
+section headings in llms.txt. Feedback posts and the docs section
+indexes are sitemap-only. The link summaries, the quickstart and
+`/llms-full.txt` derive the same way, and drafts are excluded
+everywhere by the same host rule. Publishing content needs no sitemap
+or llms.txt edit.
 
 What can drift, all hand-maintained:
 
 | Spot | What it holds | What keeps it honest |
 |---|---|---|
-| Static routes, three places | the router, the static list in `SitemapXML.build/4` (`sitemap_xml.ex`), `STATIC_ROUTES` in `scripts/seo-audit.sh` (the sitemap test carries a fourth copy) | a new static page needs all of them. The audit's `sitemap` check catches a miss at the production boundary, in both directions |
+| Static routes, three places | the router, the static list in `SitemapXML.build/4` (`sitemap_xml.ex`), `STATIC_ROUTES` in `scripts/seo-audit.sh` (the sitemap test carries a fourth copy) | a new static page needs all of them. The audit's `sitemap` check compares those two lists at the production boundary, in both directions, so a miss in either is caught. A route left out of both is invisible to the audit, the router is the only guard there |
 | `/llms.txt`'s three curated spots | the header sentence (mirrors the landing hero by hand), the three automation slugs under "API & automation", the policy and guide link literals | the audit checks the file's shape and its docs parity with the sitemap. Nothing checks the header sentence |
 | The audit's expected maps | `expected_ld_types` and the og-image map in `scripts/seo-audit.sh` | the settled inventory by hand. Each new page class is a deliberate edit there |
 | `/about` | indexable but deliberately not in the sitemap, canonical to `/` ([ADR-0025](../adr/00025-seo-content-architecture.md)) | keep it out of the sitemap, keep the canonical |
