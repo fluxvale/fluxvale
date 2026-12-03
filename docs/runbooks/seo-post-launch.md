@@ -1,0 +1,167 @@
+# Runbook: post-launch SEO and AEO
+
+**Internal.** The recurring checks for fluxvale.com's search and
+answer-engine surface after launch. The audit is the deploy gate,
+Search Console and the analytics review are the weekly cadence. The
+SEO architecture behind these checks is
+[ADR-0025](../adr/00025-seo-content-architecture.md).
+
+## 1. After every deploy
+
+From the repo root:
+
+```sh
+bash scripts/seo-audit.sh
+```
+
+The script audits the live origin, `https://fluxvale.com` by default
+(pass another origin as the first argument). A run prints a per-URL
+table, then the summary block. The run must end `all PASS` with exit
+0, and the summary block goes into the deploy note:
+
+```
+== summary (https://fluxvale.com) ==
+sitemap      1 PASS / 0 FAIL
+page        43 PASS / 0 FAIL
+og-image    43 PASS / 0 FAIL
+noindex      6 PASS / 0 FAIL
+jsonld      33 PASS / 0 FAIL
+llms-txt     1 PASS / 0 FAIL
+robots-txt   1 PASS / 0 FAIL
+inventory    0 PASS / 0 FAIL
+
+all PASS
+```
+
+Counts grow as content ships. What must hold: every row `0 FAIL` and
+the last line `all PASS`. `inventory` only counts discovery failures,
+so `0 PASS / 0 FAIL` is its healthy state. A failing run ends
+`== FAIL (N) ==` with one line per finding, `[class] path | reason`,
+and exit 1. A FAIL is fixed before the next deploy. Where the fix
+lives:
+
+| FAIL class | Fix lives in |
+|---|---|
+| `sitemap` | the static-route list in `sitemap_xml.ex`, `STATIC_ROUTES` in `scripts/seo-audit.sh`, the router |
+| `og-image` | the page's controller, the og-image map in `scripts/seo-audit.sh` |
+| `jsonld` | the controllers |
+| `noindex` | the noindex plugs (`SeoNoindex` for non-canonical hosts, `RouteNoindex` for routes) |
+
+## 2. Search Console, first two weeks
+
+- **Sitemaps**: the sitemap is submitted once. Expect 42 discovered
+  and the indexed count growing from zero.
+- **Pages**: read the indexed count against 42. "Crawled, currently
+  not indexed" and "Discovered, currently not indexed" are normal on a
+  new site for days to weeks. Nothing indexed after 14 days is a sign
+  (§6).
+- **Performance**: impressions, clicks, CTR by query and page. Data
+  lags two days. Near zero for two to six weeks is normal.
+- **The generative AI performance report**: the AEO half of the
+  readout, read next to Umami's AI referrals (§4).
+- **URL inspection**: inspect and request indexing once each for `/`,
+  `/pricing`, `/catalog`, `/docs`. Once, not repeatedly.
+
+**Bing Webmaster**: submit the same sitemap, use URL submission for
+the key pages, expect everything to move slower than Google.
+
+## 3. What keeps the sitemap and llms.txt current
+
+Catalog apps, blog posts, feedback posts, docs pages and sections land
+in both files on their own: the sitemap and `/llms.txt` read the same
+loaders as the pages do. So do the link summaries, the quickstart, and
+`/llms-full.txt`. Drafts are excluded everywhere by the same host
+rule. Publishing content needs no sitemap or llms.txt edit.
+
+What can drift, all hand-maintained:
+
+| Spot | What it holds | What keeps it honest |
+|---|---|---|
+| Static routes, three places | the router, the static list in `SitemapXML.build/4` (`sitemap_xml.ex`), `STATIC_ROUTES` in `scripts/seo-audit.sh` (the sitemap test carries a fourth copy) | a new static page needs all of them. The audit's `sitemap` check catches a miss at the production boundary, in both directions |
+| `/llms.txt`'s three curated spots | the header sentence (mirrors the landing hero by hand), the three automation slugs under "API & automation", the policy and guide link literals | the audit checks the file's shape and its docs parity with the sitemap. Nothing checks the header sentence |
+| The audit's expected maps | `expected_ld_types` and the og-image map in `scripts/seo-audit.sh` | the settled inventory by hand. Each new page class is a deliberate edit there |
+| `/about` | indexable but deliberately not in the sitemap, canonical to `/` ([ADR-0025](../adr/00025-seo-content-architecture.md)) | keep it out of the sitemap, keep the canonical |
+| Docs and static URLs | no `lastmod` | nothing drifts today. Adding it is a later decision |
+
+## 4. Analytics, weekly
+
+Umami tracks the public pages, live since Dec 3, 2026. PostHog covers
+the signed-in surface. Cloudflare's Web Analytics beacon is still in
+the course of being switched off. Until it is confirmed off, never add
+its pageviews to Umami's: they are two counts of the same visits.
+After it is off the site has no RUM, and field numbers come from
+Search Console (§5).
+
+**Umami (public surface).** Pageviews per page, entry pages, referrers
+and channels, including AI referrals (chatgpt.com, perplexity.ai,
+claude.ai). At friends scale expect pageviews per page in single
+digits per week, zero on most of the 20 docs pages in week one. The
+reading that matters is which pages are read, not how many. The
+catalog-to-sign-up path reads: catalog app pageview, then the
+"catalog deploy clicked" event, then nothing more in Umami by design,
+because `/sign-in` is untracked.
+
+**PostHog (signed-in surface).** Count users and pageviews, not
+sessions: persistence is memory, so every page load is a new session.
+The sign-in-to-deploy funnel is an insight over `$pageview` by
+pathname: `/onboarding` or `/` (dashboard), then
+`/apps/<slug>/deploy`, then whatever the stepper lands on after a
+deploy (expected `/instances/<id>`, confirm against the first real
+sessions). Next to it, the "instance deploy started" trend.
+"wallet topped up" stays near zero while welcome credit lasts, the
+first top-up is the milestone. Sign-ups are a database fact, not a
+PostHog one.
+
+**The join.** The key is the page path. Weekly, take the top ten
+Search Console pages and compare clicks with Umami views per path.
+
+- Impressions, few clicks: a title or description problem.
+- Clicks, short stay: a content problem.
+- Search Console clicks and zero Umami views on the same paths over a
+  day: tracking is broken or blocked. Check the script, then assume ad
+  blocking.
+
+Umami views sit above Search Console clicks because they also count
+direct and AI referrals. AI referral visits in Umami against
+impressions in Search Console's AI report is the AEO readout.
+
+**The weekly review.** Twenty minutes, five numbers, one action:
+
+1. Search Console clicks and impressions (7 days).
+2. Umami visitors and the top five pages, docs against catalog.
+3. The two CTA events.
+4. PostHog deploys started and topped up.
+5. Search Console's Core Web Vitals report, where it has data.
+
+Read direction week over week. One action item, never more.
+
+## 5. Speed
+
+Field Core Web Vitals live in Search Console's Core Web Vitals
+report. A site without traffic has no CrUX data, so the report fills
+in once enough real visitors arrive. Act on p75 LCP above 2.5 s, CLS
+above 0.1 or INP above 200 ms on mobile.
+
+Lab numbers come from the local Lighthouse set: Lighthouse 12.8.2
+through npx with `/usr/bin/chromium`, default simulated throttling,
+over the six launch pages `/`, `/catalog/vikunja`, `/pricing`,
+`/docs`, `/docs/help/faq`, `/blog/introducing-fluxvale`, mobile, with
+`/` and `/pricing` run twice. Re-run the set after any change to
+`app.js`, the fonts, the hero motion, the icons, or after a new
+third-party script ships.
+
+## 6. Signs that trigger action
+
+- The audit is not `all PASS` after a deploy.
+- After 14 days, none of the 20 docs URLs indexed, or any URL excluded
+  by noindex, blocked by robots.txt, or a 5xx.
+- Any manual action or security issue in Search Console.
+- Impressions landing on the wrong host (www, or an instance hostname).
+- Umami shows no pageview on `/` over a day while visits arrive from
+  search: the script is not rendering or is blocked.
+- "instance deploy started" fires and the instance page is not
+  visited.
+- Search Console's Core Web Vitals report shows p75 LCP above 2.5 s,
+  CLS above 0.1 or INP above 200 ms on mobile, once it has data.
+- A FAIL in the audit's `sitemap` or `llms-txt` class after content
+  ships.
