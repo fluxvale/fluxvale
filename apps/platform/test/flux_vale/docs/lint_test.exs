@@ -128,7 +128,7 @@ defmodule FluxVale.Docs.LintTest do
 
       assert {:error, [error]} = Lint.check(dir)
       assert error =~ "unknown field(s) subtitle"
-      assert error =~ "allowed: title, description, order, slug"
+      assert error =~ "allowed: title, description, order, slug, faq"
     end
 
     test "every error names its file", %{dir: dir} do
@@ -207,6 +207,101 @@ defmodule FluxVale.Docs.LintTest do
 
       assert {:error, [error]} = Lint.check(dir)
       assert error =~ "guides/notes.txt"
+    end
+  end
+
+  describe "check/1 faq pages (#962)" do
+    test "a faq page with question headings and plain answers passes", %{dir: dir} do
+      body = """
+      ### How do I get an account?
+
+      Write to [support](mailto:support@fluxvale.com). The name is `free` and **stays** so.
+
+      ### Is there a free tier?
+
+      Yes.
+      """
+
+      write_page!(dir, "help", "faq-page", page_frontmatter("faq-page", ["faq: true"]), body)
+
+      assert :ok = Lint.check(dir)
+    end
+
+    test "a faq page needs at least one question heading", %{dir: dir} do
+      write_page!(
+        dir,
+        "help",
+        "faq-page",
+        page_frontmatter("faq-page", ["faq: true"]),
+        "Just prose.\n"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~ "help/faq-page.md: a faq page needs at least one \"### \" question heading"
+    end
+
+    test "a question heading without a question mark is reported", %{dir: dir} do
+      body = "### How to top up\n\nWrite to support.\n"
+      write_page!(dir, "help", "faq-page", page_frontmatter("faq-page", ["faq: true"]), body)
+
+      assert {:error, [error]} = Lint.check(dir)
+      assert error =~ "must end in a question mark (How to top up)"
+    end
+
+    test "an empty answer is reported", %{dir: dir} do
+      body = "### Is there an API?\n"
+      write_page!(dir, "help", "faq-page", page_frontmatter("faq-page", ["faq: true"]), body)
+
+      assert {:error, [error]} = Lint.check(dir)
+      assert error =~ "the answer to \"Is there an API?\" is empty"
+    end
+
+    test "disallowed answer blocks are reported by name", %{dir: dir} do
+      cases = [
+        {"a list", "- one\n- two\n"},
+        {"a table", "| a | b |\n| - | - |\n| 1 | 2 |\n"},
+        {"an image", "![alt](/img.png)\n"},
+        {"a code block", "```\ncode\n```\n"},
+        {"raw HTML", "<div>no</div>\n"},
+        {"a heading", "Some text\n===\n"}
+      ]
+
+      for {name, answer} <- cases do
+        write_page!(
+          dir,
+          "help",
+          "faq-page",
+          page_frontmatter("faq-page", ["faq: true"]),
+          "### A question?\n\n#{answer}"
+        )
+
+        assert {:error, [error]} = Lint.check(dir)
+        assert error =~ "#{name} in the answer to \"A question?\""
+      end
+    end
+
+    test "a nested heading after a question is reported", %{dir: dir} do
+      body = "### Who runs this?\n\nSome prose.\n\n#### Too deep\n\nMore prose.\n"
+      write_page!(dir, "help", "faq-page", page_frontmatter("faq-page", ["faq: true"]), body)
+
+      assert {:error, [error]} = Lint.check(dir)
+      assert error =~ "nested heading in the answer to \"Who runs this?\""
+    end
+
+    test "a non-boolean faq field is rejected", %{dir: dir} do
+      typed = page_frontmatter("faq-page", ["faq: \"true\""])
+      write_page!(dir, "help", "faq-page", typed)
+
+      assert {:error, [error]} = Lint.check(dir)
+      assert error =~ ~s("faq" must be a boolean)
+    end
+
+    test "the faq grammar does not bind pages without the mark", %{dir: dir} do
+      body = "## Sections\n\n- freely listed\n\n| tables | too |\n| - | - |\n| 1 | 2 |\n"
+      write_page!(dir, "guides", "loose-page", page_frontmatter("loose-page"), body)
+
+      assert :ok = Lint.check(dir)
     end
   end
 

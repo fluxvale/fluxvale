@@ -15,11 +15,32 @@ defmodule FluxValeWeb.DocsControllerTest do
     dir = content_dir(context.test)
 
     write_page!(dir, "guides", "fixture-page", page_frontmatter("fixture-page"), "The **body**.")
-    write_page!(dir, "help", "fixture-faq", page_frontmatter("fixture-faq"))
+
+    write_page!(
+      dir,
+      "help",
+      "fixture-faq",
+      page_frontmatter("fixture-faq", ["faq: true"]),
+      faq_fixture_body()
+    )
 
     Loader.load!(dir)
     on_exit(fn -> Loader.load!() end)
     :ok
+  end
+
+  # The fixture FAQ page: two questions in the convention, so the
+  # FAQPage assertions ride content this suite owns.
+  defp faq_fixture_body do
+    """
+    ### First fixture question?
+
+    First fixture answer with a [link](/docs/guides/fixture-page).
+
+    ### Second fixture question?
+
+    Second fixture answer.
+    """
   end
 
   describe "GET /docs" do
@@ -193,6 +214,62 @@ defmodule FluxValeWeb.DocsControllerTest do
       conn = get(conn, ~p"/docs/guides/no-such-page")
 
       assert response(conn, 404)
+    end
+
+    test "the faq page's FAQPage block decodes to its questions with plain-text answers",
+         %{conn: conn} do
+      conn = get(conn, ~p"/docs/help/fixture-faq")
+      html = html_response(conn, 200)
+
+      assert [_match, encoded] = Regex.run(~r/id="ld-json-docs-faq">(.*?)<\/script>/s, html)
+      data = Jason.decode!(encoded)
+
+      assert data["@context"] == "https://schema.org"
+      assert data["@type"] == "FAQPage"
+
+      assert [
+               %{
+                 "@type" => "Question",
+                 "name" => "First fixture question?",
+                 "acceptedAnswer" => %{"@type" => "Answer", "text" => first}
+               },
+               %{
+                 "@type" => "Question",
+                 "name" => "Second fixture question?",
+                 "acceptedAnswer" => %{"@type" => "Answer", "text" => second}
+               }
+             ] = data["mainEntity"]
+
+      assert first == "First fixture answer with a link."
+      assert second == "Second fixture answer."
+    end
+
+    test "a docs page without faq items carries no FAQPage block", %{conn: conn} do
+      conn = get(conn, ~p"/docs/guides/fixture-page")
+      html = html_response(conn, 200)
+
+      refute html =~ "ld-json-docs-faq"
+    end
+
+    test "the served faq page exposes its nine rendered questions", %{conn: conn} do
+      # The real content set, not the fixtures: nine questions is the
+      # page's own contract.
+      Loader.load!()
+
+      conn = get(conn, ~p"/docs/help/faq")
+      html = html_response(conn, 200)
+
+      assert [_match, encoded] = Regex.run(~r/id="ld-json-docs-faq">(.*?)<\/script>/s, html)
+      %{"@type" => "FAQPage", "mainEntity" => questions} = Jason.decode!(encoded)
+
+      assert length(questions) == 9
+
+      for %{"name" => name, "acceptedAnswer" => %{"text" => text}} <- questions do
+        assert String.ends_with?(name, "?")
+        assert text != ""
+        # Plain text: no HTML reaches the JSON-LD answer.
+        refute text =~ "<"
+      end
     end
   end
 

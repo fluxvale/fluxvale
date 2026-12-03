@@ -90,6 +90,54 @@ defmodule FluxVale.Docs.LoaderTest do
       assert page.html =~ ~s(id="wire-a-cloudflare-domain-end-to-end")
     end
 
+    test "pages without the faq mark carry no faq items", %{dir: dir} do
+      write_page!(dir, "guides", "plain-page", page_frontmatter("plain-page"))
+
+      :ok = Loader.load!(dir)
+      [page] = Loader.loaded()
+
+      assert page.faq == []
+    end
+
+    test "a faq-marked page compiles question, answer_html and answer_text", %{dir: dir} do
+      body = """
+      ### How do I get an account?
+
+      Write to [support](mailto:support@fluxvale.com). The default `name` is **free**.
+      """
+
+      write_page!(dir, "help", "faq-page", page_frontmatter("faq-page", ["faq: true"]), body)
+
+      :ok = Loader.load!(dir)
+      [page] = Loader.loaded()
+
+      [%{question: question, answer_html: answer_html, answer_text: answer_text}] = page.faq
+
+      assert question == "How do I get an account?"
+
+      # The answer rendered by the same renderer as the page body.
+      assert answer_html =~ ~s(<a href="mailto:support@fluxvale.com">support</a>)
+      assert answer_html =~ "<code>name</code>"
+      assert answer_html =~ "<strong>free</strong>"
+
+      # The JSON-LD text: plain, links to their words, markers gone.
+      assert answer_text == "Write to support. The default name is free."
+    end
+
+    test "invalid faq shape stops the load with the failure named", %{dir: dir} do
+      write_page!(
+        dir,
+        "help",
+        "faq-page",
+        page_frontmatter("faq-page", ["faq: true"]),
+        "No questions.\n"
+      )
+
+      assert_raise ArgumentError, ~r/needs at least one "### " question heading/s, fn ->
+        Loader.load!(dir)
+      end
+    end
+
     test "sorts by section order, then page order, then slug", %{dir: dir} do
       write_page!(dir, "help", "late-section", page_frontmatter("late-section"))
 
@@ -201,5 +249,31 @@ defmodule FluxVale.Docs.LoaderTest do
       all_pages = Docs.all_pages()
       refute Enum.any?(all_pages, &(&1.slug == "first-app"))
     end
+
+    test "the served faq page grounds its items in the render (#962)" do
+      # The real content set: each compiled item must be exactly what
+      # the page renders — the question an <h3>'s text, the answer a
+      # byte-identical slice of page.html.
+      Loader.load!()
+      page = Docs.get("help", "faq")
+
+      h3_texts =
+        page.html
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("h3")
+        |> Enum.map(&trimmed_text/1)
+
+      assert length(page.faq) == 9
+
+      for item <- page.faq do
+        assert item.question in h3_texts
+        assert page.html =~ item.answer_html
+      end
+    end
+  end
+
+  defp trimmed_text(element) do
+    text = LazyHTML.text(element)
+    String.trim(text)
   end
 end

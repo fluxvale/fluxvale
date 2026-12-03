@@ -29,4 +29,13 @@ measured ~66ch (markdown.css owns the per-element prose caps under
   <script type="application/ld+json" id="ld-json-docs">
     <%= raw(@breadcrumb_json_ld) %>
   </script>
+
+  <%!-- #962: the docs FAQPage rides its own block beside the crumb,
+  built in the controller from the exact questions the page renders,
+  Jason's :html_safe mode so raw/1 cannot break the script block —
+  the catalog FAQ block's pattern. Pages without faq items assign
+  nothing and the block stays out. --%>
+  <script :if={assigns[:faq_json_ld]} type="application/ld+json" id="ld-json-docs-faq">
+    <%= raw(assigns[:faq_json_ld]) %>
+  </script>
 </Layouts.public>

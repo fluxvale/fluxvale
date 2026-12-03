@@ -10,6 +10,19 @@ defmodule FluxVale.Markdown do
 
   alias MDEx
 
+  # The one mdex configuration: `render/1` renders with it,
+  # `document/1` parses with it, so a grammar check or text reducer
+  # sees exactly the document the renderer renders.
+  @extension_options [
+    table: true,
+    strikethrough: true,
+    tasklist: true,
+    autolink: true,
+    # Empty prefix: GitHub-parity heading ids (a non-empty prefix
+    # desyncs the id from the anchor href).
+    header_id_prefix: ""
+  ]
+
   @doc """
   Splits one markdown file into its frontmatter map (string keys, raw
   YAML values) and the markdown body. `{:error, reason}` for a missing
@@ -56,16 +69,24 @@ defmodule FluxVale.Markdown do
   """
   @spec render(String.t()) :: String.t()
   def render(body) do
-    MDEx.to_html!(body,
-      extension: [
-        table: true,
-        strikethrough: true,
-        tasklist: true,
-        autolink: true,
-        # Empty prefix: GitHub-parity heading ids (a non-empty prefix
-        # desyncs the id from the anchor href).
-        header_id_prefix: ""
-      ]
-    )
+    MDEx.to_html!(body, extension: @extension_options)
+  end
+
+  @doc """
+  Parses a markdown body to its mdex AST with the configuration
+  `render/1` renders, so grammar checks and text reducers see exactly
+  the document the renderer would render (the docs FAQ extractor's
+  seam, #962).
+  """
+  # The return is an %MDEx.Document{} struct. The type is not spelled
+  # MDEx.Document.t/0: mdex's own types reference Lumis.options/0, an
+  # optional mdex dependency this app does not compile, and any spec
+  # spelling the remote type sends dialyzer into that unknown type.
+  @spec document(String.t()) :: struct()
+  def document(body) do
+    # The loaders render bodies at boot, so their markdown parses by
+    # construction; a parse error here is an authoring bug the lint
+    # catches first.
+    MDEx.parse_document!(body, extension: @extension_options)
   end
 end
