@@ -283,14 +283,36 @@ defmodule FluxVale.Docs.Faq do
   # question heading carrying one still matches its <h3> exactly.
   defp inline_text(nodes) do
     Enum.map_join(nodes, "", fn
-      %MDEx.Text{literal: literal} -> literal
-      %MDEx.Code{literal: literal} -> literal
-      %MDEx.SoftBreak{} -> "\n"
-      %MDEx.LineBreak{} -> "\n"
-      %MDEx.HtmlInline{} -> ""
-      %MDEx.Image{} -> ""
-      %{nodes: nested} -> inline_text(nested)
-      _leaf -> ""
+      %MDEx.Text{literal: literal} ->
+        literal
+
+      %MDEx.Code{literal: literal} ->
+        literal
+
+      %MDEx.SoftBreak{} ->
+        "\n"
+
+      %MDEx.LineBreak{} ->
+        "\n"
+
+      %MDEx.HtmlInline{} ->
+        ""
+
+      %MDEx.Image{} ->
+        ""
+
+      %{nodes: nested} ->
+        inline_text(nested)
+
+      # coveralls-ignore-start
+      # The leaf arm: every inline node the enabled grammar produces
+      # inside a heading or a validated answer is enumerated above or
+      # carries :nodes, so nothing reaches it. It exists so a future
+      # mdex node type degrades to empty text instead of crashing the
+      # boot.
+      _leaf ->
+        ""
+        # coveralls-ignore-stop
     end)
   end
 end

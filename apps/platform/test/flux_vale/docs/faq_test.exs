@@ -114,6 +114,28 @@ defmodule FluxVale.Docs.FaqTest do
       assert {:ok, [%{question: "How big is the credit?"}]} = Faq.parse(body)
     end
 
+    test "inline HTML and images in a question heading flatten to nothing" do
+      # Both render no text content, so the flattening keeps the
+      # question equal to its <h3>'s text, whitespace included.
+      html = "### Does <b>it</b> work?\n\nYes.\n"
+
+      assert {:ok, [%{question: "Does it work?"}]} = Faq.parse(html)
+
+      imaged = "### Does the ![logo](/logo.png) render?\n\nYes.\n"
+
+      assert {:ok, [%{question: "Does the  render?"}]} = Faq.parse(imaged)
+    end
+
+    test "soft and hard line breaks in an answer are valid paragraphs" do
+      soft = "### One?\n\nLine one\nline two.\n"
+
+      assert {:ok, [%{answer_markdown: "Line one\nline two."}]} = Faq.parse(soft)
+
+      hard = "### One?\n\nKeep going\\\nstill talking.\n"
+
+      assert {:ok, [%{answer_markdown: "Keep going\\\nstill talking."}]} = Faq.parse(hard)
+    end
+
     test "a body with no question headings is ok with no items" do
       assert {:ok, []} = Faq.parse("## Just a section\n\nProse.\n")
     end
