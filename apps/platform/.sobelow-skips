@@ -32,8 +32,9 @@
 # Config.CSWH endpoint.ex:14 - /live socket origin checks are configured at
 # app level (check_origin in config/runtime.exs), a non-literal list the
 # scanner cannot resolve
-# Config.CSWH endpoint.ex:42 - live_reload socket compiles only under
+# Config.CSWH endpoint.ex:60 - live_reload socket compiles only under
 # code_reloading (dev), where check_origin: false is deliberate
+# (was :42 before the #962 static-plug split added 18 lines above it)
 # SQL.Query personal_owner_backfill.ex:74 - sql() is a static heredoc with
 # zero interpolation, a one-shot backfill
 # SQL.Query errored_at_backfill.ex:64 - sql() is a static heredoc with
@@ -95,7 +96,7 @@
 # #962 docs BreadcrumbList builder
 Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:14,67F3024
 Config.CSWH: Cross-Site Websocket Hijacking,lib/flux_vale_web/endpoint.ex:14,5E9E795
-Config.CSWH: Cross-Site Websocket Hijacking,lib/flux_vale_web/endpoint.ex:42,737217C
+Config.CSWH: Cross-Site Websocket Hijacking,lib/flux_vale_web/endpoint.ex:60,4AA7599
 SQL.Query: SQL injection,lib/flux_vale/contexts/accounts/resources/organization/personal_owner_backfill.ex:74,67B03F4
 Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/clients/k8s.ex:81,6A07B12
 Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/contexts/billing/countries.ex:64,66D3D7B
