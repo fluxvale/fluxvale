@@ -768,13 +768,16 @@ else
   # Docs parity: the /docs/<section>/<slug>.md links in /llms.txt,
   # with .md stripped, must equal the sitemap's page-level docs URLs,
   # both directions. Both files read one loader, so a mismatch means
-  # one of them drifted. The whole link target must end in .md (a
-  # .md.bak link is not a docs page link) and the origin meets the
-  # regexes escaped, so no dot in it can widen the match. The slash is
-  # not a metacharacter, leaving it unescaped keeps grep quiet.
+  # one of them drifted. The whole link target is extracted first (up
+  # to the closing paren or a space), then the two-segment page shape
+  # and the .md suffix are verified on it, so a faq.md.bak or a
+  # faq.md/extra target cannot pass on its .md prefix. The origin
+  # meets the regexes escaped, so no dot in it can widen the match,
+  # and the slash stays unescaped since it is not a metacharacter.
   origin_re="$(printf '%s\n' "$ORIGIN" | sed 's/[][\.^$*+?{}()|-]/\\&/g')"
-  grep -oE "$origin_re/docs/[^/) ]+/[^/) ]+" "$work/llms.body" \
+  grep -oE "$origin_re/docs/[^) ]+" "$work/llms.body" \
     | sed "s#^$origin_re##" \
+    | grep -E '^/docs/[^/]+/[^/]+$' \
     | grep -E '\.md$' \
     | sed 's#\.md$##' \
     | sort -u >"$work/llms_docs.txt" || true
