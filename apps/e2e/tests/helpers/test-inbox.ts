@@ -42,4 +42,31 @@ export class TestInbox {
       `TestInbox: no sign-in code for ${email} within ${timeoutMs}ms (${lastState})`,
     );
   }
+
+  // #967: the refusal arms must send no mail. Polls the latest-mail
+  // endpoint for the address and fails the moment any mail appears,
+  // passing only after the window closes clean.
+  async assertNoMail(email: string, timeoutMs = 10_000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+
+    while (Date.now() < deadline) {
+      const resp = await this.request.get("/test-inbox/api/mails/latest", {
+        params: { email },
+        headers: { authorization: `Bearer ${this.token}` },
+      });
+
+      if (resp.ok()) {
+        const mail = await resp.json();
+        throw new Error(`TestInbox: unexpected mail for ${email}: ${JSON.stringify(mail)}`);
+      }
+
+      if (resp.status() !== 404) {
+        throw new Error(
+          `TestInbox ${resp.status()} on the no-mail probe, check E2E_TESTINBOX_TOKEN: ${await resp.text()}`,
+        );
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+    }
+  }
 }

@@ -30,7 +30,10 @@ defmodule FluxVale.RequiredEnvsTest do
     "DB_USER" => "flux",
     "SECRET_KEY_BASE" => "test-secret-key-base",
     "TOKEN_SIGNING_SECRET" => "test-token-signing-secret",
-    "ACCESS_GATEWAY_NAMESPACE" => "fluxvale-access"
+    "ACCESS_GATEWAY_NAMESPACE" => "fluxvale-access",
+    # #967: Cloudflare's public testing constants, not secrets
+    "TURNSTILE_SITE_KEY" => "1x00000000000000000000AA",
+    "TURNSTILE_SECRET_KEY" => "1x0000000000000000000000000000000AA"
   }
 
   # The prod raise names DATABASE_URL when DB_HOST is the missing
@@ -48,7 +51,11 @@ defmodule FluxVale.RequiredEnvsTest do
     "DB_PASSWORD",
     "DB_PORT",
     "DB_USER",
-    "ACCESS_GATEWAY_NAMESPACE"
+    "ACCESS_GATEWAY_NAMESPACE",
+    # #967: a stray exported Turnstile value must not mask the orphan
+    # test or false-green the gap test
+    "TURNSTILE_SITE_KEY",
+    "TURNSTILE_SECRET_KEY"
   ]
 
   test "the file and its known values agree — every name has a fixture" do

@@ -27,6 +27,11 @@ defmodule FluxValeWeb.AuthLive.SignInGoogleTest do
     original = Application.get_env(:flux_vale, :google_oidc)
     FeatureFlag.create!("google_sign_in", %{enabled: true}, authorize?: false)
 
+    # 967: the email-flow pins ride the widget token and the check
+    # answers yes (this suite is about the Google arm's states, not
+    # the form's check)
+    stub(FluxValeWeb.Turnstile, :verify, fn _token -> :ok end)
+
     on_exit(fn ->
       case original do
         nil -> Application.delete_env(:flux_vale, :google_oidc)

@@ -693,6 +693,46 @@ case System.get_env("GOOGLE_OIDC_ISSUER") do
   issuer -> config :flux_vale, :google_oidc, issuer: issuer
 end
 
+# Turnstile (#967): the email sign-in form's Cloudflare check. The
+# pair is required together in a prod-mode boot (the
+# ACCESS_GATEWAY_NAMESPACE raise shape, the #967 decision): a missing
+# secret makes siteverify reject every token, and a missing site key
+# would boot while the form refuses every visitor silently, exactly
+# the shape the boot guard exists to prevent. Test is excluded (the
+# site_analytics stance): test.exs pins the public dummy pair and a
+# stray export must not flip it. Dev: an env value overrides the
+# config default (the INSTANCES_BASE_DOMAIN stance), unset keeps
+# dev.exs's dummy pair, so a plain `mix phx.server` needs no env.
+if config_env() != :test do
+  case {config_env(), System.get_env("TURNSTILE_SITE_KEY")} do
+    {:prod, value} when value in [nil, ""] ->
+      raise ArgumentError,
+            "TURNSTILE_SITE_KEY is required in a prod-mode boot (#967). " <>
+              "Without it the sign-in form renders no widget and refuses " <>
+              "every code request"
+
+    {_env, value} when value in [nil, ""] ->
+      :ok
+
+    {_env, value} ->
+      config :flux_vale, :turnstile, site_key: value
+  end
+
+  case {config_env(), System.get_env("TURNSTILE_SECRET_KEY")} do
+    {:prod, value} when value in [nil, ""] ->
+      raise ArgumentError,
+            "TURNSTILE_SECRET_KEY is required in a prod-mode boot (#967). " <>
+              "Without it siteverify rejects every token and the sign-in " <>
+              "form refuses every code request"
+
+    {_env, value} when value in [nil, ""] ->
+      :ok
+
+    {_env, value} ->
+      config :flux_vale, :turnstile, secret_key: value
+  end
+end
+
 # TestInbox gate (#22, ADR-0003 Am. 2 / ADR-0023 Am. 3): dev/test enable
 # via their config files; staging — the same prod-mode release as prod
 # (ADR-0010) — flips this env var, and the recipient split then captures

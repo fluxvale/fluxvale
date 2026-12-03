@@ -21,6 +21,13 @@ export async function signIn(page: Page, inbox: TestInbox, email: string) {
   await waitForLiveViewJoin(page);
 
   await page.getByTestId("sign-in-email").fill(email);
+  // #967: the Turnstile wiring disables the submit button until a
+  // widget token lands and re-enables it on the callback. With the
+  // dummy sitekey the widget passes within a second or two.
+  await page.waitForFunction(() => {
+    const send = document.querySelector<HTMLButtonElement>("[data-testid='send-code']");
+    return send !== null && !send.disabled;
+  });
   await page.getByTestId("send-code").click();
 
   const code = await inbox.latestCode(email);
@@ -82,6 +89,15 @@ export async function nativeSignIn(
   await settle();
 
   await page.getByTestId("sign-in-email").fill(email);
+  // #967: the Turnstile wiring disables the submit button until a
+  // widget token lands and re-enables it on the callback, so the
+  // native POST carries a real token. Page JavaScript runs here (only
+  // the WebSocket is blocked), the dummy sitekey passes within a
+  // second or two.
+  await page.waitForFunction(() => {
+    const send = document.querySelector<HTMLButtonElement>("[data-testid='send-code']");
+    return send !== null && !send.disabled;
+  });
   await page.getByTestId("send-code").click();
   await page.waitForURL("**/sign-in/code");
   await settle();
