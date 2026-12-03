@@ -86,11 +86,9 @@ What can drift, all hand-maintained:
 ## 4. Analytics, weekly
 
 Umami tracks the public pages, live since Dec 3, 2026. PostHog covers
-the signed-in surface. Cloudflare's Web Analytics beacon is still in
-the course of being switched off. Until it is confirmed off, never add
-its pageviews to Umami's: they are two counts of the same visits.
-After it is off the site has no RUM, and field numbers come from
-Search Console (§5).
+the signed-in surface. Cloudflare's Web Analytics beacon was switched
+off on Dec 3, 2026 and verified absent from every public page. The
+site has no RUM, so field numbers come from Search Console (§5).
 
 **Umami (public surface).** Pageviews per page, entry pages, referrers
 and channels, including AI referrals (chatgpt.com, perplexity.ai,
