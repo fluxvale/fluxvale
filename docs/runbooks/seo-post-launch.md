@@ -22,10 +22,10 @@ table, then the summary block. The run must end `all PASS` with exit
 ```
 == summary (https://fluxvale.com) ==
 sitemap      1 PASS / 0 FAIL
-page        43 PASS / 0 FAIL
-og-image    43 PASS / 0 FAIL
+page         43 PASS / 0 FAIL
+og-image     43 PASS / 0 FAIL
 noindex      6 PASS / 0 FAIL
-jsonld      33 PASS / 0 FAIL
+jsonld       33 PASS / 0 FAIL
 llms-txt     1 PASS / 0 FAIL
 robots-txt   1 PASS / 0 FAIL
 inventory    0 PASS / 0 FAIL
@@ -129,7 +129,8 @@ impressions in Search Console's AI report is the AEO readout.
 
 1. Search Console clicks and impressions (7 days).
 2. Umami visitors and the top five pages, docs against catalog.
-3. The two CTA events.
+3. The two CTA events, "catalog deploy clicked" and "landing get
+   started clicked".
 4. PostHog deploys started and topped up.
 5. Search Console's Core Web Vitals report, where it has data.
 
