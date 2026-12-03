@@ -66,7 +66,7 @@ msgstr ""
 msgid "close"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:414
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:422
 #, elixir-autogen, elixir-format
 msgid "App catalog"
 msgstr ""
@@ -83,13 +83,13 @@ msgid "Browse apps"
 msgstr ""
 
 #: lib/flux_vale_web/components/layouts.ex:207
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:349
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:357
 #, elixir-autogen, elixir-format
 msgid "Dashboard"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:266
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:426
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:271
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:434
 #, elixir-autogen, elixir-format
 msgid "Developer Tools"
 msgstr ""
@@ -99,23 +99,23 @@ msgstr ""
 msgid "Footer"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:225
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:230
 #, elixir-autogen, elixir-format
 msgid "How it works"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:274
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:434
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:279
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:442
 #, elixir-autogen, elixir-format
 msgid "Media & Entertainment"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:470
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:478
 #, elixir-autogen, elixir-format
 msgid "One flat rate, no surprises"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:241
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:246
 #: lib/flux_vale_web/live/pricing_calculator_live.ex:151
 #, elixir-autogen, elixir-format
 msgid "Pick an app"
@@ -133,12 +133,12 @@ msgstr ""
 msgid "Sign in"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:493
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:501
 #, elixir-autogen, elixir-format
 msgid "Simple pricing"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:116
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:121
 #, elixir-autogen, elixir-format
 msgid "Your dashboard"
 msgstr ""
@@ -148,7 +148,7 @@ msgstr ""
 msgid "© %{year} FluxVale"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:283
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:288
 #, elixir-autogen, elixir-format
 msgid "…and more in the catalog"
 msgstr ""
@@ -159,14 +159,14 @@ msgstr ""
 msgid "Blog"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:279
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:439
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:284
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:447
 #, elixir-autogen, elixir-format
 msgid "Digital library for comics, manga, and ebooks"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:271
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:431
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:276
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:439
 #, elixir-autogen, elixir-format
 msgid "Git forge with issues, pull requests, and Actions CI"
 msgstr ""
@@ -193,8 +193,8 @@ msgstr ""
 msgid "Cost calculator"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:113
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:357
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:118
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:365
 #: lib/flux_vale_web/controllers/pricing_html/show.html.heex:74
 #, elixir-autogen, elixir-format
 msgid "Get started"
@@ -222,7 +222,7 @@ msgstr ""
 msgid "Private access gateway"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:495
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:503
 #, elixir-autogen, elixir-format
 msgid "See full pricing"
 msgstr ""
@@ -1008,7 +1008,7 @@ msgstr ""
 msgid "This version will point at %{slug}. Future deploys provision and bill %{slug} at %{rate}."
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:294
+#: lib/flux_vale_web/components/catalog_page_components.ex:296
 #: lib/flux_vale_web/live/admin_live/catalog.ex:98
 #: lib/flux_vale_web/live/admin_live/health.ex:101
 #, elixir-autogen, elixir-format
@@ -1061,7 +1061,7 @@ msgid_plural "%{dims} do not match the size. The size %{slug} provides %{compute
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:486
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:494
 #, elixir-autogen, elixir-format
 msgid "Compute starts at %{rate}/mo plus per-GB storage, billed hourly while running"
 msgstr ""
@@ -2236,7 +2236,7 @@ msgstr ""
 msgid "%{count} stopped"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:789
+#: lib/flux_vale_web/components/catalog_page_components.ex:793
 #, elixir-autogen, elixir-format
 msgid "%{count}d ago"
 msgstr ""
@@ -2261,17 +2261,17 @@ msgstr ""
 msgid "%{storage} GB storage"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:770
+#: lib/flux_vale_web/components/catalog_page_components.ex:774
 #, elixir-autogen, elixir-format
 msgid "An alternative to %{lead} and %{last}."
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:761
+#: lib/flux_vale_web/components/catalog_page_components.ex:765
 #, elixir-autogen, elixir-format
 msgid "An alternative to %{name}."
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:764
+#: lib/flux_vale_web/components/catalog_page_components.ex:768
 #, elixir-autogen, elixir-format
 msgid "An alternative to %{one} and %{two}."
 msgstr ""
@@ -2291,7 +2291,7 @@ msgstr ""
 msgid "Back to orgs"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:331
+#: lib/flux_vale_web/components/catalog_page_components.ex:333
 #, elixir-autogen, elixir-format
 msgid "Backups"
 msgstr ""
@@ -2318,7 +2318,7 @@ msgstr ""
 msgid "Created"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:256
+#: lib/flux_vale_web/components/catalog_page_components.ex:258
 #: lib/flux_vale_web/components/catalog_page_content.ex:157
 #, elixir-autogen, elixir-format
 msgid "Deploy %{name}"
@@ -2335,7 +2335,7 @@ msgstr ""
 msgid "Every org with a wallet, and its wallet state. Open an org for its instances."
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:343
+#: lib/flux_vale_web/components/catalog_page_components.ex:345
 #, elixir-autogen, elixir-format
 msgid "File access"
 msgstr ""
@@ -2371,7 +2371,7 @@ msgstr ""
 msgid "Managed %{name}, ready in minutes."
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:260
+#: lib/flux_vale_web/components/catalog_page_components.ex:262
 #, elixir-autogen, elixir-format
 msgid "Monthly equivalent, billed hourly. Storage bills while stopped. VAT is added to top-ups for EU customers."
 msgstr ""
@@ -2416,7 +2416,7 @@ msgstr ""
 msgid "Nothing has been deployed from this org."
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:326
+#: lib/flux_vale_web/components/catalog_page_components.ex:328
 #, elixir-autogen, elixir-format
 msgid "Nuremberg, EU"
 msgstr ""
@@ -2427,17 +2427,17 @@ msgstr ""
 msgid "Open wallet"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:338
+#: lib/flux_vale_web/components/catalog_page_components.ex:340
 #, elixir-autogen, elixir-format
 msgid "Pocket ID"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:325
+#: lib/flux_vale_web/components/catalog_page_components.ex:327
 #, elixir-autogen, elixir-format
 msgid "Region"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:337
+#: lib/flux_vale_web/components/catalog_page_components.ex:339
 #, elixir-autogen, elixir-format
 msgid "SSO"
 msgstr ""
@@ -2487,12 +2487,12 @@ msgstr ""
 msgid "The balance and its state. The ledger lives in Wallets and billing."
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:306
+#: lib/flux_vale_web/components/catalog_page_components.ex:308
 #, elixir-autogen, elixir-format
 msgid "Updated"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:317
+#: lib/flux_vale_web/components/catalog_page_components.ex:319
 #, elixir-autogen, elixir-format
 msgid "Wakes in"
 msgstr ""
@@ -2513,7 +2513,7 @@ msgstr ""
 msgid "Wallet since %{date}"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:344
+#: lib/flux_vale_web/components/catalog_page_components.ex:346
 #, elixir-autogen, elixir-format
 msgid "WebDAV"
 msgstr ""
@@ -2523,7 +2523,7 @@ msgstr ""
 msgid "Worth knowing"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:332
+#: lib/flux_vale_web/components/catalog_page_components.ex:334
 #, elixir-autogen, elixir-format
 msgid "Your S3 bucket"
 msgstr ""
@@ -2538,12 +2538,12 @@ msgstr ""
 msgid "billed hourly from your wallet"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:787
+#: lib/flux_vale_web/components/catalog_page_components.ex:791
 #, elixir-autogen, elixir-format
 msgid "today"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:788
+#: lib/flux_vale_web/components/catalog_page_components.ex:792
 #, elixir-autogen, elixir-format
 msgid "yesterday"
 msgstr ""
@@ -2772,7 +2772,7 @@ msgstr ""
 msgid "per month, billed while connected. Suspended or removed, nothing accrues."
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:546
+#: lib/flux_vale_web/components/catalog_page_components.ex:548
 #, elixir-autogen, elixir-format
 msgid "About %{name} and FluxVale"
 msgstr ""
@@ -2797,15 +2797,15 @@ msgstr ""
 msgid "Backups to your own bucket"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:480
+#: lib/flux_vale_web/components/catalog_page_components.ex:482
 #, elixir-autogen, elixir-format
 msgid "Benefits of hosting %{name} on FluxVale"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:738
+#: lib/flux_vale_web/components/catalog_page_components.ex:742
 #: lib/flux_vale_web/components/catalog_page_content.ex:158
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:119
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:444
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:124
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:452
 #, elixir-autogen, elixir-format
 msgid "Browse the catalog"
 msgstr ""
@@ -2846,7 +2846,7 @@ msgid "Everything runs in Nuremberg, EU. More regions are planned."
 msgstr ""
 
 #: lib/flux_vale_web/components/catalog_page_components.ex:144
-#: lib/flux_vale_web/components/catalog_page_components.ex:534
+#: lib/flux_vale_web/components/catalog_page_components.ex:536
 #, elixir-autogen, elixir-format
 msgid "FAQ"
 msgstr ""
@@ -2861,17 +2861,17 @@ msgstr ""
 msgid "Free HTTPS, your own domain"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:535
+#: lib/flux_vale_web/components/catalog_page_components.ex:537
 #, elixir-autogen, elixir-format
 msgid "Frequently asked questions"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:714
+#: lib/flux_vale_web/components/catalog_page_components.ex:718
 #, elixir-autogen, elixir-format
 msgid "From %{rate}/mo plus storage"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:497
+#: lib/flux_vale_web/components/catalog_page_components.ex:499
 #, elixir-autogen, elixir-format
 msgid "How FluxVale works"
 msgstr ""
@@ -2961,17 +2961,17 @@ msgstr ""
 msgid "SSO with Pocket ID"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:539
+#: lib/flux_vale_web/components/catalog_page_components.ex:541
 #, elixir-autogen, elixir-format
 msgid "Setting up %{name}"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:582
+#: lib/flux_vale_web/components/catalog_page_components.ex:584
 #, elixir-autogen, elixir-format
 msgid "Similar apps"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:583
+#: lib/flux_vale_web/components/catalog_page_components.ex:585
 #, elixir-autogen, elixir-format
 msgid "Similar apps on FluxVale"
 msgstr ""
@@ -2986,7 +2986,7 @@ msgstr ""
 msgid "Starts at %{rate}/mo at the recommended size, billed hourly from your wallet. Storage bills per GB and keeps billing while the app sleeps."
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:742
+#: lib/flux_vale_web/components/catalog_page_components.ex:746
 #, elixir-autogen, elixir-format
 msgid "The whole catalog on one page."
 msgstr ""
@@ -3016,7 +3016,7 @@ msgstr ""
 msgid "Who owns the data I keep on FluxVale?"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:478
+#: lib/flux_vale_web/components/catalog_page_components.ex:480
 #, elixir-autogen, elixir-format
 msgid "Why FluxVale"
 msgstr ""
@@ -3041,22 +3041,22 @@ msgstr ""
 msgid "Your data stays yours"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:372
+#: lib/flux_vale_web/components/catalog_page_components.ex:374
 #, elixir-autogen, elixir-format
 msgid "%{name} in action"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:425
+#: lib/flux_vale_web/components/catalog_page_components.ex:427
 #, elixir-autogen, elixir-format
 msgid "Features"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:371
+#: lib/flux_vale_web/components/catalog_page_components.ex:373
 #, elixir-autogen, elixir-format
 msgid "In action"
 msgstr ""
 
-#: lib/flux_vale_web/components/catalog_page_components.ex:426
+#: lib/flux_vale_web/components/catalog_page_components.ex:428
 #, elixir-autogen, elixir-format
 msgid "What you can do with %{name}"
 msgstr ""
@@ -3913,104 +3913,104 @@ msgstr ""
 msgid "Agents"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:296
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:301
 #, elixir-autogen, elixir-format
 msgid "Ask for the app"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:401
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:409
 #, elixir-autogen, elixir-format
 msgid "CLI guide"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:394
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:402
 #, elixir-autogen, elixir-format
 msgid "FluxVale CLI"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:259
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:310
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:264
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:315
 #, elixir-autogen, elixir-format
 msgid "FluxVale runs it"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:367
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:375
 #, elixir-autogen, elixir-format
 msgid "For your agent"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:385
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:393
 #, elixir-autogen, elixir-format
 msgid "Instances, backups, gateways, and custom domains as resources. The provider is on the Terraform and OpenTofu registries."
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:305
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:310
 #, elixir-autogen, elixir-format
 msgid "It deploys the app and hands you the URL."
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:368
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:376
 #, elixir-autogen, elixir-format
 msgid "MCP server"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:396
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:404
 #, elixir-autogen, elixir-format
 msgid "One self-contained binary. Deploy, back up, check the wallet from the terminal."
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:390
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:398
 #, elixir-autogen, elixir-format
 msgid "Provider guide"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:285
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:290
 #, elixir-autogen, elixir-format
 msgid "See the catalog"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:324
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:376
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:329
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:384
 #, elixir-autogen, elixir-format
 msgid "Set up your agent"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:298
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:303
 #, elixir-autogen, elixir-format
 msgid "Tell your agent what you need. It picks the app from the catalog."
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:383
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:391
 #, elixir-autogen, elixir-format
 msgid "Terraform provider"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:303
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:308
 #, elixir-autogen, elixir-format
 msgid "The agent deploys"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:335
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:340
 #, elixir-autogen, elixir-format
 msgid "Ways in"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:243
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:248
 #, elixir-autogen, elixir-format
 msgid "Choose from a curated catalog of open source applications, ready to run."
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:318
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:323
 #, elixir-autogen, elixir-format
 msgid "Claude Code, Cursor, VS Code, or any MCP client."
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:250
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:255
 #, elixir-autogen, elixir-format
 msgid "Deploy"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:419
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:427
 #, elixir-autogen, elixir-format
 msgid "Every app is ready to deploy. Browse the catalog yourself, or let your agent pick."
 msgstr ""
@@ -4020,12 +4020,12 @@ msgstr ""
 msgid "FluxVale, deploy open source apps from the dashboard or an agent"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:348
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:356
 #, elixir-autogen, elixir-format
 msgid "For you"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:125
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:130
 #, elixir-autogen, elixir-format
 msgid "Have an agent? Set it up"
 msgstr ""
@@ -4035,7 +4035,7 @@ msgstr ""
 msgid "Managed open source apps"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:252
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:257
 #, elixir-autogen, elixir-format
 msgid "One guided flow from app to live URL. No YAML, no servers to babysit."
 msgstr ""
@@ -4045,22 +4045,22 @@ msgstr ""
 msgid "Open source apps, running in minutes."
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:358
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:366
 #, elixir-autogen, elixir-format
 msgid "Open the dashboard"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:230
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:235
 #, elixir-autogen, elixir-format
 msgid "Pick an app yourself, or hand it to your agent. FluxVale runs it either way."
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:351
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:359
 #, elixir-autogen, elixir-format
 msgid "Pick an app, deploy it, and manage it from the panel. The wallet, backups, and access live there too."
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:416
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:424
 #, elixir-autogen, elixir-format
 msgid "Pick an app. It's running in minutes."
 msgstr ""
@@ -4070,37 +4070,37 @@ msgstr ""
 msgid "Pick an open source app from the catalog and deploy it in minutes. Or hand it to your agent from Claude Code, Cursor, VS Code, or any MCP client. FluxVale keeps it running."
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:370
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:378
 #, elixir-autogen, elixir-format
 msgid "Point Claude Code, Cursor, VS Code, or any MCP client at FluxVale. OAuth clients connect with the URL and one approval. Clients without OAuth use a scoped token."
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:478
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:486
 #, elixir-autogen, elixir-format
 msgid "Prices follow the resources an app gets, not the app itself. Your agent can check the price before it deploys. New accounts start with a welcome credit. Top up when you're ready."
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:312
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:317
 #, elixir-autogen, elixir-format
 msgid "Same platform. Same updates, backups, and private access."
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:227
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:232
 #, elixir-autogen, elixir-format
 msgid "Two ways to a running app"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:261
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:266
 #, elixir-autogen, elixir-format
 msgid "Updates and monitoring are on us. Your data stays yours."
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:337
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:342
 #, elixir-autogen, elixir-format
 msgid "Use the dashboard, or hand it to your agent. Terraform and the CLI are there for code."
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:209
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:214
 #, elixir-autogen, elixir-format
 msgid "A preview of the dashboard with several apps running, not a screenshot."
 msgstr ""
@@ -4175,17 +4175,17 @@ msgstr ""
 msgid "The wallet gates are waived for this org. Private access, backups, and deploys are unlocked at any balance. No money moved."
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:462
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:470
 #, elixir-autogen, elixir-format
 msgid "Every app runs on infrastructure we manage for you. Updates, TLS, backups, and monitoring are included."
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:237
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:242
 #, elixir-autogen, elixir-format
 msgid "From the dashboard"
 msgstr ""
 
-#: lib/flux_vale_web/controllers/page_html/home.html.heex:292
+#: lib/flux_vale_web/controllers/page_html/home.html.heex:297
 #, elixir-autogen, elixir-format
 msgid "From your agent"
 msgstr ""

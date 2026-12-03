@@ -510,6 +510,19 @@ defmodule FluxValeWeb.CatalogControllerTest do
       assert html =~ ~s(data-testid="cta-browse")
     end
 
+    # #962: the sign-up hand-off is captured on the click itself. Both
+    # deploy CTAs (pricing card and closing) carry the Umami event pair,
+    # inert until Umami is configured in production.
+    test "both deploy CTAs carry the Umami click event with the app slug", %{conn: conn} do
+      version = InstanceFixtures.app_version!()
+      app = Ash.load!(version, :app, authorize?: false).app
+
+      html = html_response(get(conn, ~p"/catalog/#{app.slug}"), 200)
+
+      assert length(Regex.scan(~r/data-umami-event="catalog deploy clicked"/, html)) == 2
+      assert length(Regex.scan(~r/data-umami-event-app="#{app.slug}"/, html)) == 2
+    end
+
     # S3's done-when (plan §10): a bare app — no curated content, no
     # declarations, a fixture rate — renders the hero plus four
     # complete generated sections. No empty state, nothing missing.

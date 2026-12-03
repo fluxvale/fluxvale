@@ -368,4 +368,44 @@ defmodule FluxValeWeb.Components.CatalogPageComponentsTest do
       refute authed =~ ~s(href="/catalog")
     end
   end
+
+  # #962: the sign-up hand-off is invisible today (the click lands on an
+  # auth-gated route that redirects to sign-in), so the intent is captured
+  # on the click itself. Umami reads the data-umami-event pair, HTML
+  # attributes only, inert until Umami is configured in production.
+  describe "the deploy CTAs' Umami click event" do
+    defp version do
+      %{
+        version: "1.2.3",
+        recommended_size: %{monthly_cents: 335},
+        default_cpu_cores: 0.5,
+        default_memory_mb: 512,
+        default_storage_gb: 10,
+        oidc_callback_path: nil,
+        oidc_wiring: nil
+      }
+    end
+
+    test "the pricing card's deploy CTA carries the event and the app slug" do
+      html =
+        render_component(&CatalogPageComponents.pricing_card/1, %{
+          app: %{slug: "kavita", name: "Kavita", file_access: false},
+          newest_version: version()
+        })
+
+      assert html =~ ~s(data-umami-event="catalog deploy clicked")
+      assert html =~ ~s(data-umami-event-app="kavita")
+    end
+
+    test "the closing CTA's deploy button carries the event and the app slug" do
+      html =
+        render_component(&CatalogPageComponents.closing_cta/1, %{
+          app: %{slug: "forgejo", name: "Forgejo"},
+          newest_version: version()
+        })
+
+      assert html =~ ~s(data-umami-event="catalog deploy clicked")
+      assert html =~ ~s(data-umami-event-app="forgejo")
+    end
+  end
 end

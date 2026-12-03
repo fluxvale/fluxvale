@@ -563,4 +563,27 @@ defmodule FluxValeWeb.PageControllerTest do
     assert html =~ ~s(data-testid="dashboard-balance")
     refute html =~ "ld-json-organization"
   end
+
+  # #962: the sign-up hand-off is captured on the click itself. Both
+  # "Get started" links (the hero button and the dashboard way card)
+  # carry the Umami event, inert until Umami is configured in production.
+  test "GET / carries the Umami get-started event on both sign-up CTAs (#962)", %{conn: conn} do
+    html = html_response(get(conn, ~p"/"), 200)
+
+    assert length(Regex.scan(~r/data-umami-event="landing get started clicked"/, html)) == 2
+  end
+
+  # The way card's label swaps with the session ("Open the dashboard",
+  # target the dashboard), so the event attribute must drop with it. A
+  # signed-in dashboard click is not get-started intent.
+  test "GET /about signed-in drops the get-started event from the way card (#962)", %{
+    conn: conn
+  } do
+    {_user, session_conn} = SessionHelpers.user_with_session(conn)
+
+    html = html_response(get(session_conn, ~p"/about"), 200)
+
+    assert html =~ ~s(Your dashboard)
+    refute html =~ ~s(data-umami-event="landing get started clicked")
+  end
 end
