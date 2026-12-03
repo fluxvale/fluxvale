@@ -5,8 +5,8 @@
 #
 #   scripts/seo-audit.sh [origin]      # default: https://fluxvale.com
 #
-# grep/sed/awk/od/curl only — no jq, no Node. Exit 1 on any FAIL, 0 on
-# all-PASS; a broken fetch reads as a FAIL, never as a pass.
+# grep/sed/awk/od/tr/head/wc/comm/sort/mktemp/curl only — no jq, no
+# Node. Exit 1 on any FAIL, 0 on all-PASS.
 #
 # Checks:
 #   1. /sitemap.xml equals the discovered indexable set, both directions
@@ -20,8 +20,9 @@
 #      served file, one verdict per URL, first failure wins: exactly
 #      one tag, absolute on the origin, og:image:width/height present
 #      and equal to the real dimensions, the file answering 200 with an
-#      image content type, PNG dimensions read from the IHDR header (a
-#      24-byte range fetch, parsed with od). Cards (/images/og/* and
+#      image content type at a determinable byte size, PNG dimensions
+#      read from the IHDR header (a 24-byte range fetch, the bytes
+#      parsed with od and bash arithmetic). Cards (/images/og/* and
 #      the site default) are 1200x630 and at most 300 KB, catalog
 #      screenshots (/images/catalog/*) at least 1200 wide and at most
 #      1 MB. The site default is a FAIL on /, /about, /pricing,
@@ -53,9 +54,14 @@
 #      operator's AI-crawler policy changes independently of this repo,
 #      and this audit must stay green either way.
 #
-# A broken fetch reads as a FAIL, never as a pass — transport failures
-# (curl's exit code, e.g. a truncated body behind a received 200)
-# included; fetch/1 exposes the exit and every caller rejects it.
+# The HTTP status is the live signal: a non-200 reads as a FAIL. A
+# transport exit from curl inside fetch() is NOT seen by its callers
+# today, every call site reads fetch() through a command substitution,
+# so a truncated 200 passes there. Known gap, the full repair is a
+# follow-up to the launch pass (#962). The og:image checks carry their
+# own transport arm instead: resolve_image runs in the current shell,
+# reads curl's exit itself, and a dead image fetch fails the URL that
+# serves it.
 #
 # The indexable set is discovered from the site itself: the hardcoded
 # static routes (sourced from the router) plus app/post/feedback/docs
@@ -257,16 +263,19 @@ og_image_class() {
 
 # PNG dimensions from a 24-byte head: the 8-byte signature, the chunk
 # type at bytes 12..15, big-endian width and height at bytes 16..23.
-# Echoes "W H", fails on anything that is not a PNG head.
+# The numbers are parsed from the hex bytes with bash arithmetic, so
+# byte order stays explicit and no GNU-only od flag is needed. Echoes
+# "W H", fails on anything that is not a PNG head.
 png_ihdr_dims() {
-  local sig chunk
+  local sig chunk hex
 
   sig="$(od -An -tx1 -N8 "$1" | tr -d ' \n')"
   chunk="$(od -An -tx1 -j12 -N4 "$1" | tr -d ' \n')"
   if [ "$sig" != "89504e470d0a1a0a" ] || [ "$chunk" != "49484452" ]; then
     return 1
   fi
-  od -An -tu4 -j16 -N8 --endian=big "$1"
+  hex="$(od -An -tx1 -j16 -N8 "$1" | tr -d ' \n')"
+  printf '%d %d' "$(( 16#${hex:0:8} ))" "$(( 16#${hex:8:8} ))"
 }
 
 # One fetch per unique image path, cached in IMG_CACHE: a HEAD for the
@@ -316,13 +325,19 @@ resolve_image() {
   fi
 
   # The real size: the HEAD's content-length, else the range fetch's
-  # Content-Range total.
+  # Content-Range total. Either may be absent, empty means the size is
+  # unknown and the og-image verdict fails the URL for it.
   if [ -z "$cl" ] && [ -n "$w" ] && [ -s "$work/img24.hdr" ]; then
-    cl="$(grep -i '^content-range:' "$work/img24.hdr" | head -n1 | sed 's#^.*/##' | tr -d '\r')"
+    cl="$(grep -i '^content-range:' "$work/img24.hdr" | head -n1 | sed 's#^.*/##' | tr -d '\r' || true)"
     case "$cl" in
       '' | *[!0-9]*) cl="" ;;
     esac
   fi
+
+  # Consume the exit here, in the shell that read it: a stale nonzero
+  # would leak into the callers' transport checks after this row and
+  # fabricate failures in every later check.
+  CURL_FAIL=0
 
   IMG_CACHE[$img]="$st|$ct|$cl|$w|$h"
 }
@@ -524,6 +539,8 @@ while IFS= read -r path; do
       og_img_verdict="$path | og:image $img_path content type ${img_ct:-none}, expected image/*"
     elif [ "$img_ct" = "image/png" ] && [ -z "$img_w" ]; then
       og_img_verdict="$path | og:image $img_path PNG dimensions unreadable (no IHDR)"
+    elif [ -z "$img_size" ]; then
+      og_img_verdict="$path | og:image $img_path size unknown (no content-length, no content-range)"
     fi
   fi
 
@@ -544,16 +561,16 @@ while IFS= read -r path; do
       if [ -z "$og_img_verdict" ] && { [ "$img_w" != "1200" ] || [ "$img_h" != "630" ]; }; then
         og_img_verdict="$path | og:image $img_path is ${img_w:-?}x${img_h:-?}, a card is 1200x630"
       fi
-      if [ -z "$og_img_verdict" ] && { [ -z "$img_size" ] || [ "$img_size" -gt 307200 ]; }; then
-        og_img_verdict="$path | og:image $img_path is ${img_size:-unknown} bytes, a card is at most 300 KB"
+      if [ -z "$og_img_verdict" ] && [ "$img_size" -gt 307200 ]; then
+        og_img_verdict="$path | og:image $img_path is $img_size bytes, a card is at most 300 KB"
       fi
       ;;
     catalog)
       if [ -z "$og_img_verdict" ] && { [ -z "$img_w" ] || [ "$img_w" -lt 1200 ]; }; then
         og_img_verdict="$path | og:image $img_path is ${img_w:-unknown} wide, a screenshot is at least 1200 wide"
       fi
-      if [ -z "$og_img_verdict" ] && { [ -z "$img_size" ] || [ "$img_size" -gt 1048576 ]; }; then
-        og_img_verdict="$path | og:image $img_path is ${img_size:-unknown} bytes, a screenshot is at most 1 MB"
+      if [ -z "$og_img_verdict" ] && [ "$img_size" -gt 1048576 ]; then
+        og_img_verdict="$path | og:image $img_path is $img_size bytes, a screenshot is at most 1 MB"
       fi
       ;;
   esac
