@@ -281,13 +281,15 @@ png_ihdr_dims() {
 
 # One fetch per unique image path, cached in IMG_CACHE: a HEAD for the
 # status, content type and real byte size, plus a 24-byte range fetch
-# for a PNG's IHDR dimensions. The cache entry reads
-# status|type|size|width|height, with empty fields where the fetch or
-# the format gave nothing. Runs in the current shell on purpose: the
-# cache must survive the row loop, a command substitution would fork
-# it away and re-fetch per row.
+# for every image (it proves the file itself is served), with a PNG's
+# IHDR dimensions parsed from those bytes. The cache entry reads
+# status|type|size|width|height|rangefail|headfail, with empty fields
+# where the fetch or the format gave nothing and the two failure
+# fields carrying curl's exit or the odd HTTP status. Runs in the
+# current shell on purpose: the cache must survive the row loop, a
+# command substitution would fork it away and re-fetch per row.
 resolve_image() {
-  local img="$1" url st ct cl w h dims range_code range_fail
+  local img="$1" url st ct cl w h dims range_code range_fail head_fail
 
   url="$ORIGIN$img"
   if [ -n "${IMG_CACHE[$img]:-}" ]; then
@@ -298,33 +300,40 @@ resolve_image() {
 
   CURL_FAIL=0
   st="000"
+  head_fail=""
   st="$(curl -sS --max-time 30 -I -D "$work/img.hdr" -o /dev/null \
     -w '%{http_code}' "$url" 2>"$work/img.err")" || CURL_FAIL=$?
+  if [ "$CURL_FAIL" != "0" ]; then
+    # curl can print a status line and still fail the transfer when
+    # the header block is truncated, keep the exit for the verdict.
+    head_fail="$CURL_FAIL"
+  fi
 
   ct="$(grep -i '^content-type:' "$work/img.hdr" | head -n1 | sed 's/^[^:]*:[[:space:]]*//' | tr -d '\r' || true)"
   cl="$(grep -i '^content-length:' "$work/img.hdr" | head -n1 | sed 's/^[^:]*:[[:space:]]*//' | tr -d '\r' || true)"
-  # The byte math downstream needs a plain number or nothing.
+  # The byte math downstream needs a plain decimal number or nothing,
+  # a leading zero would read as octal arithmetic.
   case "$cl" in
     '' | *[!0-9]*) cl="" ;;
+    *) cl=$(( 10#$cl )) ;;
   esac
 
-  # Real dimensions only where the format carries them. The server may
-  # ignore the range and answer 200 with the whole body. The first 24
-  # bytes are identical either way.
+  # The range fetch runs for every image: a 206 or 200 proves the file
+  # itself is served, and for a PNG the first 24 bytes carry the IHDR
+  # dimensions. The server may ignore the range and answer 200 with
+  # the whole body, the first 24 bytes are identical either way.
   w=""
   h=""
   range_fail=""
-  if [ "$CURL_FAIL" = "0" ] && [ "$st" = "200" ] && [ "$ct" = "image/png" ]; then
+  if [ "$CURL_FAIL" = "0" ] && [ "$st" = "200" ]; then
     CURL_FAIL=0
     range_code="$(curl -sS --max-time 30 -r 0-23 -D "$work/img24.hdr" -o "$work/img24.bin" \
       -w '%{http_code}' "$url" 2>"$work/img.err")" || CURL_FAIL=$?
     if [ "$CURL_FAIL" != "0" ]; then
-      # The head was healthy, the 24-byte read died at the transport
-      # level. Kept apart from a bad IHDR, the verdicts name the
-      # different causes.
-      range_fail="$CURL_FAIL"
-    elif { [ "$range_code" = "206" ] || [ "$range_code" = "200" ]; } \
-      && [ "$(wc -c <"$work/img24.bin")" -ge 24 ]; then
+      range_fail="exit $CURL_FAIL"
+    elif [ "$range_code" != "206" ] && [ "$range_code" != "200" ]; then
+      range_fail="http $range_code"
+    elif [ "$ct" = "image/png" ] && [ "$(wc -c <"$work/img24.bin")" -ge 24 ]; then
       if dims="$(png_ihdr_dims "$work/img24.bin")"; then
         read -r w h <<<"$dims"
       fi
@@ -334,10 +343,11 @@ resolve_image() {
   # The real size: the HEAD's content-length, else the range fetch's
   # Content-Range total. Either may be absent, empty means the size is
   # unknown and the og-image verdict fails the URL for it.
-  if [ -z "$cl" ] && [ -n "$w" ] && [ -s "$work/img24.hdr" ]; then
+  if [ -z "$cl" ] && [ -z "$range_fail" ] && [ -s "$work/img24.hdr" ]; then
     cl="$(grep -i '^content-range:' "$work/img24.hdr" | head -n1 | sed 's#^.*/##' | tr -d '\r' || true)"
     case "$cl" in
       '' | *[!0-9]*) cl="" ;;
+      *) cl=$(( 10#$cl )) ;;
     esac
   fi
 
@@ -346,7 +356,7 @@ resolve_image() {
   # fabricate failures in every later check.
   CURL_FAIL=0
 
-  IMG_CACHE[$img]="$st|$ct|$cl|$w|$h|$range_fail"
+  IMG_CACHE[$img]="$st|$ct|$cl|$w|$h|$range_fail|$head_fail"
 }
 
 echo "== seo-audit: $ORIGIN =="
@@ -506,6 +516,7 @@ while IFS= read -r path; do
   img_w=""
   img_h=""
   img_range_fail=""
+  img_head_fail=""
   og_img_display="-"
   if [ "$og_img_count" -ne 1 ]; then
     og_img_verdict="$path | og:image count $og_img_count, expected exactly 1"
@@ -516,9 +527,11 @@ while IFS= read -r path; do
     esac
   fi
 
-  # A query string never changes which file a static origin serves,
-  # strip it before the path is compared or classified.
+  # A query string or fragment never changes which file a static
+  # origin serves, strip both before the path is compared or
+  # classified.
   img_path="${img_path%%\?*}"
+  img_path="${img_path%%#*}"
 
   if [ -z "$og_img_verdict" ] && ! default_og_allowed "$path" \
     && [ "$img_path" = "$DEFAULT_OG_IMAGE" ]; then
@@ -533,7 +546,7 @@ while IFS= read -r path; do
 
   if [ -n "$img_path" ]; then
     resolve_image "$img_path"
-    IFS='|' read -r img_st img_ct img_size img_w img_h img_range_fail <<<"${IMG_CACHE[$img_path]}"
+    IFS='|' read -r img_st img_ct img_size img_w img_h img_range_fail img_head_fail <<<"${IMG_CACHE[$img_path]}"
 
     og_img_display="${img_path#/}"
     if [ -n "$img_w" ] && [ -n "$img_h" ]; then
@@ -547,14 +560,21 @@ while IFS= read -r path; do
   if [ -z "$og_img_verdict" ]; then
     if [ "$img_st" != "200" ]; then
       og_img_verdict="$path | og:image $img_path answered HTTP $img_st, expected 200"
+    elif [ -n "$img_head_fail" ]; then
+      og_img_verdict="$path | og:image $img_path head fetch incomplete, curl exit $img_head_fail"
+    elif [ -n "$img_range_fail" ]; then
+      case "$img_range_fail" in
+        exit\ *)
+          og_img_verdict="$path | og:image $img_path range fetch failed, curl exit ${img_range_fail#exit }"
+          ;;
+        *)
+          og_img_verdict="$path | og:image $img_path range fetch answered ${img_range_fail#http }, expected 206 or 200"
+          ;;
+      esac
     elif ! printf '%s' "$img_ct" | grep -q '^image/'; then
       og_img_verdict="$path | og:image $img_path content type ${img_ct:-none}, expected image/*"
     elif [ "$img_ct" = "image/png" ] && [ -z "$img_w" ]; then
-      if [ -n "$img_range_fail" ]; then
-        og_img_verdict="$path | og:image $img_path range fetch failed, curl exit $img_range_fail"
-      else
-        og_img_verdict="$path | og:image $img_path PNG dimensions unreadable (no IHDR)"
-      fi
+      og_img_verdict="$path | og:image $img_path PNG dimensions unreadable (no IHDR)"
     elif [ -z "$img_size" ]; then
       og_img_verdict="$path | og:image $img_path size unknown (no content-length, no content-range)"
     fi
@@ -748,10 +768,17 @@ else
   # Docs parity: the /docs/<section>/<slug>.md links in /llms.txt,
   # with .md stripped, must equal the sitemap's page-level docs URLs,
   # both directions. Both files read one loader, so a mismatch means
-  # one of them drifted.
-  grep -oE "$ORIGIN/docs/[^/) ]+/[^/) ]+\.md" "$work/llms.body" \
-    | sed -e "s#^$ORIGIN##" -e 's#\.md$##' | sort -u >"$work/llms_docs.txt" || true
-  # sitemap_paths.txt already holds origin-stripped paths.
+  # one of them drifted. The whole link target must end in .md (a
+  # .md.bak link is not a docs page link) and the origin meets the
+  # regexes escaped, so no dot in it can widen the match.
+  origin_re="$(printf '%s\n' "$ORIGIN" | sed 's/[][\/.^$*+?{}()|-]/\\&/g')"
+  grep -oE "$origin_re/docs/[^/) ]+/[^/) ]+" "$work/llms.body" \
+    | sed "s#^$origin_re##" \
+    | grep -E '\.md$' \
+    | sed 's#\.md$##' \
+    | sort -u >"$work/llms_docs.txt" || true
+  # sitemap_paths.txt already holds origin-stripped paths, no origin
+  # to escape there.
   grep -E "^/docs/[^/]+/[^/]+$" "$work/sitemap_paths.txt" \
     | sort -u >"$work/sitemap_docs.txt" || true
 
