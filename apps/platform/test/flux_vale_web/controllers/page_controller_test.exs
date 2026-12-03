@@ -370,6 +370,21 @@ defmodule FluxValeWeb.PageControllerTest do
     assert html =~ ~s(property="og:url" content="https://fluxvale.com/")
   end
 
+  # #962: / and /about share the landing, so both declare the home card
+  # with the card geometry and the description as the alt.
+  test "GET / and /about declare the home card (#962)", %{conn: conn} do
+    for path <- [~p"/", ~p"/about"] do
+      html = html_response(get(conn, path), 200)
+
+      assert html =~ ~s(property="og:image" content="https://fluxvale.com/images/og/home.png">)
+      assert html =~ ~s(property="og:image:width" content="1200">)
+      assert html =~ ~s(property="og:image:height" content="630">)
+
+      assert html =~
+               ~s(property="og:image:alt" content="Pick an open source app from the catalog and deploy it in minutes. Or hand it to your agent from Claude Code, Cursor, VS Code, or any MCP client. FluxVale keeps it running.">)
+    end
+  end
+
   test "GET /about for a signed-in visitor keeps the landing, swaps the chrome", %{conn: conn} do
     {user, session_conn} = SessionHelpers.user_with_session(conn)
 

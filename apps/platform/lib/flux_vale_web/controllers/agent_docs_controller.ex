@@ -18,6 +18,14 @@ defmodule FluxValeWeb.AgentDocsController do
   alias FluxValeWeb.ReturnPath
   alias FluxValeWeb.Seo
 
+  # The agents guide's card (#962) — declared once, read by the
+  # og-images contract test.
+  @og_image "/images/og/docs-agents.png"
+
+  @doc "The agents guide card's path (#962)."
+  @spec og_image() :: String.t()
+  def og_image, do: @og_image
+
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, _params) do
     Docs.maybe_hot_reload()
@@ -26,6 +34,7 @@ defmodule FluxValeWeb.AgentDocsController do
     |> assign(:page_title, "Set up with your agent · FluxVale Docs")
     |> assign(:page_description, "One prompt that finishes a FluxVale setup over MCP.")
     |> assign(:canonical_path, "/docs/agents")
+    |> assign(:og_image_path, @og_image)
     |> assign(:sections, Docs.sections_with_pages())
     |> assign(:sign_in_path, ReturnPath.sign_in_path(~p"/agent"))
     |> assign(

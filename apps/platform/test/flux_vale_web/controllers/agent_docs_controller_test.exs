@@ -184,4 +184,19 @@ defmodule FluxValeWeb.AgentDocsControllerTest do
              }
            ] = data["itemListElement"]
   end
+
+  # #962: the agents card — its own card in the docs family, the page
+  # description as the alt.
+  test "declares the agents card with the card geometry", %{conn: conn} do
+    html = html_response(get(conn, ~p"/docs/agents"), 200)
+
+    assert html =~
+             ~s(property="og:image" content="https://fluxvale.com/images/og/docs-agents.png">)
+
+    assert html =~ ~s(property="og:image:width" content="1200">)
+    assert html =~ ~s(property="og:image:height" content="630">)
+
+    assert html =~
+             ~s(property="og:image:alt" content="One prompt that finishes a FluxVale setup over MCP.">)
+  end
 end

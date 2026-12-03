@@ -137,7 +137,14 @@ defmodule FluxValeWeb.CatalogControllerTest do
 
       assert html =~ ~s(rel="canonical" href="https://fluxvale.com/catalog")
       assert html =~ ~s(property="og:title" content="App catalog · FluxVale")
-      assert html =~ "https://fluxvale.com/images/og-default.png"
+      # The index card (#962) — not the default image.
+      assert html =~ ~s(property="og:image" content="https://fluxvale.com/images/og/catalog.png">)
+      assert html =~ ~s(property="og:image:width" content="1200">)
+      assert html =~ ~s(property="og:image:height" content="630">)
+
+      assert html =~
+               ~s(property="og:image:alt" content="A curated catalog of open source apps, ready to run in minutes.">)
+
       assert html =~ ~s(name="twitter:card" content="summary_large_image")
     end
 
@@ -651,6 +658,18 @@ defmodule FluxValeWeb.CatalogControllerTest do
       assert html =~ "In action"
       assert html =~ "#{app.name} in action"
       assert html =~ "The real interface, captured from a running instance."
+
+      # The share card (#962): the first screenshot rides the head with
+      # its own alt and the pinned screenshot geometry.
+      assert html =~
+               ~s(property="og:image" content="https://fluxvale.com/images/catalog/#{app.slug}/repository-list.webp">)
+
+      assert html =~ ~s(property="og:image:width" content="1440">)
+      assert html =~ ~s(property="og:image:height" content="900">)
+
+      assert html =~
+               ~s(property="og:image:alt" content="The repository list inside a running #{app.name} instance">)
+
       assert html =~ ~s(class="mt-10 grid gap-4 sm:grid-cols-2")
       assert length(Regex.scan(~r/data-testid="screenshot-frame"/, html)) == 2
       assert html =~ ~s(src="/images/catalog/#{app.slug}/repository-list.webp")
@@ -1058,6 +1077,15 @@ defmodule FluxValeWeb.CatalogControllerTest do
       refute title =~ "Phoenix"
       assert html =~ ~s(name="description" content="#{app.tagline}")
       assert html =~ ~s(rel="canonical" href="https://fluxvale.com/catalog/#{app.slug}")
+
+      # No screenshots: the share card is the default (#962), with the
+      # page description as its alt.
+      assert html =~
+               ~s(property="og:image" content="https://fluxvale.com/images/og-default.png">)
+
+      assert html =~ ~s(property="og:image:width" content="1200">)
+      assert html =~ ~s(property="og:image:height" content="630">)
+      assert html =~ ~s(property="og:image:alt" content="#{app.tagline}")
 
       assert [_match, encoded] = Regex.run(~r/id="ld-json-app">(.*?)<\/script>/s, html)
       data = Jason.decode!(encoded)

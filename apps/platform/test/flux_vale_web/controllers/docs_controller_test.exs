@@ -29,6 +29,13 @@ defmodule FluxValeWeb.DocsControllerTest do
 
       assert html =~ "Docs · FluxVale</title>"
       assert html =~ ~s(rel="canonical" href="https://fluxvale.com/docs">)
+      # The docs index card (#962).
+      assert html =~ ~s(property="og:image" content="https://fluxvale.com/images/og/docs.png">)
+      assert html =~ ~s(property="og:image:width" content="1200">)
+      assert html =~ ~s(property="og:image:height" content="630">)
+
+      assert html =~
+               ~s(property="og:image:alt" content="Guides and answers for running your apps on FluxVale">)
 
       # Sections render in order, each with its page rows.
       assert html =~ "Guides"
@@ -69,6 +76,15 @@ defmodule FluxValeWeb.DocsControllerTest do
 
       assert html =~ "Guides · FluxVale Docs</title>"
       assert html =~ ~s(rel="canonical" href="https://fluxvale.com/docs/guides">)
+      # The section's card (#962) — Guides', not the index's.
+      assert html =~
+               ~s(property="og:image" content="https://fluxvale.com/images/og/docs-guides.png">)
+
+      assert html =~ ~s(property="og:image:width" content="1200">)
+      assert html =~ ~s(property="og:image:height" content="630">)
+
+      assert html =~
+               ~s(property="og:image:alt" content="How the platform works, feature by feature.">)
 
       assert html =~ "Page fixture-page"
       # The section lists only its own pages (the sidebar carries the
@@ -124,6 +140,14 @@ defmodule FluxValeWeb.DocsControllerTest do
       assert html =~ "Page fixture-page · FluxVale Docs</title>"
       assert html =~ ~s(rel="canonical" href="https://fluxvale.com/docs/guides/fixture-page">)
       assert html =~ ~s(name="description" content="A test page about fixture-page.")
+      # A page shares its section's card (#962), with the page's own
+      # description as the alt.
+      assert html =~
+               ~s(property="og:image" content="https://fluxvale.com/images/og/docs-guides.png">)
+
+      assert html =~ ~s(property="og:image:width" content="1200">)
+      assert html =~ ~s(property="og:image:height" content="630">)
+      assert html =~ ~s(property="og:image:alt" content="A test page about fixture-page.")
 
       # The breadcrumb names the section, the sidebar marks the page.
       assert html =~ ~s(href="/docs/guides">Guides)

@@ -4,16 +4,19 @@ defmodule FluxVale.Blog.Lint do
   agent-authored posts fail CI loudly"): every `*.md` under the
   content directory must carry parseable YAML frontmatter with the
   required fields; a post's slug equals its filename stem; slugs are
-  unique; an `og_image` must resolve to a shipped static file. `mix
-  blog.lint` (in `mix ci`) is the caller — invalid content cannot
-  merge, and `FluxVale.Blog.Loader.load!/1` re-checks at boot so it
-  cannot deploy either.
+  unique; an `og_image` must resolve to a shipped static file that is
+  a 1200x630 PNG at most 300 KB (#962, the rule in
+  `FluxValeWeb.OgImages`). `mix blog.lint` (in `mix ci`) is the
+  caller — invalid content cannot merge, and
+  `FluxVale.Blog.Loader.load!/1` re-checks at boot so it cannot deploy
+  either.
 
   Frontmatter parsing lives in `FluxVale.Markdown` (shared with the
   docs lane since ADR-0044); the shape rules above are this module's.
   """
 
   alias FluxVale.Markdown
+  alias FluxValeWeb.OgImages
 
   @known_fields ~w(title description date slug author draft og_image tags)
   @required_fields ~w(title description date slug author)
@@ -199,14 +202,61 @@ defmodule FluxVale.Blog.Lint do
           not File.exists?(expanded) ->
             ["\"og_image\" does not resolve to a shipped static file (#{path})"]
 
+          # exists? is also true for directories: a dropped-filename
+          # og_image (e.g. /images/catalog) must lint, not crash.
+          not File.regular?(expanded) ->
+            ["\"og_image\" must resolve to a file, not a directory (#{path})"]
+
           true ->
-            []
+            # The #962 rule (FluxValeWeb.OgImages): a post image is a
+            # card, not any image — 1200x630 PNG, at most 300 KB.
+            file_errors(expanded, path)
         end
 
       _other ->
         ["\"og_image\" must be a string"]
     end
   end
+
+  # The file checks for an existing, in-root og_image. Signature first
+  # (a shipped SVG or README is not a card), then the IHDR geometry,
+  # then the weight — every arm names the path.
+  defp file_errors(expanded, path) do
+    bytes = File.read!(expanded)
+
+    cond do
+      not png?(bytes) ->
+        ["\"og_image\" must be a PNG (#{path})"]
+
+      dimensions(bytes) != {OgImages.card_width(), OgImages.card_height()} ->
+        [
+          "\"og_image\" must be a #{OgImages.card_width()}x#{OgImages.card_height()} PNG (#{path})"
+        ]
+
+      byte_size(bytes) > OgImages.max_bytes() ->
+        ["\"og_image\" must be at most #{div(OgImages.max_bytes(), 1024)} KB (#{path})"]
+
+      true ->
+        []
+    end
+  end
+
+  @png_signature <<0x89, "PNG", 0x0D, 0x0A, 0x1A, 0x0A>>
+
+  defp png?(<<@png_signature, _rest::binary>>), do: true
+  defp png?(_bytes), do: false
+
+  # IHDR: width and height sit at bytes 16..24, big-endian. A
+  # signature-valid file too short to carry IHDR is corrupt — not the
+  # card's geometry either way.
+  defp dimensions(bytes) when byte_size(bytes) >= 24 do
+    <<_header::binary-size(16), width::integer-size(32), height::integer-size(32), _rest::binary>> =
+      bytes
+
+    {width, height}
+  end
+
+  defp dimensions(_bytes), do: :corrupt
 
   defp tags_errors(attrs) do
     case attrs["tags"] do

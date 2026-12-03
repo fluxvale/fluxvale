@@ -7,33 +7,45 @@ defmodule FluxVale.Docs.Sections do
   deliberate code change here, never a stray directory in the tree.
   """
 
-  @type section :: %{key: String.t(), title: String.t(), description: String.t()}
+  @type section :: %{
+          key: String.t(),
+          title: String.t(),
+          description: String.t(),
+          og_image: String.t()
+        }
 
+  # Each section's card (#962) — /images/og/docs-<key>.png, the family
+  # the contract test pins beside DocsController's index card.
   @sections [
     %{
       key: "getting-started",
       title: "Getting started",
-      description: "From invitation to your first running app."
+      description: "From invitation to your first running app.",
+      og_image: "/images/og/docs-getting-started.png"
     },
     %{
       key: "guides",
       title: "Guides",
-      description: "How the platform works, feature by feature."
+      description: "How the platform works, feature by feature.",
+      og_image: "/images/og/docs-guides.png"
     },
     %{
       key: "billing",
       title: "Billing",
-      description: "Your wallet: top-ups, balance thresholds, and reminders."
+      description: "Your wallet: top-ups, balance thresholds, and reminders.",
+      og_image: "/images/og/docs-billing.png"
     },
     %{
       key: "automation",
       title: "Automation",
-      description: "Drive FluxVale from the terminal and from infrastructure code."
+      description: "Drive FluxVale from the terminal and from infrastructure code.",
+      og_image: "/images/og/docs-automation.png"
     },
     %{
       key: "help",
       title: "Help",
-      description: "Answers to common questions, and where to reach us."
+      description: "Answers to common questions, and where to reach us.",
+      og_image: "/images/og/docs-help.png"
     }
   ]
 

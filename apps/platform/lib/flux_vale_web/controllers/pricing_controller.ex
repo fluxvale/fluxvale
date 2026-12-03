@@ -19,15 +19,24 @@ defmodule FluxValeWeb.PricingController do
 
   @pricing_description "Prices follow the resources you choose. Estimate your monthly cost with the live calculator."
 
+  # The pricing card (#962) — declared once, read by the og-images
+  # contract test.
+  @og_image "/images/og/pricing.png"
+
   @doc "The page's one-line summary — the SEO meta and /llms.txt's link line (#962)."
   @spec description() :: String.t()
   def description, do: @pricing_description
+
+  @doc "The pricing card's path (#962)."
+  @spec og_image() :: String.t()
+  def og_image, do: @og_image
 
   def show(conn, _params) do
     conn
     |> assign(:page_title, "Pricing · FluxVale")
     |> assign(:page_description, @pricing_description)
     |> assign(:canonical_path, "/pricing")
+    |> assign(:og_image_path, @og_image)
     |> assign(:welcome_grant_cents, Accounts.welcome_grant_cents())
     |> assign(:json_ld, json_ld())
     |> render(:show)

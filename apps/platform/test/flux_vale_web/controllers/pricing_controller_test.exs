@@ -155,6 +155,13 @@ defmodule FluxValeWeb.PricingControllerTest do
              ~s(name="description" content="Prices follow the resources you choose. Estimate your monthly cost with the live calculator.")
 
     assert html =~ ~s(rel="canonical" href="https://fluxvale.com/pricing")
+    # The pricing card (#962), the description as the alt.
+    assert html =~ ~s(property="og:image" content="https://fluxvale.com/images/og/pricing.png">)
+    assert html =~ ~s(property="og:image:width" content="1200">)
+    assert html =~ ~s(property="og:image:height" content="630">)
+
+    assert html =~
+             ~s(property="og:image:alt" content="Prices follow the resources you choose. Estimate your monthly cost with the live calculator.">)
   end
 
   # #396: the links — the public chrome's nav and footer both carry the

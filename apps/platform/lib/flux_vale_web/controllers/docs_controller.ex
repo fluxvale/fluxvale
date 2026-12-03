@@ -23,6 +23,15 @@ defmodule FluxValeWeb.DocsController do
 
   @docs_description "Guides and answers for running your apps on FluxVale"
 
+  # The docs index card (#962) — declared once, read by the og-images
+  # contract test. Sections carry theirs in `Sections`, and a page
+  # shares its section's card.
+  @og_image "/images/og/docs.png"
+
+  @doc "The docs index card's path (#962)."
+  @spec og_image() :: String.t()
+  def og_image, do: @og_image
+
   def index(conn, _params) do
     Docs.maybe_hot_reload()
 
@@ -30,6 +39,7 @@ defmodule FluxValeWeb.DocsController do
     |> assign(:page_title, "Docs · FluxVale")
     |> assign(:page_description, @docs_description)
     |> assign(:canonical_path, "/docs")
+    |> assign(:og_image_path, @og_image)
     |> assign(:sections, Docs.sections_with_pages())
     |> assign(:breadcrumb_json_ld, breadcrumb_json_ld([{"Home", "/"}, {"Docs", "/docs"}]))
     |> render(:index)
@@ -49,6 +59,7 @@ defmodule FluxValeWeb.DocsController do
         |> assign(:page_title, "#{section.title} · FluxVale Docs")
         |> assign(:page_description, section.description)
         |> assign(:canonical_path, "/docs/#{section.key}")
+        |> assign(:og_image_path, section.og_image)
         |> assign(:sections, sections)
         |> assign(:section, section)
         |> assign(:pages, pages)
@@ -90,6 +101,8 @@ defmodule FluxValeWeb.DocsController do
           |> assign(:page_title, "#{page.title} · FluxVale Docs")
           |> assign(:page_description, page.description)
           |> assign(:canonical_path, "/docs/#{page.section}/#{page.slug}")
+          # The page shares its section's card (#962).
+          |> assign(:og_image_path, section.og_image)
           |> assign(:sections, Docs.sections_with_pages())
           |> assign(:section, section)
           |> assign(:page, page)
