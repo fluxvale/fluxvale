@@ -5,8 +5,8 @@
 #
 #   scripts/seo-audit.sh [origin]      # default: https://fluxvale.com
 #
-# grep/curl only — no jq, no Node. Exit 1 on any FAIL, 0 on all-PASS;
-# a broken fetch reads as a FAIL, never as a pass.
+# grep/sed/awk/od/tr/head/wc/comm/sort/mktemp/rm/curl only — no jq, no
+# Node. Exit 1 on any FAIL, 0 on all-PASS.
 #
 # Checks:
 #   1. /sitemap.xml equals the discovered indexable set, both directions
@@ -16,7 +16,19 @@
 #   2. Every indexable URL: HTTP 200, non-empty <title>, meta
 #      description, canonical == origin+path (except /about -> /), the
 #      five OG tags, and NO robots meta and NO X-Robots-Tag (the origin
-#      IS the canonical host).
+#      IS the canonical host). The og:image is checked against the
+#      served file, one verdict per URL, first failure wins: exactly
+#      one tag, absolute on the origin, og:image:width/height present
+#      and equal to the real dimensions, the file answering 200 with an
+#      image content type at a determinable byte size, PNG dimensions
+#      read from the IHDR header (a 24-byte range fetch, the bytes
+#      parsed with od and bash arithmetic). Cards (/images/og/* and
+#      the site default) are 1200x630 and at most 300 KB, catalog
+#      screenshots (/images/catalog/*) at least 1200 wide and at most
+#      1 MB. The site default is a FAIL on /, /about, /pricing,
+#      /catalog, /catalog/:slug, /blog, /docs, /docs/* and /policies/*,
+#      allowed on blog posts, /feedback, /feedback/*, /roadmap and
+#      /guides/*. Each unique image is fetched once.
 #   3. Every noindex URL (sign-in, invites, composer, OAuth):
 #      X-Robots-Tag carrying a BLOCKING directive (the comma-separated
 #      token noindex or none, case-insensitive) on EVERY status — the
@@ -28,10 +40,13 @@
 #      Directive VALUES are checked, not tag existence.
 #   4. JSON-LD @type inventory per page class vs the expected map —
 #      a required @type missing is a FAIL; pages where none is required
-#      are never failed for it.
-#   5. /llms.txt: 200, text/plain, links into <origin>/docs/ (the
-#      answer-engine map lands in slice C — until it deploys this check
-#      fails; the script audits the tier's exit, by design).
+#      are never failed for it. FAQPage is granted only to the
+#      one-segment catalog pages and /docs/help/faq, found on any other
+#      indexable URL is a FAIL.
+#   5. /llms.txt: 200, text/plain, links into <origin>/docs/, and the
+#      .md page links equal the sitemap's page-level docs URLs, both
+#      directions. Both files read one loader, so a mismatch means one
+#      of them drifted.
 #   6. robots.txt: ONLY the app's own block — `User-agent: *` with
 #      `Allow: /` inside that group, plus the global
 #      `Sitemap: <origin>/sitemap.xml` line. Deliberately NOT asserted:
@@ -39,9 +54,15 @@
 #      operator's AI-crawler policy changes independently of this repo,
 #      and this audit must stay green either way.
 #
-# A broken fetch reads as a FAIL, never as a pass — transport failures
-# (curl's exit code, e.g. a truncated body behind a received 200)
-# included; fetch/1 exposes the exit and every caller rejects it.
+# The HTTP status is the live signal: a non-200 on an indexable URL
+# reads as a FAIL. A
+# transport exit from curl inside fetch() is NOT seen by its callers
+# today, every call site reads fetch() through a command substitution,
+# so a truncated 200 passes there. Known gap, the full repair is a
+# follow-up to the launch pass (#962). The og:image checks carry their
+# own transport arm instead: resolve_image runs in the current shell,
+# reads curl's exit itself, and a dead image fetch fails the URL that
+# serves it.
 #
 # The indexable set is discovered from the site itself: the hardcoded
 # static routes (sourced from the router) plus app/post/feedback/docs
@@ -60,9 +81,15 @@ fi
 
 ORIGIN="${1:-https://fluxvale.com}"
 
+# The site default og:image path, FluxValeWeb.Seo.default_og_image_path
+# (apps/platform/lib/flux_vale_web/components/seo.ex): what every page
+# without its own image serves.
+DEFAULT_OG_IMAGE="/images/og-default.png"
+
 declare -A PASS_COUNTS
 declare -A FAIL_COUNTS
 declare -a REASONS
+declare -A IMG_CACHE
 
 # Static routes, sourced from the router
 # (apps/platform/lib/flux_vale_web/router.ex): the landing, about, the
@@ -140,7 +167,7 @@ fetch() {
 scrape_links() {
   local body="$1" prefix="$2"
 
-  grep -o "href=\"$prefix[^\"]*\"" "$body" \
+  grep -o "href=\"${prefix}[^\"]*\"" "$body" \
     | sed -e 's/^href="//' -e 's/"$//' -e 's/[?#].*$//' \
     | sort -u || true
 }
@@ -188,10 +215,148 @@ expected_ld_types() {
         *) printf 'Article' ;;
       esac
       ;;
+    /docs/help/faq)
+      # The FAQ page itself carries FAQPage, beside the docs
+      # breadcrumb every docs page has.
+      printf 'BreadcrumbList FAQPage'
+      ;;
     /docs|/docs/*)
       printf 'BreadcrumbList'
       ;;
   esac
+}
+
+# The indexable paths where the site default og:image is an acceptable
+# serve: blog posts (one segment), feedback, the roadmap, the guides.
+# Every other indexable path must carry its own image.
+default_og_allowed() {
+  local path="$1"
+
+  case "$path" in
+    /feedback | /feedback/* | /roadmap | /guides/*)
+      return 0
+      ;;
+    /blog/*)
+      case "${path#/blog/}" in
+        */*) return 1 ;;
+        *) return 0 ;;
+      esac
+      ;;
+  esac
+  return 1
+}
+
+# The og:image size class of a served image path: og (a card) or
+# catalog (a screenshot). Empty output means no class constraints,
+# the universal checks still apply.
+og_image_class() {
+  local img="$1"
+
+  case "$img" in
+    /images/og/* | "$DEFAULT_OG_IMAGE")
+      printf 'og'
+      ;;
+    /images/catalog/*)
+      printf 'catalog'
+      ;;
+  esac
+}
+
+# PNG dimensions from a 24-byte head: the 8-byte signature, the chunk
+# type at bytes 12..15, big-endian width and height at bytes 16..23.
+# The numbers are parsed from the hex bytes with bash arithmetic, so
+# byte order stays explicit and no GNU-only od flag is needed. Echoes
+# "W H", fails on anything that is not a PNG head.
+png_ihdr_dims() {
+  local sig chunk hex
+
+  sig="$(od -An -tx1 -N8 "$1" | tr -d ' \n')"
+  chunk="$(od -An -tx1 -j12 -N4 "$1" | tr -d ' \n')"
+  if [ "$sig" != "89504e470d0a1a0a" ] || [ "$chunk" != "49484452" ]; then
+    return 1
+  fi
+  hex="$(od -An -tx1 -j16 -N8 "$1" | tr -d ' \n')"
+  printf '%d %d' "$(( 16#${hex:0:8} ))" "$(( 16#${hex:8:8} ))"
+}
+
+# One fetch per unique image path, cached in IMG_CACHE: a HEAD for the
+# status, content type and real byte size, plus a 24-byte range fetch
+# for every image (it proves the file itself is served), with a PNG's
+# IHDR dimensions parsed from those bytes. The cache entry reads
+# status|type|size|width|height|rangefail|headfail, with empty fields
+# where the fetch or the format gave nothing and the two failure
+# fields carrying curl's exit or the odd HTTP status. Runs in the
+# current shell on purpose: the cache must survive the row loop, a
+# command substitution would fork it away and re-fetch per row.
+resolve_image() {
+  local img="$1" url st ct cl w h dims range_code range_fail head_fail
+
+  url="$ORIGIN$img"
+  if [ -n "${IMG_CACHE[$img]:-}" ]; then
+    return 0
+  fi
+
+  rm -f "$work/img.hdr" "$work/img.err" "$work/img24.hdr" "$work/img24.bin"
+
+  CURL_FAIL=0
+  st="000"
+  head_fail=""
+  st="$(curl -sS --max-time 30 -I -D "$work/img.hdr" -o /dev/null \
+    -w '%{http_code}' "$url" 2>"$work/img.err")" || CURL_FAIL=$?
+  if [ "$CURL_FAIL" != "0" ]; then
+    # curl can print a status line and still fail the transfer when
+    # the header block is truncated, keep the exit for the verdict.
+    head_fail="$CURL_FAIL"
+  fi
+
+  ct="$(grep -i '^content-type:' "$work/img.hdr" | head -n1 | sed 's/^[^:]*:[[:space:]]*//' | tr -d '\r' || true)"
+  cl="$(grep -i '^content-length:' "$work/img.hdr" | head -n1 | sed 's/^[^:]*:[[:space:]]*//' | tr -d '\r' || true)"
+  # The byte math downstream needs a plain decimal number or nothing,
+  # a leading zero would read as octal arithmetic.
+  case "$cl" in
+    '' | *[!0-9]*) cl="" ;;
+    *) cl=$(( 10#$cl )) ;;
+  esac
+
+  # The range fetch runs for every image: a 206 or 200 proves the file
+  # itself is served, and for a PNG the first 24 bytes carry the IHDR
+  # dimensions. The server may ignore the range and answer 200 with
+  # the whole body, the first 24 bytes are identical either way.
+  w=""
+  h=""
+  range_fail=""
+  if [ "$CURL_FAIL" = "0" ] && [ "$st" = "200" ]; then
+    CURL_FAIL=0
+    range_code="$(curl -sS --max-time 30 -r 0-23 -D "$work/img24.hdr" -o "$work/img24.bin" \
+      -w '%{http_code}' "$url" 2>"$work/img.err")" || CURL_FAIL=$?
+    if [ "$CURL_FAIL" != "0" ]; then
+      range_fail="exit $CURL_FAIL"
+    elif [ "$range_code" != "206" ] && [ "$range_code" != "200" ]; then
+      range_fail="http $range_code"
+    elif [ "$ct" = "image/png" ] && [ "$(wc -c <"$work/img24.bin")" -ge 24 ]; then
+      if dims="$(png_ihdr_dims "$work/img24.bin")"; then
+        read -r w h <<<"$dims"
+      fi
+    fi
+  fi
+
+  # The real size: the HEAD's content-length, else the range fetch's
+  # Content-Range total. Either may be absent, empty means the size is
+  # unknown and the og-image verdict fails the URL for it.
+  if [ -z "$cl" ] && [ -z "$range_fail" ] && [ -s "$work/img24.hdr" ]; then
+    cl="$(grep -i '^content-range:' "$work/img24.hdr" | head -n1 | sed 's#^.*/##' | tr -d '\r' || true)"
+    case "$cl" in
+      '' | *[!0-9]*) cl="" ;;
+      *) cl=$(( 10#$cl )) ;;
+    esac
+  fi
+
+  # Consume the exit here, in the shell that read it: a stale nonzero
+  # would leak into the callers' transport checks after this row and
+  # fabricate failures in every later check.
+  CURL_FAIL=0
+
+  IMG_CACHE[$img]="$st|$ct|$cl|$w|$h|$range_fail|$head_fail"
 }
 
 echo "== seo-audit: $ORIGIN =="
@@ -202,11 +367,13 @@ echo "== seo-audit: $ORIGIN =="
 # scraped live. /blog/feed and /feedback/new are excluded — the feed is
 # not a page, the composer is a noindex surface.
 : >"$work/indexable.raw"
-printf '%s\n' "${STATIC_ROUTES[@]}" >>"$work/indexable.raw"
-scrape_from /catalog /catalog/ >>"$work/indexable.raw"
-scrape_from /blog /blog/ '^/blog/feed$' >>"$work/indexable.raw"
-scrape_from /feedback /feedback/ '^/feedback/new$' >>"$work/indexable.raw"
-scrape_from /docs /docs >>"$work/indexable.raw"
+{
+  printf '%s\n' "${STATIC_ROUTES[@]}"
+  scrape_from /catalog /catalog/
+  scrape_from /blog /blog/ '^/blog/feed$'
+  scrape_from /feedback /feedback/ '^/feedback/new$'
+  scrape_from /docs /docs
+} >>"$work/indexable.raw"
 sort -u "$work/indexable.raw" >"$work/indexable.txt"
 
 # The sitemap-compare set: the indexable set minus /about (it
@@ -215,6 +382,10 @@ sort -u "$work/indexable.raw" >"$work/indexable.txt"
 grep -v '^/about$' "$work/indexable.txt" >"$work/sitemap_expected.txt" || true
 
 # --- check 1: the sitemap ----------------------------------------------
+
+# Empty default: a failed sitemap fetch leaves an empty set, and the
+# llms.txt docs parity below fails against it honestly.
+: >"$work/sitemap_paths.txt"
 
 sitemap_code="$(fetch "$ORIGIN/sitemap.xml" "$work/sitemap.hdr" "$work/sitemap.body")"
 
@@ -238,26 +409,22 @@ else
     while IFS= read -r path; do
       if [ -n "$path" ]; then
         fail "sitemap" "$path | missing from sitemap"
+        printf '  missing-from-sitemap: %s\n' "$path"
       fi
     done <<<"$missing"
     while IFS= read -r path; do
       if [ -n "$path" ]; then
         fail "sitemap" "$path | stale in sitemap"
+        printf '  stale-in-sitemap: %s\n' "$path"
       fi
     done <<<"$stale"
-    if [ -n "$missing" ]; then
-      sed 's/^/  missing-from-sitemap: /' <<<"$missing"
-    fi
-    if [ -n "$stale" ]; then
-      sed 's/^/  stale-in-sitemap: /' <<<"$stale"
-    fi
   fi
 fi
 
 # --- checks 2-4: per-URL, the indexable set -----------------------------
 
 echo
-echo "path | status | title | canonical | og | robots | ld-types"
+echo "path | status | title | canonical | og | og-image | robots | ld-types"
 
 while IFS= read -r path; do
   [ -n "$path" ] || continue
@@ -267,7 +434,7 @@ while IFS= read -r path; do
 
   if [ "$CURL_FAIL" != "0" ] || [ "$code" != "200" ]; then
     fail "page" "$path | HTTP $code (expected 200; curl exit $CURL_FAIL)"
-    printf '%s | %s | - | - | - | - | -\n' "$path" "$code"
+    printf '%s | %s | - | - | - | - | - | -\n' "$path" "$code"
     continue
   fi
 
@@ -329,6 +496,127 @@ while IFS= read -r path; do
     og="ok"
   fi
 
+  # The served og:image, one verdict per URL, first failure wins:
+  # count, origin, the default rule, the declared tags, then the file
+  # itself. The fetch is cached per unique path, so 43 rows sharing
+  # one image cost one fetch pair.
+  og_img_tags="$(grep -o '<meta[^>]*>' "$body" | grep 'property="og:image"' || true)"
+  og_img_count=0
+  og_img_url=""
+  if [ -n "$og_img_tags" ]; then
+    og_img_count="$(printf '%s\n' "$og_img_tags" | grep -c '.' || true)"
+    og_img_url="$(printf '%s\n' "$og_img_tags" | sed -n 's/.*content="\([^"]*\)".*/\1/p' | head -n1)"
+  fi
+
+  og_img_verdict=""
+  img_path=""
+  img_st=""
+  img_ct=""
+  img_size=""
+  img_w=""
+  img_h=""
+  img_range_fail=""
+  img_head_fail=""
+  og_img_display="-"
+  if [ "$og_img_count" -ne 1 ]; then
+    og_img_verdict="$path | og:image count $og_img_count, expected exactly 1"
+  else
+    case "$og_img_url" in
+      "$ORIGIN"/*) img_path="${og_img_url#"$ORIGIN"}" ;;
+      *) og_img_verdict="$path | og:image must be absolute on the origin, got ${og_img_url:-empty}" ;;
+    esac
+  fi
+
+  # A query string or fragment never changes which file a static
+  # origin serves, strip both before the path is compared or
+  # classified.
+  img_path="${img_path%%\?*}"
+  img_path="${img_path%%#*}"
+
+  if [ -z "$og_img_verdict" ] && ! default_og_allowed "$path" \
+    && [ "$img_path" = "$DEFAULT_OG_IMAGE" ]; then
+    og_img_verdict="$path | serves the site default"
+  fi
+
+  decl_w="$(grep -o '<meta[^>]*>' "$body" | grep 'property="og:image:width"' | sed -n 's/.*content="\([^"]*\)".*/\1/p' | head -n1 || true)"
+  decl_h="$(grep -o '<meta[^>]*>' "$body" | grep 'property="og:image:height"' | sed -n 's/.*content="\([^"]*\)".*/\1/p' | head -n1 || true)"
+  if [ -z "$og_img_verdict" ] && { [ -z "$decl_w" ] || [ -z "$decl_h" ]; }; then
+    og_img_verdict="$path | og:image:width/height missing"
+  fi
+
+  if [ -n "$img_path" ]; then
+    resolve_image "$img_path"
+    IFS='|' read -r img_st img_ct img_size img_w img_h img_range_fail img_head_fail <<<"${IMG_CACHE[$img_path]}"
+
+    og_img_display="${img_path#/}"
+    if [ -n "$img_w" ] && [ -n "$img_h" ]; then
+      og_img_display="$og_img_display ${img_w}x${img_h}"
+    fi
+    if [ -n "$img_size" ]; then
+      og_img_display="$og_img_display $(( img_size / 1024 ))KB"
+    fi
+  fi
+
+  if [ -z "$og_img_verdict" ]; then
+    if [ "$img_st" != "200" ]; then
+      og_img_verdict="$path | og:image $img_path answered HTTP $img_st, expected 200"
+    elif [ -n "$img_head_fail" ]; then
+      og_img_verdict="$path | og:image $img_path head fetch incomplete, curl exit $img_head_fail"
+    elif [ -n "$img_range_fail" ]; then
+      case "$img_range_fail" in
+        exit\ *)
+          og_img_verdict="$path | og:image $img_path range fetch failed, curl exit ${img_range_fail#exit }"
+          ;;
+        *)
+          og_img_verdict="$path | og:image $img_path range fetch answered ${img_range_fail#http }, expected 206 or 200"
+          ;;
+      esac
+    elif ! printf '%s' "$img_ct" | grep -q '^image/'; then
+      og_img_verdict="$path | og:image $img_path content type ${img_ct:-none}, expected image/*"
+    elif [ "$img_ct" = "image/png" ] && [ -z "$img_w" ]; then
+      og_img_verdict="$path | og:image $img_path PNG dimensions unreadable (no IHDR)"
+    elif [ -z "$img_size" ]; then
+      og_img_verdict="$path | og:image $img_path size unknown (no content-length, no content-range)"
+    fi
+  fi
+
+  # Declared vs real. The real numbers only exist for a PNG, so a
+  # non-PNG image skips this check. The class rules below still fail
+  # it where a shape is demanded.
+  if [ -z "$og_img_verdict" ] && [ -n "$img_w" ] \
+    && { [ "$decl_w" != "$img_w" ] || [ "$decl_h" != "$img_h" ]; }; then
+    og_img_verdict="$path | og:image declared ${decl_w}x${decl_h}, served ${img_w}x${img_h}"
+  fi
+
+  img_class=""
+  if [ -n "$img_path" ]; then
+    img_class="$(og_image_class "$img_path")"
+  fi
+  case "$img_class" in
+    og)
+      if [ -z "$og_img_verdict" ] && { [ "$img_w" != "1200" ] || [ "$img_h" != "630" ]; }; then
+        og_img_verdict="$path | og:image $img_path is ${img_w:-?}x${img_h:-?}, a card is 1200x630"
+      fi
+      if [ -z "$og_img_verdict" ] && [ "$img_size" -gt 307200 ]; then
+        og_img_verdict="$path | og:image $img_path is $img_size bytes, a card is at most 300 KB"
+      fi
+      ;;
+    catalog)
+      if [ -z "$og_img_verdict" ] && { [ -z "$img_w" ] || [ "$img_w" -lt 1200 ]; }; then
+        og_img_verdict="$path | og:image $img_path is ${img_w:-unknown} wide, a screenshot is at least 1200 wide"
+      fi
+      if [ -z "$og_img_verdict" ] && [ "$img_size" -gt 1048576 ]; then
+        og_img_verdict="$path | og:image $img_path is $img_size bytes, a screenshot is at most 1 MB"
+      fi
+      ;;
+  esac
+
+  if [ -n "$og_img_verdict" ]; then
+    fail "og-image" "$og_img_verdict"
+  else
+    pass "og-image"
+  fi
+
   # No robots meta, no X-Robots-Tag — the origin is the canonical host.
   # The meta tag can carry attributes before name="robots" (phx-r).
   robots="clean"
@@ -366,13 +654,24 @@ while IFS= read -r path; do
     fi
   fi
 
+  # FAQPage is granted only where the map lists it: found on any other
+  # indexable URL is a FAIL, whatever else the page carries.
+  case " $ld_found " in
+    *" FAQPage "*)
+      case " $expected_ld " in
+        *" FAQPage "*) ;;
+        *) fail "jsonld" "$path | FAQPage found where the expected map does not grant it" ;;
+      esac
+      ;;
+  esac
+
   if [ "$title" != "missing" ] && [ "$description" = "ok" ] && [ -z "$og_missing" ] \
     && [ "$robots" = "clean" ] && [ "$canonical_ok" = "yes" ]; then
     pass "page"
   fi
 
-  printf '%s | %s | %s | %s | %s | %s | %s\n' \
-    "$path" "$code" "$title" "${canonical:-missing}" "$og" "$robots" "$ld_display"
+  printf '%s | %s | %s | %s | %s | %s | %s | %s\n' \
+    "$path" "$code" "$title" "${canonical:-missing}" "$og" "$og_img_display" "$robots" "$ld_display"
 done <"$work/indexable.txt"
 
 # --- check 3: the noindex set -------------------------------------------
@@ -448,7 +747,7 @@ for path in "${NOINDEX_ROUTES[@]}"; do
     robots="none"
   fi
 
-  printf '%s | %s | - | - | - | %s | -\n' "$path" "$code" "$robots"
+  printf '%s | %s | - | - | - | - | %s | -\n' "$path" "$code" "$robots"
 done
 
 # --- check 5: /llms.txt --------------------------------------------------
@@ -466,12 +765,52 @@ else
     docs_link="yes"
   fi
 
-  if printf '%s' "$content_type" | grep -q 'text/plain' && [ "$docs_link" = "yes" ]; then
+  # Docs parity: the /docs/<section>/<slug>.md links in /llms.txt,
+  # with .md stripped, must equal the sitemap's page-level docs URLs,
+  # both directions. Both files read one loader, so a mismatch means
+  # one of them drifted. The whole link target is extracted first (up
+  # to the closing paren or a space), then the two-segment page shape
+  # and the .md suffix are verified on it, so a faq.md.bak or a
+  # faq.md/extra target cannot pass on its .md prefix. The origin
+  # meets the regexes escaped, so no dot in it can widen the match,
+  # and the slash stays unescaped since it is not a metacharacter.
+  origin_re="$(printf '%s\n' "$ORIGIN" | sed 's/[][\.^$*+?{}()|-]/\\&/g')"
+  grep -oE "$origin_re/docs/[^) ]+" "$work/llms.body" \
+    | sed "s#^$origin_re##" \
+    | grep -E '^/docs/[^/]+/[^/]+$' \
+    | grep -E '\.md$' \
+    | sed 's#\.md$##' \
+    | sort -u >"$work/llms_docs.txt" || true
+  # sitemap_paths.txt already holds origin-stripped paths, no origin
+  # to escape there.
+  grep -E "^/docs/[^/]+/[^/]+$" "$work/sitemap_paths.txt" \
+    | sort -u >"$work/sitemap_docs.txt" || true
+
+  llms_only="$(comm -23 "$work/llms_docs.txt" "$work/sitemap_docs.txt")"
+  sitemap_only="$(comm -13 "$work/llms_docs.txt" "$work/sitemap_docs.txt")"
+  parity="yes"
+  if [ -n "$llms_only" ] || [ -n "$sitemap_only" ]; then
+    parity="no"
+  fi
+
+  if printf '%s' "$content_type" | grep -q 'text/plain' && [ "$docs_link" = "yes" ] && [ "$parity" = "yes" ]; then
     pass "llms-txt"
-    echo "llms.txt: PASS ($content_type)"
+    echo "llms.txt: PASS ($content_type, $(wc -l <"$work/llms_docs.txt") docs pages in parity)"
   else
-    fail "llms-txt" "/llms.txt | content-type '${content_type:-none}', docs links: $docs_link (expected text/plain + $ORIGIN/docs/ links)"
+    fail "llms-txt" "/llms.txt | content-type '${content_type:-none}', docs links: $docs_link, docs parity: $parity (expected text/plain, docs links, parity with the sitemap)"
     echo "llms.txt: FAIL"
+    while IFS= read -r doc; do
+      if [ -n "$doc" ]; then
+        fail "llms-txt" "$doc | in llms.txt, missing from the sitemap"
+        printf '  in llms.txt, not in the sitemap: %s\n' "$doc"
+      fi
+    done <<<"$llms_only"
+    while IFS= read -r doc; do
+      if [ -n "$doc" ]; then
+        fail "llms-txt" "$doc | in the sitemap, missing from llms.txt"
+        printf '  in the sitemap, not in llms.txt: %s\n' "$doc"
+      fi
+    done <<<"$sitemap_only"
   fi
 fi
 
@@ -517,7 +856,7 @@ fi
 echo
 echo "== summary ($ORIGIN) =="
 total_fail=0
-for class in sitemap page noindex jsonld llms-txt robots-txt inventory; do
+for class in sitemap page og-image noindex jsonld llms-txt robots-txt inventory; do
   p="${PASS_COUNTS[$class]:-0}"
   f="${FAIL_COUNTS[$class]:-0}"
   total_fail=$(( total_fail + f ))
