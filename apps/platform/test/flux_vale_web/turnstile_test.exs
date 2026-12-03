@@ -39,6 +39,10 @@ defmodule FluxValeWeb.TurnstileTest do
   describe "verify/1" do
     test "posts the secret and token to siteverify and answers :ok on success" do
       expect(Req, :post, fn req, opts ->
+        # The whole attempt is bounded (review round 1): connect, the
+        # response as a whole, and each read ride the same 5s ceiling.
+        assert req.options[:connect_options][:timeout] == 5_000
+        assert req.options[:request_timeout] == 5_000
         assert req.options[:receive_timeout] == 5_000
         # Fail-closed posture: a stalled siteverify times out, no resend.
         assert req.options[:retry] == false

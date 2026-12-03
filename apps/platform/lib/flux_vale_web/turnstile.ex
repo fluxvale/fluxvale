@@ -19,9 +19,11 @@ defmodule FluxValeWeb.Turnstile do
   calls it until the form slice wires both transports.
   """
 
-  # A stalled siteverify must not hold the submit open: the form
-  # refuses closed after 5s (#967), and the remedy is the visitor's
-  # retry, never an automatic resend.
+  # A stalled siteverify must not hold the submit open: connect, the
+  # response as a whole, and each socket read are all bounded to 5s
+  # (Finch checks the total between reads, so a stalled stream can
+  # overshoot by one read), and the remedy is the visitor's retry,
+  # never an automatic resend.
   @receive_timeout_ms 5_000
 
   @verify_url "https://challenges.cloudflare.com/turnstile/v0/siteverify"
@@ -58,7 +60,14 @@ defmodule FluxValeWeb.Turnstile do
     env = Application.get_env(:flux_vale, :turnstile, [])
     secret = env[:secret_key]
 
-    req = Req.new(receive_timeout: @receive_timeout_ms, retry: false)
+    req =
+      Req.new(
+        connect_options: [timeout: @receive_timeout_ms],
+        receive_timeout: @receive_timeout_ms,
+        request_timeout: @receive_timeout_ms,
+        retry: false
+      )
+
     form = [{"secret", secret}, {"response", token}]
 
     result = Req.post(req, url: @verify_url, form: form)
