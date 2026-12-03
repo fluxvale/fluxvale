@@ -122,3 +122,11 @@ config :flux_vale, :blog_hot_reload, true
 # Docs hot reload (ADR-0044 §3): the same flag for the public docs
 # tree, same sync loop (edit docs/public, run `mix content.sync`).
 config :flux_vale, :docs_hot_reload, true
+
+# Turnstile (#967): Cloudflare's public testing keys — the visible
+# sitekey and the always-passes secret, zero secrets. Dev (and e2e)
+# call the real siteverify: the honest local path. Slice B wires the
+# form; runtime.exs will let env values override this pair.
+config :flux_vale, :turnstile,
+  site_key: "1x00000000000000000000AA",
+  secret_key: "1x0000000000000000000000000000000AA"
