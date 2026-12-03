@@ -5,7 +5,7 @@
 #
 #   scripts/seo-audit.sh [origin]      # default: https://fluxvale.com
 #
-# grep/sed/awk/od/tr/head/wc/comm/sort/mktemp/curl only — no jq, no
+# grep/sed/awk/od/tr/head/wc/comm/sort/mktemp/rm/curl only — no jq, no
 # Node. Exit 1 on any FAIL, 0 on all-PASS.
 #
 # Checks:
@@ -54,7 +54,8 @@
 #      operator's AI-crawler policy changes independently of this repo,
 #      and this audit must stay green either way.
 #
-# The HTTP status is the live signal: a non-200 reads as a FAIL. A
+# The HTTP status is the live signal: a non-200 on an indexable URL
+# reads as a FAIL. A
 # transport exit from curl inside fetch() is NOT seen by its callers
 # today, every call site reads fetch() through a command substitution,
 # so a truncated 200 passes there. Known gap, the full repair is a
@@ -286,7 +287,7 @@ png_ihdr_dims() {
 # cache must survive the row loop, a command substitution would fork
 # it away and re-fetch per row.
 resolve_image() {
-  local img="$1" url st ct cl w h dims range_code
+  local img="$1" url st ct cl w h dims range_code range_fail
 
   url="$ORIGIN$img"
   if [ -n "${IMG_CACHE[$img]:-}" ]; then
@@ -312,11 +313,17 @@ resolve_image() {
   # bytes are identical either way.
   w=""
   h=""
+  range_fail=""
   if [ "$CURL_FAIL" = "0" ] && [ "$st" = "200" ] && [ "$ct" = "image/png" ]; then
     CURL_FAIL=0
     range_code="$(curl -sS --max-time 30 -r 0-23 -D "$work/img24.hdr" -o "$work/img24.bin" \
       -w '%{http_code}' "$url" 2>"$work/img.err")" || CURL_FAIL=$?
-    if [ "$CURL_FAIL" = "0" ] && { [ "$range_code" = "206" ] || [ "$range_code" = "200" ]; } \
+    if [ "$CURL_FAIL" != "0" ]; then
+      # The head was healthy, the 24-byte read died at the transport
+      # level. Kept apart from a bad IHDR, the verdicts name the
+      # different causes.
+      range_fail="$CURL_FAIL"
+    elif { [ "$range_code" = "206" ] || [ "$range_code" = "200" ]; } \
       && [ "$(wc -c <"$work/img24.bin")" -ge 24 ]; then
       if dims="$(png_ihdr_dims "$work/img24.bin")"; then
         read -r w h <<<"$dims"
@@ -339,7 +346,7 @@ resolve_image() {
   # fabricate failures in every later check.
   CURL_FAIL=0
 
-  IMG_CACHE[$img]="$st|$ct|$cl|$w|$h"
+  IMG_CACHE[$img]="$st|$ct|$cl|$w|$h|$range_fail"
 }
 
 echo "== seo-audit: $ORIGIN =="
@@ -498,6 +505,7 @@ while IFS= read -r path; do
   img_size=""
   img_w=""
   img_h=""
+  img_range_fail=""
   og_img_display="-"
   if [ "$og_img_count" -ne 1 ]; then
     og_img_verdict="$path | og:image count $og_img_count, expected exactly 1"
@@ -507,6 +515,10 @@ while IFS= read -r path; do
       *) og_img_verdict="$path | og:image must be absolute on the origin, got ${og_img_url:-empty}" ;;
     esac
   fi
+
+  # A query string never changes which file a static origin serves,
+  # strip it before the path is compared or classified.
+  img_path="${img_path%%\?*}"
 
   if [ -z "$og_img_verdict" ] && ! default_og_allowed "$path" \
     && [ "$img_path" = "$DEFAULT_OG_IMAGE" ]; then
@@ -521,7 +533,7 @@ while IFS= read -r path; do
 
   if [ -n "$img_path" ]; then
     resolve_image "$img_path"
-    IFS='|' read -r img_st img_ct img_size img_w img_h <<<"${IMG_CACHE[$img_path]}"
+    IFS='|' read -r img_st img_ct img_size img_w img_h img_range_fail <<<"${IMG_CACHE[$img_path]}"
 
     og_img_display="${img_path#/}"
     if [ -n "$img_w" ] && [ -n "$img_h" ]; then
@@ -538,7 +550,11 @@ while IFS= read -r path; do
     elif ! printf '%s' "$img_ct" | grep -q '^image/'; then
       og_img_verdict="$path | og:image $img_path content type ${img_ct:-none}, expected image/*"
     elif [ "$img_ct" = "image/png" ] && [ -z "$img_w" ]; then
-      og_img_verdict="$path | og:image $img_path PNG dimensions unreadable (no IHDR)"
+      if [ -n "$img_range_fail" ]; then
+        og_img_verdict="$path | og:image $img_path range fetch failed, curl exit $img_range_fail"
+      else
+        og_img_verdict="$path | og:image $img_path PNG dimensions unreadable (no IHDR)"
+      fi
     elif [ -z "$img_size" ]; then
       og_img_verdict="$path | og:image $img_path size unknown (no content-length, no content-range)"
     fi
