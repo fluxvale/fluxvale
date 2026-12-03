@@ -770,8 +770,9 @@ else
   # both directions. Both files read one loader, so a mismatch means
   # one of them drifted. The whole link target must end in .md (a
   # .md.bak link is not a docs page link) and the origin meets the
-  # regexes escaped, so no dot in it can widen the match.
-  origin_re="$(printf '%s\n' "$ORIGIN" | sed 's/[][\/.^$*+?{}()|-]/\\&/g')"
+  # regexes escaped, so no dot in it can widen the match. The slash is
+  # not a metacharacter, leaving it unescaped keeps grep quiet.
+  origin_re="$(printf '%s\n' "$ORIGIN" | sed 's/[][\.^$*+?{}()|-]/\\&/g')"
   grep -oE "$origin_re/docs/[^/) ]+/[^/) ]+" "$work/llms.body" \
     | sed "s#^$origin_re##" \
     | grep -E '\.md$' \
