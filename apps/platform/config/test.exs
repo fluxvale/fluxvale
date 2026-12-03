@@ -26,6 +26,13 @@ config :flux_vale, wake_stats_ttl_seconds: 0
 config :flux_vale, smoke_runs_ttl_seconds: 0
 config :flux_vale, :smoke_runs_req_options, plug: {Req.Test, :smoke_runs}
 
+# Turnstile (#967): the same public dummy pair as dev. The suite never
+# calls Cloudflare: call-site suites stub Turnstile.verify/1 and the
+# module's own suite stubs Req beneath it.
+config :flux_vale, :turnstile,
+  site_key: "1x00000000000000000000AA",
+  secret_key: "1x0000000000000000000000000000000AA"
+
 # PromEx off in test (#98) — runtime.exs would otherwise honor a stray
 # PROMEX_ENABLED in the shell; no test starts the metrics tree.
 config :flux_vale, :prom_ex_enabled, false

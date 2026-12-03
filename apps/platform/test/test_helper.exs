@@ -27,6 +27,8 @@ if Mix.env() == :test do
   # the delivery process isn't the test's own (the LiveView reconcile)
   # or the failure arm is asserted.
   Mimic.copy(FluxVale.Mailer)
+  # 967: the sign-in gate — call-site suites stub verify/1; its own suite stubs Req beneath it
+  Mimic.copy(FluxValeWeb.Turnstile)
   # The org-context top-up suite (#408) stubs the provider seam (the
   # Tailscale stance) so its LiveView tests stay async. The seam is
   # Polar, the config default since the #377 flip. The personal
