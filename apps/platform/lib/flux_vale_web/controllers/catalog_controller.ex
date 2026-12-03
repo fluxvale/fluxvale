@@ -15,13 +15,28 @@ defmodule FluxValeWeb.CatalogController do
   alias FluxVale.Observability.WakeStats
   alias FluxVale.Pricing
   alias FluxValeWeb.CatalogPageContent
+  alias FluxValeWeb.OgImages
   alias FluxValeWeb.Seo
 
   @catalog_description "A curated catalog of open source apps, ready to run in minutes."
 
+  # The index card (#962) — declared once, read by the og-images
+  # contract test.
+  @og_image "/images/og/catalog.png"
+
+  # The share card's geometry on an app page (#962): a seeded
+  # screenshot's dimensions, constants pinned by the seeds test and the
+  # contract test — never read from disk at request time.
+  @og_image_width OgImages.screenshot_width()
+  @og_image_height OgImages.screenshot_height()
+
   @doc "The index page's one-line summary — the SEO meta and /llms.txt's link line (#962)."
   @spec description() :: String.t()
   def description, do: @catalog_description
+
+  @doc "The index card's path (#962); app pages share a screenshot instead."
+  @spec og_image() :: String.t()
+  def og_image, do: @og_image
 
   def index(conn, _params) do
     categories = Category.list_with_apps!(actor: nil)
@@ -30,6 +45,7 @@ defmodule FluxValeWeb.CatalogController do
     |> assign(:page_title, "App catalog · FluxVale")
     |> assign(:page_description, @catalog_description)
     |> assign(:canonical_path, "/catalog")
+    |> assign(:og_image_path, @og_image)
     |> assign(:categories, categories)
     # The card from-price (#398, #558): the compute-class floor,
     # computed once per request — every card carries the same number,
@@ -47,12 +63,20 @@ defmodule FluxValeWeb.CatalogController do
         app = Ash.load!(app, [category: :apps, app_versions: :recommended_size], actor: nil)
         versions = sorted_desc(app.app_versions)
         newest_version = List.first(versions)
+        screenshot = List.first(app.screenshots)
 
         conn
         # #611 plan §9: the title matches the H1 and the search intent.
         |> assign(:page_title, "#{app.name} hosting · FluxVale")
         |> assign(:page_description, app.tagline || @catalog_description)
         |> assign(:canonical_path, "/catalog/#{app.slug}")
+        # The share card (#962): the first screenshot, with its own alt
+        # and the pinned 1440x900 geometry. No screenshots keeps the
+        # default card (nil falls back to it in FluxValeWeb.Seo).
+        |> assign(:og_image_path, screenshot && screenshot.src)
+        |> assign(:og_image_alt, screenshot && screenshot.alt)
+        |> assign(:og_image_width, screenshot && @og_image_width)
+        |> assign(:og_image_height, screenshot && @og_image_height)
         # S5: both JSON-LD payloads ground in what the page renders —
         # the SoftwareApplication's offer prices the newest version,
         # the FAQPage mirrors the rendered FAQ items.

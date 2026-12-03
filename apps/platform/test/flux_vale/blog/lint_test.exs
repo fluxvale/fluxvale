@@ -28,7 +28,9 @@ defmodule FluxVale.Blog.LintTest do
         "slug: full-post",
         "author: Tester",
         "draft: true",
-        "og_image: /images/mark.svg",
+        # The #962 contract: a shipped card — a 1200x630 PNG within the
+        # byte limit.
+        "og_image: /images/og-default.png",
         "tags:",
         "  - one",
         "  - two"
@@ -203,6 +205,54 @@ defmodule FluxVale.Blog.LintTest do
       assert error =~ ~s("og_image" must resolve inside the static root)
     end
 
+    # The #962 arms: a shipped file is not enough — an og_image is a
+    # 1200x630 PNG at most 300 KB (FluxValeWeb.OgImages). The non-PNG
+    # and wrong-shape arms ride files already in the static root.
+    test "a shipped non-PNG og_image is rejected", %{dir: dir} do
+      readme = post_frontmatter("readme", ["og_image: /images/catalog/README.md"])
+      write_post!(dir, "readme", readme)
+
+      assert {:error, [error]} = Lint.check(dir)
+      assert error =~ ~s("og_image" must be a PNG)
+    end
+
+    test "a PNG of the wrong geometry is rejected", %{dir: dir} do
+      small = post_frontmatter("small", ["og_image: /images/favicon-32.png"])
+      write_post!(dir, "small", small)
+
+      assert {:error, [error]} = Lint.check(dir)
+      assert error =~ ~s("og_image" must be a 1200x630 PNG)
+    end
+
+    test "a signature-valid but truncated PNG is rejected", %{dir: dir} do
+      default_path = Application.app_dir(:flux_vale, "priv/static/images/og-default.png")
+      bytes = File.read!(default_path)
+      head_only = binary_part(bytes, 0, 12)
+      truncated = write_scratch_image(head_only)
+
+      post = post_frontmatter("snipped", ["og_image: /images/#{Path.basename(truncated)}"])
+      write_post!(dir, "snipped", post)
+
+      assert {:error, [error]} = Lint.check(dir)
+      assert error =~ ~s("og_image" must be a 1200x630 PNG)
+    after
+      remove_scratch_images()
+    end
+
+    test "an og_image over the byte limit is rejected", %{dir: dir} do
+      default_path = Application.app_dir(:flux_vale, "priv/static/images/og-default.png")
+      bytes = File.read!(default_path)
+      bloated = write_scratch_image(<<bytes::binary, 0::integer-size(200_000)-unit(8)>>)
+
+      post = post_frontmatter("heavy", ["og_image: /images/#{Path.basename(bloated)}"])
+      write_post!(dir, "heavy", post)
+
+      assert {:error, [error]} = Lint.check(dir)
+      assert error =~ ~s("og_image" must be at most 300 KB)
+    after
+      remove_scratch_images()
+    end
+
     test "non-string tags are rejected", %{dir: dir} do
       tagged = post_frontmatter("tagged", ["tags:", "  - 1", "  - 2"])
       write_post!(dir, "tagged", tagged)
@@ -255,5 +305,28 @@ defmodule FluxVale.Blog.LintTest do
       second_path = Path.join(dir, "b-post.md")
       assert Lint.file_paths(dir) == [first_path, second_path]
     end
+  end
+
+  # Scratch images for the file-shape arms: written into the static
+  # root the lint checks against, uniquely named, swept after each test
+  # and before each write (self-healing, the concurrency tests' stance).
+  @scratch_glob "og-lint-scratch-*.png"
+
+  defp write_scratch_image(bytes) do
+    static_images = Application.app_dir(:flux_vale, "priv/static/images")
+    remove_scratch_images()
+
+    path =
+      Path.join(static_images, "og-lint-scratch-#{System.unique_integer([:positive])}.png")
+
+    File.write!(path, bytes)
+    path
+  end
+
+  defp remove_scratch_images do
+    static_images = Application.app_dir(:flux_vale, "priv/static/images")
+    pattern = Path.join(static_images, @scratch_glob)
+
+    for stale <- Path.wildcard(pattern), do: File.rm(stale)
   end
 end

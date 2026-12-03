@@ -15,14 +15,23 @@ defmodule FluxValeWeb.BlogController do
 
   alias FluxVale.Blog
   alias FluxVale.Blog.Post
+  alias FluxValeWeb.OgImages
   alias FluxValeWeb.Plugs.SeoNoindex
   alias FluxValeWeb.Seo
 
   @blog_description "Updates and guides from the FluxVale team"
 
+  # The index card (#962) — declared once, read by the og-images
+  # contract test.
+  @og_image "/images/og/blog.png"
+
   @doc "The index page's one-line summary — the SEO meta and /llms.txt's link line (#962)."
   @spec description() :: String.t()
   def description, do: @blog_description
+
+  @doc "The index card's path (#962); posts share their og_image frontmatter."
+  @spec og_image() :: String.t()
+  def og_image, do: @og_image
 
   def index(conn, _params) do
     Blog.maybe_hot_reload()
@@ -40,6 +49,7 @@ defmodule FluxValeWeb.BlogController do
     |> assign(:page_title, "Blog · FluxVale")
     |> assign(:page_description, @blog_description)
     |> assign(:canonical_path, "/blog")
+    |> assign(:og_image_path, @og_image)
     |> assign(:posts, posts)
     |> render(:index)
   end
@@ -72,12 +82,24 @@ defmodule FluxValeWeb.BlogController do
     |> assign(:page_description, post.description)
     |> assign(:canonical_path, "/blog/#{post.slug}")
     |> assign(:og_image_path, post.og_image)
+    # A post image is a 1200x630 card (the lint pins it, #962); the nil
+    # arms fall back to the default card's numbers in FluxValeWeb.Seo.
+    |> assign(:og_image_width, og_image_width(post))
+    |> assign(:og_image_height, og_image_height(post))
     |> assign(:og_type, "article")
     |> assign(:article_published_time, Date.to_iso8601(post.date))
     |> assign(:json_ld, json_ld(post))
     |> assign(:post, post)
     |> render(:show)
   end
+
+  # Only a post with og_image frontmatter declares the geometry — the
+  # default image's numbers belong to FluxValeWeb.Seo's fallback.
+  defp og_image_width(%Post{og_image: nil}), do: nil
+  defp og_image_width(%Post{og_image: _og_image}), do: OgImages.card_width()
+
+  defp og_image_height(%Post{og_image: nil}), do: nil
+  defp og_image_height(%Post{og_image: _og_image}), do: OgImages.card_height()
 
   defp json_ld(post) do
     # :html_safe — this lands in a <script> via raw/1; a </script> inside

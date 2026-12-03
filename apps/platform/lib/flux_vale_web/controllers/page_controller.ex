@@ -10,6 +10,14 @@ defmodule FluxValeWeb.PageController do
   alias FluxValeWeb.DashboardLive
   alias FluxValeWeb.Seo
 
+  # The landing's card (#962) — declared once, read by the og-images
+  # contract test.
+  @og_image "/images/og/home.png"
+
+  @doc "The landing card's path — / and /about share it (#962)."
+  @spec og_image() :: String.t()
+  def og_image, do: @og_image
+
   # #205: session-aware root, GitHub-style — anonymous `/` renders the
   # landing dead view (unchanged; crawlers never carry a session, so
   # #164's SEO slice is intact), a resolved session swaps in the
@@ -40,6 +48,7 @@ defmodule FluxValeWeb.PageController do
   defp landing(conn) do
     conn
     |> assign(:canonical_path, "/")
+    |> assign(:og_image_path, @og_image)
     |> assign(
       :page_title,
       gettext("FluxVale, deploy open source apps from the dashboard or an agent")

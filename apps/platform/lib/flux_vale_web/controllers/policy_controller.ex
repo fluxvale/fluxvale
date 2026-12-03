@@ -16,6 +16,15 @@ defmodule FluxValeWeb.PolicyController do
   @acceptable_use_description "What you may and may not run on FluxVale"
   @privacy_description "What FluxVale collects, what it never collects, and how your data is handled"
 
+  # The four policy cards (#962) — declared once, read by the og-images
+  # contract test.
+  @og_images %{
+    refund: "/images/og/policy-refund.png",
+    terms: "/images/og/policy-terms.png",
+    acceptable_use: "/images/og/policy-acceptable-use.png",
+    privacy: "/images/og/policy-privacy.png"
+  }
+
   @doc "The four policy pages' one-line summaries — the SEO meta and /llms.txt's link lines (#962)."
   @spec descriptions() :: %{
           refund: String.t(),
@@ -32,11 +41,21 @@ defmodule FluxValeWeb.PolicyController do
     }
   end
 
+  @doc "The four policy cards' paths, keyed like descriptions/0 (#962)."
+  @spec og_images() :: %{
+          refund: String.t(),
+          terms: String.t(),
+          acceptable_use: String.t(),
+          privacy: String.t()
+        }
+  def og_images, do: @og_images
+
   def refund(conn, _params) do
     conn
     |> assign(:page_title, "Refund policy · FluxVale")
     |> assign(:page_description, @refund_description)
     |> assign(:canonical_path, "/policies/refund")
+    |> assign(:og_image_path, @og_images.refund)
     |> render(:refund)
   end
 
@@ -45,6 +64,7 @@ defmodule FluxValeWeb.PolicyController do
     |> assign(:page_title, "Terms of Service · FluxVale")
     |> assign(:page_description, @terms_description)
     |> assign(:canonical_path, "/policies/terms")
+    |> assign(:og_image_path, @og_images.terms)
     |> render(:terms)
   end
 
@@ -53,6 +73,7 @@ defmodule FluxValeWeb.PolicyController do
     |> assign(:page_title, "Acceptable Use Policy · FluxVale")
     |> assign(:page_description, @acceptable_use_description)
     |> assign(:canonical_path, "/policies/acceptable-use")
+    |> assign(:og_image_path, @og_images.acceptable_use)
     |> render(:acceptable_use)
   end
 
@@ -61,6 +82,7 @@ defmodule FluxValeWeb.PolicyController do
     |> assign(:page_title, "Privacy policy · FluxVale")
     |> assign(:page_description, @privacy_description)
     |> assign(:canonical_path, "/policies/privacy")
+    |> assign(:og_image_path, @og_images.privacy)
     |> render(:privacy)
   end
 end

@@ -16,6 +16,11 @@ defmodule FluxValeWeb.Seo do
   @default_description @default_title
   @og_image_path "/images/og-default.png"
 
+  # The default image's geometry — the card constants (#962). Compile
+  # time, like the path above.
+  @og_image_width FluxValeWeb.OgImages.card_width()
+  @og_image_height FluxValeWeb.OgImages.card_height()
+
   # compile_env is module-body-only — baked at compile time, like the
   # noindex plug's host (the canonical identity is static config).
   @canonical_origin Application.compile_env(:flux_vale, :canonical_origin, "https://fluxvale.com")
@@ -52,6 +57,14 @@ defmodule FluxValeWeb.Seo do
   ("article" on posts; "website" is the default), and
   `:article_published_time` (the ISO publish date, emitted as og
   article metadata).
+
+  The image's shape (#962): `:og_image_width`, `:og_image_height`
+  (integers) and `:og_image_alt` (a string). The default image is a
+  1200x630 card (the constants live in `FluxValeWeb.OgImages`), so the
+  width and height default to those and the alt to the page
+  description — a page with a differently shaped image (a catalog
+  screenshot, a 1200x630 post image) declares its own numbers, pinned
+  by tests, never read from disk at request time.
   """
   @spec seo_tags(map()) :: Phoenix.LiveView.Rendered.t()
   def seo_tags(assigns) do
@@ -64,6 +77,9 @@ defmodule FluxValeWeb.Seo do
     canonical_path = assigns[:canonical_path]
     robots_noindex = assigns[:robots_noindex] || false
     og_image_path = assigns[:og_image_path] || @og_image_path
+    og_image_width = assigns[:og_image_width] || @og_image_width
+    og_image_height = assigns[:og_image_height] || @og_image_height
+    og_image_alt = assigns[:og_image_alt] || description
     og_type = assigns[:og_type] || "website"
     article_published_time = assigns[:article_published_time]
 
@@ -77,7 +93,10 @@ defmodule FluxValeWeb.Seo do
         article_published_time: article_published_time,
         site_name: @site_name,
         og_title: og_title(page_title),
-        og_image_url: @canonical_origin <> og_image_path
+        og_image_url: @canonical_origin <> og_image_path,
+        og_image_width: og_image_width,
+        og_image_height: og_image_height,
+        og_image_alt: og_image_alt
       )
 
     ~H"""
@@ -97,6 +116,9 @@ defmodule FluxValeWeb.Seo do
     <meta :if={@canonical_path} property="og:url" content={canonical_origin() <> @canonical_path} />
     <meta property="og:site_name" content={@site_name} />
     <meta property="og:image" content={@og_image_url} />
+    <meta property="og:image:width" content={@og_image_width} />
+    <meta property="og:image:height" content={@og_image_height} />
+    <meta property="og:image:alt" content={@og_image_alt} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={@og_title} />
     <meta name="twitter:description" content={@description} />

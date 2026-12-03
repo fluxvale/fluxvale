@@ -34,6 +34,10 @@ defmodule FluxValeWeb.BlogControllerTest do
 
       assert html =~ "Blog · FluxVale</title>"
       assert html =~ ~s(rel="canonical" href="https://fluxvale.com/blog">)
+      # The index card (#962).
+      assert html =~ ~s(property="og:image" content="https://fluxvale.com/images/og/blog.png">)
+      assert html =~ ~s(property="og:image:width" content="1200">)
+      assert html =~ ~s(property="og:image:height" content="630">)
       assert html =~ ~s(rel="alternate")
       assert html =~ ~s(href="https://fluxvale.com/blog/feed")
       assert html =~ ~s(type="application/atom+xml")
@@ -59,6 +63,11 @@ defmodule FluxValeWeb.BlogControllerTest do
       assert html =~ ~s(property="article:published_time" content="2026-10-31">)
 
       assert html =~ ~s(property="og:image" content="https://fluxvale.com/images/og-default.png">)
+      # The default image is a card: the geometry and the alt (the post's
+      # description) ride the head (#962).
+      assert html =~ ~s(property="og:image:width" content="1200">)
+      assert html =~ ~s(property="og:image:height" content="630">)
+      assert html =~ ~s(property="og:image:alt" content="A test post about fixture-post.">)
 
       assert html =~ "1 min read"
       # The body is rendered markdown, not raw source.
@@ -77,13 +86,18 @@ defmodule FluxValeWeb.BlogControllerTest do
     test "og_image frontmatter overrides the default OG image", %{conn: conn} do
       dir = post_dir(:og_override)
 
-      write_post!(dir, "og-post", post_frontmatter("og-post", ["og_image: /images/mark.svg"]))
+      # A shipped card (the lint pins posts' og_image to the card rule,
+      # #962) — the head declares the card geometry beside it.
+      write_post!(dir, "og-post", post_frontmatter("og-post", ["og_image: /images/og/home.png"]))
       load_fixtures!(dir)
 
       conn = get(conn, ~p"/blog/og-post")
       html = html_response(conn, 200)
 
-      assert html =~ ~s(property="og:image" content="https://fluxvale.com/images/mark.svg">)
+      assert html =~ ~s(property="og:image" content="https://fluxvale.com/images/og/home.png">)
+      assert html =~ ~s(property="og:image:width" content="1200">)
+      assert html =~ ~s(property="og:image:height" content="630">)
+      assert html =~ ~s(property="og:image:alt" content="A test post about og-post.">)
     end
 
     test "a draft renders on a non-canonical host under noindex", %{conn: conn} do

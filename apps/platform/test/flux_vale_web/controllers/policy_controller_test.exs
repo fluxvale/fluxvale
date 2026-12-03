@@ -6,6 +6,8 @@ defmodule FluxValeWeb.PolicyControllerTest do
 
   use FluxValeWeb.ConnCase, async: true
 
+  alias FluxValeWeb.PolicyController
+
   describe "GET /policies/refund" do
     test "states the decided stance for anonymous visitors", %{conn: conn} do
       conn = get(conn, ~p"/policies/refund")
@@ -287,6 +289,32 @@ defmodule FluxValeWeb.PolicyControllerTest do
       assert html =~ ~s(data-testid="footer-privacy")
       assert html =~ ~s(href="/policies/privacy")
       assert html =~ ~s(data-testid="footer-terms")
+    end
+  end
+
+  # #962: each policy declares its own card — path from og_images/0,
+  # the description as the alt, the card geometry in the head.
+  test "every policy declares its card with the card geometry", %{conn: conn} do
+    cards = PolicyController.og_images()
+    descriptions = PolicyController.descriptions()
+
+    for {path, key} <- [
+          {"/policies/refund", :refund},
+          {"/policies/terms", :terms},
+          {"/policies/acceptable-use", :acceptable_use},
+          {"/policies/privacy", :privacy}
+        ] do
+      card = Map.fetch!(cards, key)
+      alt = Map.fetch!(descriptions, key)
+
+      html = html_response(get(conn, path), 200)
+
+      assert html =~ ~s(property="og:image" content="https://fluxvale.com#{card}">),
+             "#{path} must declare #{card}"
+
+      assert html =~ ~s(property="og:image:width" content="1200">)
+      assert html =~ ~s(property="og:image:height" content="630">)
+      assert html =~ ~s(property="og:image:alt" content="#{alt}">)
     end
   end
 end
