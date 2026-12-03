@@ -251,6 +251,8 @@ defmodule FluxValeWeb.CatalogPageComponents do
         navigate={~p"/apps/#{@app.slug}/deploy"}
         id="deploy-cta"
         data-testid="deploy-cta"
+        data-umami-event="catalog deploy clicked"
+        data-umami-event-app={@app.slug}
         class="w-full"
       >
         {gettext("Deploy %{name}", name: @app.name)}
@@ -628,6 +630,8 @@ defmodule FluxValeWeb.CatalogPageComponents do
           :if={@newest_version}
           navigate={~p"/apps/#{@app.slug}/deploy"}
           data-testid="cta-deploy"
+          data-umami-event="catalog deploy clicked"
+          data-umami-event-app={@app.slug}
         >
           {@copy.primary}
         </.button>

@@ -79,8 +79,8 @@
 # blog's raw(@post.html) entry rides (ADR-0044)
 # XSS.SendResp wake.ex:81 - bodies are static literals passed by the two wake
 # controllers (the shared transport since that refactor)
-# XSS.Raw page_html/home.html.heex:513 - raw(@json_ld) is Jason :html_safe
-# encoded by the controller (the #962 Organization + WebSite graph)
+# XSS.Raw page_html/home.html.heex:521 - raw(@json_ld) is Jason :html_safe
+# encoded by the controller (the #962 Organization + WebSite graph, was :513)
 # XSS.Raw agent_docs_html/show.html.heex:103 - raw(@breadcrumb_json_ld) is
 # Jason :html_safe encoded by the controller (the #962 docs BreadcrumbList)
 # XSS.Raw catalog_html/show.html.heex:55 - raw(@breadcrumb_json_ld), the
@@ -126,7 +126,7 @@ XSS.Raw: XSS,lib/flux_vale_web/controllers/catalog_html/show.html.heex:55,66D09B
 XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/index.html.heex:54,3A55B53
 XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/section.html.heex:33,1B177A4
 XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/show.html.heex:30,7FA89F9
-XSS.Raw: XSS,lib/flux_vale_web/controllers/page_html/home.html.heex:513,395FF4A
+XSS.Raw: XSS,lib/flux_vale_web/controllers/page_html/home.html.heex:521,2A135E9
 # Config.CSRF router.ex:545 - test_inbox_api is admin-gated JSON and its
 # scope is GET-only, no state change to forge (was :543)
 Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:545,2A4C148

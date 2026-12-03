@@ -109,7 +109,12 @@ layout's flex contract while scoping the landing styles. --%>
               )}
             </p>
             <div class="hero-ctas rise d3">
-              <.button :if={is_nil(@current_user)} href={~p"/sign-in"} class="lift">
+              <.button
+                :if={is_nil(@current_user)}
+                href={~p"/sign-in"}
+                class="lift"
+                data-umami-event="landing get started clicked"
+              >
                 {gettext("Get started")}
               </.button>
               <.button :if={@current_user} href={~p"/"} class="lift">
@@ -344,6 +349,9 @@ layout's flex contract while scoping the landing styles. --%>
               href={if is_nil(@current_user), do: "/sign-in", else: "/"}
               class="way way-dashboard"
               data-testid="way-dashboard"
+              data-umami-event={
+                if is_nil(@current_user), do: "landing get started clicked", else: nil
+              }
             >
               <span class="cat">{gettext("For you")}</span>
               <span class="way-title">{gettext("Dashboard")}</span>
