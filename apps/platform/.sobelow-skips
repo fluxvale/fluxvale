@@ -71,9 +71,10 @@
 # XSS.SendResp sitemap_controller.ex:53 - SitemapXML.build escapes every
 # interpolation via FluxValeWeb.XML.escape (was :44 before the docs
 # slice moved the send_resp)
-# Traversal.FileModule markdown.ex:22 - parse_file/1's callers are the
+# Traversal.FileModule markdown.ex:35 - parse_file/1's callers are the
 # blog and docs loaders, both passing priv-tree content paths
-# (operator-authored, code-owned) - no user input reaches it
+# (operator-authored, code-owned) - no user input reaches it (was :22
+# before the #962 shared parse configuration landed above it)
 # XSS.Raw docs_html/show.html.heex:21 - raw(@page.html) is the docs lane's
 # mdex render through FluxVale.Markdown, the same sanitized grammar the
 # blog's raw(@post.html) entry rides (ADR-0044)
@@ -108,7 +109,7 @@ XSS.Raw: XSS,lib/flux_vale_web/live/feedback_live/comments_island.ex:158,7CDABB1
 XSS.SendResp: XSS in `send_resp`,lib/flux_vale_web/controllers/feed_controller.ex:20,3BA012B
 XSS.SendResp: XSS in `send_resp`,lib/flux_vale_web/wake.ex:81,2A94C5B
 
-Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/markdown.ex:22,783095E
+Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/markdown.ex:35,584BF43
 XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/show.html.heex:21,649324B
 Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:42,36485A
 Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/seeds/catalog_data.ex:71,17AF253
@@ -136,12 +137,17 @@ Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:555,5491EB8
 # Config.CSP router.ex:557 - test_inbox_browser is a config-gated non-prod
 # ops surface (404s unless TEST_INBOX_ENABLED; was :555)
 Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:557,6D9BB1D
-# Traversal.FileModule loader.ex:83 - the path comes from Lint.file_paths()
+# Traversal.FileModule loader.ex:84 - the path comes from Lint.file_paths()
 # enumerating the lint-validated content tree at boot, never from request
-# input
-Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/docs/loader.ex:83,3F268F8
+# input (was :83 before the #962 faq alias and items landed above it)
+Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/docs/loader.ex:84,7C35ED0
 # Traversal.FileModule blog/lint.ex:225 - the og_image path is checked
 # before the read: app-absolute, Path.expand contained inside the
 # static root, existing and a regular file (the lint IS the traversal
 # guard; was the #962 og-image card rule)
 Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/blog/lint.ex:225,7E39CA7
+# XSS.Raw docs_html/show.html.heex:39 - raw(@faq_json_ld) is Jason
+# :html_safe encoded by the controller, the #962 docs FAQPage built
+# from the page's lint-validated items - same code-built JSON-LD class
+# as the breadcrumb block at :30
+XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/show.html.heex:39,63B4DA3

@@ -13,11 +13,16 @@ defmodule TestSupport.DocsFixtures do
   @doc "A fresh, empty content root under tmp/ (gitignored)."
   @spec content_dir(String.t()) :: Path.t()
   def content_dir(tag) do
+    # system_time, not unique_integer: the integer counter restarts
+    # with every VM, so a rerun of the suite can draw a number a prior
+    # run drew, mkdir_p that old dir, and lint or load its stale pages
+    # (cross-run fixture flakes). Wall-clock milliseconds do not
+    # repeat across runs of one test.
     dir =
       Path.join([
         File.cwd!(),
         "tmp",
-        "docs-#{tag}-#{System.unique_integer([:positive])}"
+        "docs-#{tag}-#{System.system_time(:millisecond)}"
       ])
 
     File.mkdir_p!(dir)

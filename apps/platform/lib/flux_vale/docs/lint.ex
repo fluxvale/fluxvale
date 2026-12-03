@@ -13,16 +13,21 @@ defmodule FluxVale.Docs.Lint do
     equal to its filename stem and lowercase-hyphenated, unknown
     fields rejected — the blog lint's rules (ADR-00025 §1) adapted to
     evergreen pages (an `order`, not a date).
+  - **FAQ shape**: an optional boolean `faq` field; a `faq: true`
+    page held to the question/answer convention `FluxVale.Docs.Faq`
+    parses, because FAQPage structured data compiles from that same
+    shape (#962).
 
   `mix docs.lint` (in `mix ci`) is the caller against the SOURCE tree;
   `FluxVale.Docs.Loader.load!/1` re-checks the synced priv copy at
   boot so invalid content cannot deploy either.
   """
 
+  alias FluxVale.Docs.Faq
   alias FluxVale.Docs.Sections
   alias FluxVale.Markdown
 
-  @known_fields ~w(title description order slug)
+  @known_fields ~w(title description order slug faq)
   @required_fields ~w(title description order slug)
   @string_fields ~w(title description slug)
   @slug_format ~r/^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -129,12 +134,14 @@ defmodule FluxVale.Docs.Lint do
       {:error, reason} ->
         ["#{prefix}: #{reason}"]
 
-      {:ok, attrs, _body} ->
+      {:ok, attrs, body} ->
         errors =
           required_field_errors(attrs) ++
             string_field_errors(attrs) ++
             order_errors(attrs) ++
             slug_errors(attrs, stem) ++
+            faq_field_errors(attrs) ++
+            faq_shape_errors(attrs, body) ++
             unknown_field_errors(attrs)
 
         if errors == [] do
@@ -199,6 +206,33 @@ defmodule FluxVale.Docs.Lint do
         []
     end
   end
+
+  # `faq` is optional and boolean; anything else is a type error like
+  # the other typed fields.
+  defp faq_field_errors(attrs) do
+    if Map.has_key?(attrs, "faq") and not is_boolean(attrs["faq"]) do
+      ["\"faq\" must be a boolean"]
+    else
+      []
+    end
+  end
+
+  # The shape rules ride the module the loader compiles items from, so
+  # the lint and the payload cannot disagree about the grammar.
+  defp faq_shape_errors(%{"faq" => true}, body) do
+    case Faq.parse(body) do
+      {:error, errors} ->
+        errors
+
+      {:ok, []} ->
+        ["a faq page needs at least one \"### \" question heading"]
+
+      {:ok, _items} ->
+        []
+    end
+  end
+
+  defp faq_shape_errors(_attrs, _body), do: []
 
   defp unknown_field_errors(attrs) do
     unknown = for key <- Map.keys(attrs), key not in @known_fields, do: key

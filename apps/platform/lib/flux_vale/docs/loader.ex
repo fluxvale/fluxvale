@@ -13,6 +13,7 @@ defmodule FluxVale.Docs.Loader do
   `FluxVale.Docs.maybe_hot_reload/0` gates it.
   """
 
+  alias FluxVale.Docs.Faq
   alias FluxVale.Docs.Lint
   alias FluxVale.Docs.Page
   alias FluxVale.Docs.Sections
@@ -106,10 +107,30 @@ defmodule FluxVale.Docs.Loader do
       slug: attrs["slug"],
       section: section_of(path),
       html: Markdown.render(body),
+      faq: faq_items(attrs, body),
       source: source,
       source_path: path
     }
   end
+
+  # A `faq: true` page compiles its Q/A pairs beside the body (#962):
+  # the answer HTML from the same renderer as the page body, so it is
+  # byte-identical to its slice of page.html, and the plain-text
+  # reducer's output for the JSON-LD answer text. load!/1 linted this
+  # tree first, so the parse cannot fail here.
+  defp faq_items(%{"faq" => true}, body) do
+    {:ok, items} = Faq.parse(body)
+
+    Enum.map(items, fn %{question: question, answer_markdown: answer_markdown} ->
+      %{
+        question: question,
+        answer_html: Markdown.render(answer_markdown),
+        answer_text: Faq.answer_text(answer_markdown)
+      }
+    end)
+  end
+
+  defp faq_items(_attrs, _body), do: []
 
   defp section_of(path) do
     parts = Path.split(path)

@@ -106,6 +106,7 @@ defmodule FluxValeWeb.DocsController do
           |> assign(:sections, Docs.sections_with_pages())
           |> assign(:section, section)
           |> assign(:page, page)
+          |> maybe_assign_faq_json_ld(page)
           |> assign(
             :breadcrumb_json_ld,
             breadcrumb_json_ld([
@@ -118,6 +119,37 @@ defmodule FluxValeWeb.DocsController do
           |> render(:show)
         end
     end
+  end
+
+  # #962: the docs FAQPage — present only when the page grounds it,
+  # built in the controller from the exact compiled items the page
+  # renders, the catalog's FAQ block pattern. The answer text is plain
+  # (Faq.answer_text/1) like the catalog's items, and the encoding is
+  # Jason's :html_safe mode, so raw/1 cannot break out of the script
+  # block.
+  defp maybe_assign_faq_json_ld(conn, %Page{faq: []}), do: conn
+
+  defp maybe_assign_faq_json_ld(conn, %Page{faq: items}) do
+    questions =
+      Enum.map(items, fn item ->
+        %{
+          "@type" => "Question",
+          "name" => item.question,
+          "acceptedAnswer" => %{"@type" => "Answer", "text" => item.answer_text}
+        }
+      end)
+
+    faq_json_ld =
+      Jason.encode!(
+        %{
+          "@context" => "https://schema.org",
+          "@type" => "FAQPage",
+          "mainEntity" => questions
+        },
+        escape: :html_safe
+      )
+
+    assign(conn, :faq_json_ld, faq_json_ld)
   end
 
   # #962: the docs' BreadcrumbList — Home > Docs, then the section and
