@@ -456,13 +456,12 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
 
     {:ok, view, _html} = live(conn, ~p"/sign-in")
 
-    result =
-      view
-      |> email_form(@email)
-      |> render_submit()
+    view
+    |> email_form(@email)
+    |> render_submit()
 
-    assert result =~ "verify the form"
-    assert result =~ "Please wait a moment and try again."
+    assert has_element?(view, "#flash-group", "verify the form")
+    assert has_element?(view, "#flash-group", "Please wait a moment and try again.")
     assert has_element?(view, "#email-form")
     refute has_element?(view, "#code-form")
     assert_push_event(view, "turnstile-reset", %{})
@@ -476,13 +475,12 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
 
     {:ok, view, _html} = live(conn, ~p"/sign-in")
 
-    result =
-      view
-      |> email_form(@email)
-      |> render_submit()
+    view
+    |> email_form(@email)
+    |> render_submit()
 
-    assert result =~ "verify the form"
-    assert result =~ "Please wait a moment and try again."
+    assert has_element?(view, "#flash-group", "verify the form")
+    assert has_element?(view, "#flash-group", "Please wait a moment and try again.")
     assert has_element?(view, "#email-form")
     refute has_element?(view, "#code-form")
     assert_push_event(view, "turnstile-reset", %{})

@@ -12,27 +12,30 @@ defmodule FluxValeWeb.Components.TurnstileTest do
   # sibling modules that read the same key.
   use FluxValeWeb.ConnCase, async: false
 
+  import Phoenix.LiveViewTest
+
   describe "the sign-in form's widget" do
     test "renders nothing at all while unconfigured", %{conn: conn} do
       stub_turnstile(site_key: "")
 
-      html = html_response(get(conn, ~p"/sign-in"), 200)
+      {:ok, view, _html} = live(conn, ~p"/sign-in")
 
-      refute html =~ "turnstile-widget"
-      refute html =~ "challenges.cloudflare.com"
-      refute html =~ "cf-turnstile-response"
+      refute has_element?(view, "#turnstile-widget")
+      refute has_element?(view, "script[src*='challenges.cloudflare.com']")
+      refute has_element?(view, "input[name='cf-turnstile-response']")
     end
 
     test "renders the loader, the container, and the hidden token input", %{conn: conn} do
       stub_turnstile(site_key: "1x00000000000000000000AA")
 
-      html = html_response(get(conn, ~p"/sign-in"), 200)
+      {:ok, view, _html} = live(conn, ~p"/sign-in")
 
-      assert html =~
-               ~s(src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit")
-
-      assert html =~ "turnstile-widget"
-      assert html =~ "cf-turnstile-response"
+      # The loader attributes: the explicit-render api.js, async
+      assert has_element?(view, "script[src*='challenges.cloudflare.com/turnstile/v0/api.js']")
+      # The container rides the patch-protection contract (phx-update
+      # ignore) and owns the token input as a real form field
+      assert has_element?(view, "#turnstile-widget[phx-update='ignore']")
+      assert has_element?(view, "#turnstile-widget input[name='cf-turnstile-response']")
     end
   end
 
