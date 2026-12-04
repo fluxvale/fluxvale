@@ -2283,6 +2283,220 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
     end
   end
 
+  describe "custom domains (#997 S1, read-only)" do
+    test "the domains card lists the org's custom domains with states", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      instance = create_instance!(version, user)
+      pending = pending_custom_domain!(instance, user)
+      verified = verified_custom_domain!(instance, user)
+      failed = failed_custom_domain!(instance, user)
+      needs_attention = needs_attention_custom_domain!(instance, user)
+      suspended = suspended_custom_domain!(instance, user)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      assert has_element?(view, "[data-testid='custom-domains-card']")
+      assert has_element?(view, "[data-testid='custom-domains-card']", "Custom domains")
+
+      for domain <- [pending, verified, failed, needs_attention, suspended] do
+        assert has_element?(view, "[data-testid='domain-row']", domain.domain)
+      end
+
+      for badge <- ["Verifying", "Verified", "Failed", "Renewing", "Paused"] do
+        assert has_element?(view, "[data-testid='domain-state-badge']", badge)
+      end
+
+      # Each state's body copy.
+      assert has_element?(
+               view,
+               "[data-testid='custom-domains-card']",
+               "The wildcard certificate covers every address under it."
+             )
+
+      assert has_element?(
+               view,
+               "[data-testid='custom-domains-card']",
+               "Its certificate is being renewed. Addresses under it keep serving."
+             )
+
+      assert has_element?(
+               view,
+               "[data-testid='custom-domains-card']",
+               "This domain is paused. It can be resumed through the member API."
+             )
+
+      # A pending row is listed, so the once-per-card footer shows.
+      assert has_element?(
+               view,
+               "[data-testid='custom-domains-card']",
+               "If issuance does not succeed within 72 hours, the registration is marked failed."
+             )
+
+      assert has_element?(
+               view,
+               "[data-testid='custom-domains-card']",
+               "Keep the record DNS-only. A proxied CNAME breaks the delegation."
+             )
+
+      assert has_element?(
+               view,
+               "[data-testid='custom-domains-card']",
+               "Read the custom-domains guide"
+             )
+    end
+
+    test "a pending domain shows the delegation record with a copy button", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      instance = create_instance!(version, user)
+      pending = pending_custom_domain!(instance, user)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      loaded = Ash.load!(pending, [:dns_records], authorize?: false)
+      [record] = loaded.dns_records
+      record_line = "#{record.name} #{record.type} #{record.value}"
+
+      assert has_element?(view, "[data-testid='domain-record']", record_line)
+      assert has_element?(view, "[data-testid='domain-record-copy']")
+
+      assert has_element?(
+               view,
+               "[data-testid='custom-domains-card']",
+               "Create this record at your DNS provider"
+             )
+
+      assert has_element?(
+               view,
+               "[data-testid='custom-domains-card']",
+               "Verification runs about every 15 minutes. This page updates on its own."
+             )
+
+      assert has_element?(view, "[data-testid='custom-domains-card']", "Registered")
+    end
+
+    test "a failed domain names the fix", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      instance = create_instance!(version, user)
+      failed = failed_custom_domain!(instance, user)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      assert has_element?(view, "[data-testid='domain-row']", failed.domain)
+      assert has_element?(view, "[data-testid='domain-state-badge']", "Failed")
+
+      assert has_element?(
+               view,
+               "[data-testid='custom-domains-card']",
+               "Verification didn't succeed within its window. Remove this registration, then register the domain again."
+             )
+
+      # No pending row listed, so the once-per-card footer stays off.
+      refute has_element?(view, "[data-testid='domains-pending-note']")
+    end
+
+    test "a needs_attention domain says addresses keep serving", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      instance = create_instance!(version, user)
+      needs_attention = needs_attention_custom_domain!(instance, user)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      assert has_element?(view, "[data-testid='domain-row']", needs_attention.domain)
+      assert has_element?(view, "[data-testid='domain-state-badge']", "Renewing")
+
+      assert has_element?(
+               view,
+               "[data-testid='custom-domains-card']",
+               "Its certificate is being renewed. Addresses under it keep serving."
+             )
+    end
+
+    test "the platform domain row is never listed", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      # A fresh instance's org holds exactly the minted :platform row:
+      # no custom domains, no card at all (the empty state is slice 2's).
+      bare = create_instance!(version, user)
+      {:ok, bare_view, _html} = live(conn, ~p"/instances/#{bare.id}")
+
+      refute has_element?(bare_view, "[data-testid='custom-domains-card']")
+
+      # A custom row keeps the card on the org's pages, and the
+      # platform kind never appears in it.
+      instance = create_instance!(version, user)
+      pending = pending_custom_domain!(instance, user)
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      assert has_element?(view, "[data-testid='domain-row']", pending.domain)
+
+      base = Application.fetch_env!(:flux_vale, :instances_base_domain)
+      refute has_element?(view, "[data-testid='domain-row']", base)
+    end
+
+    test "a public instance's custom address shows the host record", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      instance = create_instance!(version, user)
+      domain = verified_custom_domain!(instance, user)
+      _hostname = custom_hostname!(instance, domain, "git")
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      ip = Application.fetch_env!(:flux_vale, :access_domains)[:public_origin_ip]
+
+      assert has_element?(
+               view,
+               "[data-testid='hostname-host-record']",
+               "git.#{domain.domain} A #{ip}"
+             )
+
+      assert has_element?(
+               view,
+               "[data-testid='hostname-host-record']",
+               "proxied on Cloudflare. The origin serves web traffic only through Cloudflare, so a DNS-only record will not serve. The zone's SSL mode must be Full (strict)."
+             )
+
+      assert has_element?(view, "[data-testid='hostname-host-record-copy']")
+    end
+
+    test "a private instance's custom address says no host record is needed", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      created = create_instance!(version, user)
+      instance = InstanceFixtures.pin!(created, exposure: :private)
+      domain = verified_custom_domain!(instance, user)
+      _hostname = custom_hostname!(instance, domain, "git")
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      refute has_element?(view, "[data-testid='hostname-host-record']")
+
+      assert has_element?(
+               view,
+               "[data-testid='hostname-private-record-note']",
+               "No host record needed. This address serves on your tailnet only."
+             )
+    end
+  end
+
   defp verified_custom_domain!(instance, user) do
     stub(K8s, :kubeconfig, fn -> {:ok, %{}} end)
     stub(Kubereq, :attach, fn req, _opts -> req end)
@@ -2309,6 +2523,49 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
       %{instance_id: instance.id, access_domain_id: domain.id, label: label},
       authorize?: false
     )
+  end
+
+  # The #997 S1 states, staged through the actions the verify pass
+  # uses (the register mint rides the stubs, `authorize?: false` the
+  # fixtures' posture).
+  defp pending_custom_domain!(instance, user) do
+    stub(K8s, :kubeconfig, fn -> {:ok, %{}} end)
+    stub(Kubereq, :attach, fn req, _opts -> req end)
+
+    stub(Kubereq, :apply, fn _req, manifest, _fm ->
+      {:ok, %{status: 201, body: manifest}}
+    end)
+
+    name = "apps-#{System.unique_integer([:positive])}.customer.test"
+
+    AccessDomain.register!(
+      %{domain: name, organization_id: instance.organization_id},
+      actor: user,
+      authorize?: false
+    )
+  end
+
+  defp failed_custom_domain!(instance, user) do
+    domain = pending_custom_domain!(instance, user)
+    # The issuance window lapsed: the pass's own funnel, not a hand-set
+    # attribute.
+    {:ok, failed} = AccessDomain.mark_failed(domain, %{}, authorize?: false)
+    failed
+  end
+
+  defp needs_attention_custom_domain!(instance, user) do
+    domain = verified_custom_domain!(instance, user)
+    {:ok, flagged} = AccessDomain.mark_needs_attention(domain, authorize?: false)
+    flagged
+  end
+
+  defp suspended_custom_domain!(instance, user) do
+    domain = verified_custom_domain!(instance, user)
+    # The serving domain's honest demotion: the funnel's unclaim and
+    # edge legs are no-ops here (no gateway, no hostnames under the
+    # row), so the stubbed register shape is all the staging it needs.
+    {:ok, suspended} = AccessDomain.mark_suspended(domain, authorize?: false)
+    suspended
   end
 
   # --- #493: the resize panel ------------------------------------------
