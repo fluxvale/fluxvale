@@ -36,6 +36,7 @@ defmodule FluxVale.Infrastructure do
   alias FluxVale.Infrastructure.Operations.RemoveAccessDomain
   alias FluxVale.Infrastructure.Operations.RemoveCustomHostname
   alias FluxVale.Infrastructure.Operations.ResizePreview
+  alias FluxVale.Infrastructure.Operations.RestartInstance
   alias FluxVale.Infrastructure.Operations.RestoreInstanceBackup
   alias FluxVale.Infrastructure.Operations.RestoreServingEdge
   alias FluxVale.Infrastructure.Operations.RetryStorageRequest
@@ -357,4 +358,11 @@ defmodule FluxVale.Infrastructure do
   defdelegate sync_instance_url_env(instance),
     to: FluxVale.Infrastructure.Operations.SyncInstanceUrlEnv,
     as: :call
+
+  # #998: the member restart verb's cluster half. The `:restart`
+  # action's after_action owns the row-transaction call (the resource
+  # calls its operations directly). This delegate is the domain seam
+  # for callers outside the resource (the app's AGENTS.md: the domain
+  # is the public seam, operations are never called directly).
+  defdelegate restart_instance(instance, opts \\ []), to: RestartInstance, as: :call
 end
