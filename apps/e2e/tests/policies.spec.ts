@@ -22,9 +22,12 @@ test("both footers link the legal pages", async ({ page }) => {
   await page.goto("/catalog");
   await expect(page.getByTestId("footer-terms")).toBeVisible();
   await expect(page.getByTestId("footer-acceptable-use")).toBeVisible();
+  // #993: Docs rides the Resources column on both surfaces.
+  await expect(page.getByTestId("footer-docs")).toHaveAttribute("href", "/docs");
 
   // The landing renders the same one definition (#881).
   await page.goto("/");
   await expect(page.getByTestId("footer-terms")).toBeVisible();
   await expect(page.getByTestId("footer-acceptable-use")).toBeVisible();
+  await expect(page.getByTestId("footer-docs")).toHaveAttribute("href", "/docs");
 });

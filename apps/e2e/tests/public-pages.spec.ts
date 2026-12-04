@@ -221,6 +221,16 @@ test("/feedback and /feedback/new 301 to GitHub Discussions", async ({ page }) =
   }
 });
 
+// #993: the hand-built guide retired into the docs — the old address
+// keeps working, permanently pointed at its docs page.
+test("/guides/sign-in-with-pocket-id 301s to its docs page", async ({ page }) => {
+  const response = await page.request.get("/guides/sign-in-with-pocket-id", {
+    maxRedirects: 0,
+  });
+  expect(response.status()).toBe(301);
+  expect(response.headers()["location"]).toBe("/docs/guides/sign-in-with-pocket-id");
+});
+
 test("/feedback/anything is 410 Gone", async ({ page }) => {
   const response = await page.request.get("/feedback/anything");
   expect(response.status()).toBe(410);
@@ -237,9 +247,12 @@ test("the header's Feedback link points at GitHub Discussions on a public page",
   await expect(feedback).toHaveAttribute("rel", "noopener");
 });
 
-test("the footer's Resources column carries the Roadmap link", async ({ page }) => {
+test("the footer's Resources column carries the Docs and Roadmap links", async ({ page }) => {
   await page.goto("/roadmap");
   await expect(page.getByTestId("footer-roadmap")).toHaveAttribute("href", "/roadmap");
+  // #993: Docs replaced the retired Guides link in the column.
+  await expect(page.getByTestId("footer-docs")).toHaveAttribute("href", "/docs");
+  await expect(page.getByTestId("footer-guides")).toHaveCount(0);
 });
 
 // #980: the roadmap is a hand-written content page — the three
@@ -259,4 +272,9 @@ test("the sitemap mentions the roadmap and no feedback address", async ({ page }
   const text = await response.text();
   expect(text).toContain("/roadmap");
   expect(text).not.toContain("/feedback");
+  // #993: the guide rides as its docs page; the old address form is
+  // gone (the <loc> + full-origin prefix is what a listed URL looks
+  // like — a bare path would also match the docs URL).
+  expect(text).toContain("/docs/guides/sign-in-with-pocket-id");
+  expect(text).not.toContain("<loc>https://fluxvale.com/guides/");
 });
