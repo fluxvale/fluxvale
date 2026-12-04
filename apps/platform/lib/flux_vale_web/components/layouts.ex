@@ -222,6 +222,9 @@ defmodule FluxValeWeb.Layouts do
                   {gettext("Guides")}
                 </a>
               </li>
+              <%!-- #980: the hand-written roadmap rides the footer beside
+              the guides — the page is discoverable from every page. --%>
+              <li><a href="/roadmap" data-testid="footer-roadmap">{gettext("Roadmap")}</a></li>
               <li><a href="/blog">{gettext("Blog")}</a></li>
             </ul>
           </div>
@@ -383,14 +386,15 @@ defmodule FluxValeWeb.Layouts do
                 Instances
               </.nav_link>
             </li>
-            <%!-- #467: Feedback takes Pricing's seat — the board is a
-            live surface and Pricing is marketing, not product chrome
-            (#551 retires the menu row too; the public chrome's header
-            and footer carry Pricing). No nav_section: not a working
-            section, so the link stays quiet. Below sm the user menu's
-            folded row carries it. --%>
+            <%!-- #467: Feedback takes Pricing's seat — Pricing is
+            marketing, not product chrome (#551 retires the menu row
+            too; the public chrome's header and footer carry Pricing).
+            No nav_section: not a working section, so the link stays
+            quiet. Below sm the user menu's folded row carries it.
+            #980: the board is retired — the link points at GitHub
+            Discussions now (ADR-00055). --%>
             <li :if={@apps} class="hidden sm:block">
-              <.nav_link navigate={~p"/feedback"}>Feedback</.nav_link>
+              <.nav_link href={FluxValeWeb.Discussions.url()}>Feedback</.nav_link>
             </li>
             <%!-- #396: Pricing rides the public nav beside Apps at sm and
             up — the anonymous cluster is width-tuned to the mill
@@ -404,10 +408,11 @@ defmodule FluxValeWeb.Layouts do
               <.nav_link navigate={~p"/pricing"}>Pricing</.nav_link>
             </li>
             <%!-- #412 T4: Feedback rides beside Pricing — hidden below sm
-            (the anonymous cluster is width-tuned to the mill, #277 T7);
-            the footer carries it at every width. --%>
+            (the anonymous cluster is width-tuned to the mill, #277 T7).
+            #980: the board is retired — the link points at GitHub
+            Discussions now (ADR-00055). --%>
             <li :if={not @apps} class="hidden sm:block">
-              <.nav_link navigate={~p"/feedback"}>Feedback</.nav_link>
+              <.nav_link href={FluxValeWeb.Discussions.url()}>Feedback</.nav_link>
             </li>
             <li><.theme_toggle /></li>
             <%!-- #205: the signed-in chrome is the user menu — the same

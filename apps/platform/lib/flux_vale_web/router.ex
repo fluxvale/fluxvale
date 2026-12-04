@@ -252,16 +252,22 @@ defmodule FluxValeWeb.Router do
     forward("/", FluxValeWeb.AshJsonApiRouter)
   end
 
-  # #412 T5 + #962: the composer — the fixed path kept BEFORE :show's
-  # /feedback/:slug below (router clauses compile in source order, and a
-  # later fixed route would be eaten by the :slug route — the
-  # /blog/feed lesson). Its own scope ON PURPOSE (#962): the composer is
-  # a form, not content — noindex on every host, canonical included.
-  # :public_seo stays, so the chrome resolution is unchanged.
+  # #980 (ADR-00055): the board is retired from the site — feedback
+  # lives in GitHub Discussions (FluxValeWeb.Discussions). The routes
+  # keep their exact paths so every board module referencing
+  # ~p"/feedback…" still compiles: the board's controller, HTML, and
+  # LiveViews stay in the tree for the post-launch cleanup, shadowed
+  # by these redirects. /feedback/new stays BEFORE /feedback/:slug
+  # (clauses compile in source order, and a later fixed route would be
+  # eaten by the :slug route — the /blog/feed lesson). :public_seo and
+  # RouteNoindex drop: a redirect is not a page, and a 301 must not
+  # carry a noindex signal.
   scope "/", FluxValeWeb do
-    pipe_through([:browser, :public_seo, FluxValeWeb.Plugs.RouteNoindex])
+    pipe_through(:browser)
 
-    live("/feedback/new", FeedbackLive.Composer)
+    get("/feedback", FeedbackRedirectController, :discussions)
+    get("/feedback/new", FeedbackRedirectController, :discussions)
+    get("/feedback/:slug", FeedbackRedirectController, :gone)
   end
 
   # #164: the public SEO routes — programmatic-SEO catalog pages, the
@@ -278,17 +284,13 @@ defmodule FluxValeWeb.Router do
     # anonymous-OK like the catalog above.
     get("/pricing", PricingController, :show)
 
-    # #412 T9: the roadmap — a public SSR view over the board's post
-    # statuses (planned, started, completed). Top-level ON PURPOSE: a
-    # nested /feedback/roadmap would be eaten by :show's /feedback/:slug
-    # below (clauses compile in source order), and /roadmap is the
-    # better shared URL.
-    get("/roadmap", FeedbackController, :roadmap)
-
-    # #412 T4: the public feedback board — the same SSR pattern as the
-    # catalog above.
-    get("/feedback", FeedbackController, :index)
-    get("/feedback/:slug", FeedbackController, :show)
+    # #980 (ADR-00055): the roadmap is a hand-written content page —
+    # docs/roadmap.md is the source of truth, boot-compiled by
+    # FluxVale.Roadmap. The board-status view this route used to
+    # render is cleanup-bound with the rest of the board's code. The
+    # address and this [:browser, :public_seo] scope are unchanged
+    # (the chrome resolution).
+    get("/roadmap", RoadmapController, :show)
   end
 
   # #765 + #962: the machine-readable entry points — /llms.txt is the

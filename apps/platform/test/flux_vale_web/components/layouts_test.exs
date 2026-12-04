@@ -368,6 +368,8 @@ defmodule FluxValeWeb.Components.LayoutsTest do
                "Sign in",
                "Agents",
                "Guides",
+               # #980: the hand-written roadmap joins the Resources column.
+               "Roadmap",
                "Blog",
                "Terms",
                "Acceptable use",
@@ -397,6 +399,8 @@ defmodule FluxValeWeb.Components.LayoutsTest do
                "Dashboard",
                "Agents",
                "Guides",
+               # #980: the hand-written roadmap joins the Resources column.
+               "Roadmap",
                "Blog",
                "Terms",
                "Acceptable use",

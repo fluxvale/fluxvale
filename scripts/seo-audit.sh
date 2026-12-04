@@ -27,9 +27,9 @@
 #      screenshots (/images/catalog/*) at least 1200 wide and at most
 #      1 MB. The site default is a FAIL on /, /about, /pricing,
 #      /catalog, /catalog/:slug, /blog, /docs, /docs/* and /policies/*,
-#      allowed on blog posts, /feedback, /feedback/*, /roadmap and
-#      /guides/*. Each unique image is fetched once.
-#   3. Every noindex URL (sign-in, invites, composer, OAuth):
+#      allowed on blog posts, /roadmap and /guides/*. Each unique
+#      image is fetched once.
+#   3. Every noindex URL (sign-in, invites, OAuth):
 #      X-Robots-Tag carrying a BLOCKING directive (the comma-separated
 #      token noindex or none, case-insensitive) on EVERY status — the
 #      plug sets the header on the conn before a controller redirects
@@ -65,8 +65,8 @@
 # serves it.
 #
 # The indexable set is discovered from the site itself: the hardcoded
-# static routes (sourced from the router) plus app/post/feedback/docs
-# links scraped from /catalog, /blog, /feedback, and /docs.
+# static routes (sourced from the router) plus app/post/docs links
+# scraped from /catalog, /blog, and /docs.
 set -euo pipefail
 
 # sort/comm collation must not depend on the invoking environment: the
@@ -93,16 +93,15 @@ declare -A IMG_CACHE
 
 # Static routes, sourced from the router
 # (apps/platform/lib/flux_vale_web/router.ex): the landing, about, the
-# catalog index, pricing, the roadmap, the board index, the blog index,
-# the docs index, the literal /docs/agents guide, the four policies, and
-# the Pocket ID guide.
+# catalog index, pricing, the roadmap, the blog index, the docs index,
+# the literal /docs/agents guide, the four policies, and the Pocket ID
+# guide.
 STATIC_ROUTES=(
   /
   /about
   /catalog
   /pricing
   /roadmap
-  /feedback
   /blog
   /docs
   /docs/agents
@@ -119,7 +118,6 @@ NOINDEX_ROUTES=(
   /sign-in
   /sign-in/code
   /invites/accept
-  /feedback/new
   /oauth/authorize
   /oauth/device
 )
@@ -227,13 +225,13 @@ expected_ld_types() {
 }
 
 # The indexable paths where the site default og:image is an acceptable
-# serve: blog posts (one segment), feedback, the roadmap, the guides.
-# Every other indexable path must carry its own image.
+# serve: blog posts (one segment), the roadmap, the guides. Every
+# other indexable path must carry its own image.
 default_og_allowed() {
   local path="$1"
 
   case "$path" in
-    /feedback | /feedback/* | /roadmap | /guides/*)
+    /roadmap | /guides/*)
       return 0
       ;;
     /blog/*)
@@ -364,14 +362,12 @@ echo "== seo-audit: $ORIGIN =="
 # --- inventory ---------------------------------------------------------
 
 # The indexable set: static routes + the links the index pages expose,
-# scraped live. /blog/feed and /feedback/new are excluded — the feed is
-# not a page, the composer is a noindex surface.
+# scraped live. /blog/feed is excluded — the feed is not a page.
 : >"$work/indexable.raw"
 {
   printf '%s\n' "${STATIC_ROUTES[@]}"
   scrape_from /catalog /catalog/
   scrape_from /blog /blog/ '^/blog/feed$'
-  scrape_from /feedback /feedback/ '^/feedback/new$'
   scrape_from /docs /docs
 } >>"$work/indexable.raw"
 sort -u "$work/indexable.raw" >"$work/indexable.txt"

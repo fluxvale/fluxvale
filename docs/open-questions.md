@@ -203,5 +203,6 @@ staging box · Flagger canary at traffic · self-hosted LGTM at
 free-tier limits · managed k8s at concrete need · first-party products
 post-gate (managed-DB product, OQ #14) · the org social layer post-launch
 ([ADR-0042](adr/00042-user-created-organizations.md): public org
-surfaces parked — the feedback board is the experiment; revisit on
-post-launch feedback-board evidence).
+surfaces parked — the feedback-board experiment ended, feedback moved
+to GitHub Discussions
+([ADR-0055](adr/00055-feedback-github-discussions.md))).

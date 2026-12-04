@@ -47,8 +47,8 @@ One region today, in Nuremberg. The architecture is built so more can follow.
 ## Getting help
 
 - **Product support:** [support@fluxvale.com](mailto:support@fluxvale.com). A human reads it.
-- **Feedback and feature requests:** the public [feedback board](https://fluxvale.com/feedback). Paying customers can post, everyone can read and follow.
-- **The roadmap:** public at [fluxvale.com/roadmap](https://fluxvale.com/roadmap), updated as work ships.
+- **Feedback and feature requests:** [GitHub Discussions](https://github.com/fluxvale/fluxvale/discussions) on the product repository. Anyone can take part.
+- **The roadmap:** public at [fluxvale.com/roadmap](https://fluxvale.com/roadmap).
 - **Legal and privacy notices:** [admin@fluxvale.com](mailto:admin@fluxvale.com).
 
 Policies live under [fluxvale.com/policies](https://fluxvale.com/policies/terms): terms, acceptable use, refunds, and privacy.

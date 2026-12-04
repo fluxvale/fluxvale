@@ -1536,10 +1536,11 @@ defmodule FluxValeWeb.CoreComponents do
         </.link>
         <%!-- #467: Feedback joins the fold beside the header link it
         mirrors. href, not navigate, the same close-on-click posture
-        (#205). --%>
+        (#205). #980: the board is retired — the row points at GitHub
+        Discussions now (ADR-00055). --%>
         <.link
           :if={@app_links}
-          href={~p"/feedback"}
+          href={FluxValeWeb.Discussions.url()}
           class="block rounded-control px-3 py-1.5 text-sm text-ink-muted transition-colors hover:bg-panel-raised hover:text-ink sm:hidden"
         >
           Feedback

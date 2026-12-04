@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Sync the authored content trees into the platform app's priv (ADR-0044).
 #
-# The centralized content home is docs/ — two servable subtrees, both
-# authored in the repo root and both served from synced, gitignored
-# priv copies by the same channel the loaders read:
+# The centralized content home is docs/ — two servable trees and one
+# servable file, all authored in the repo root and all served from
+# synced, gitignored priv copies by the same channel the loaders read:
 #
-#   docs/public  ->  apps/platform/priv/content/docs
-#   docs/blog    ->  apps/platform/priv/content/blog   (ADR-00025 §1)
+#   docs/public   ->  apps/platform/priv/content/docs
+#   docs/blog     ->  apps/platform/priv/content/blog   (ADR-00025 §1)
+#   roadmap.md    ->  apps/platform/priv/content/roadmap.md   (#980)
 #
 # One source of truth: the priv copies are generated output and never
 # commit (apps/platform/.gitignore).
@@ -38,5 +39,22 @@ sync_tree() {
   echo "synced ${src#"$root"/} -> ${dest#"$root"/} ($(find "$dest" -name '*.md' | wc -l) pages)"
 }
 
+# One-file variant of sync_tree (#980): the hand-written roadmap page,
+# docs/roadmap.md -> priv/content/roadmap.md. Same loud-missing rule.
+sync_file() {
+  local src="$1" dest="$2"
+
+  if [ ! -f "$src" ]; then
+    echo "::error::$src not found — the content source file is required (ADR-0044)" >&2
+    exit 1
+  fi
+
+  mkdir -p "$(dirname "$dest")"
+  cp "$src" "$dest"
+
+  echo "synced ${src#"$root"/} -> ${dest#"$root"/}"
+}
+
 sync_tree "$root/docs/public" "$root/apps/platform/priv/content/docs"
 sync_tree "$root/docs/blog" "$root/apps/platform/priv/content/blog"
+sync_file "$root/docs/roadmap.md" "$root/apps/platform/priv/content/roadmap.md"

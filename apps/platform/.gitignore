@@ -44,6 +44,8 @@ npm-debug.log
 # root trees are the one source of truth, these copies never commit.
 /priv/content/docs/
 /priv/content/blog/
+# The hand-written roadmap page's synced copy (#980, same channel).
+/priv/content/roadmap.md
 
 # ExCoveralls crash-export artifacts
 *.coverdata

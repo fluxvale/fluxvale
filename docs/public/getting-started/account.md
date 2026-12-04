@@ -47,4 +47,4 @@ Each extra email address must be verified with a sign-in code before it works.
 
 ## Get help
 
-For anything about your account, write to [support@fluxvale.com](mailto:support@fluxvale.com). The [feedback board](https://fluxvale.com/feedback) is public and the [FAQ](/docs/help/faq) answers common questions.
+For anything about your account, write to [support@fluxvale.com](mailto:support@fluxvale.com). The [FAQ](/docs/help/faq) answers common questions, and feedback goes to [GitHub Discussions](https://github.com/fluxvale/fluxvale/discussions).

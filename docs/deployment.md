@@ -256,7 +256,9 @@ YAML rows (edit the YAML, not the row). Demo feedback-board content
 (dev by config, staging/review/local via the `PLATFORM_ENV` rule in
 runtime.exs), production never does — no env var can flip it — so the
 board launches honestly empty there and the AccessRule invite cohort
-fills it.
+fills it. The seed stays until the post-launch cleanup — the board it
+fed is hidden behind redirects
+([ADR-0055](adr/00055-feedback-github-discussions.md)).
 
 Readiness backstops the seed: `/health/ready` fails 503 with an error
 log naming any missing invariant (pricing, catalog, exactly one
