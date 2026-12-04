@@ -861,7 +861,11 @@ echo
 for path in /guides/sign-in-with-pocket-id; do
   hdr="$work/redirect.hdr"
   body="$work/redirect.html"
-  code="$(fetch "$ORIGIN$path" "$hdr" "$body")"
+  # Called in the current shell, never through a command substitution:
+  # fetch assigns CURL_FAIL beside code, and a substitution would fork
+  # the transport verdict away — a truncated body behind a live 301
+  # would pass (the header's known-gap note, kept out of this check).
+  fetch "$ORIGIN$path" "$hdr" "$body" >/dev/null
 
   location=""
   if [ -s "$hdr" ]; then
