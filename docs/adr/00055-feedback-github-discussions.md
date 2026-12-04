@@ -22,9 +22,13 @@ cheap, deleting it mid-launch is neither.
 
 1. **Feedback lives in GitHub Discussions** at
    `https://github.com/fluxvale/fluxvale/discussions`, open to everyone —
-   the paying-customer write gate goes with the board. Categories:
-   Announcements (maintainers post), Ideas (feature requests, the board's
-   heir), Q&A. A pinned welcome post names the doors.
+   the paying-customer write gate goes with the board. The live category
+   set, organized by the owner on Dec 4, 2026, is four categories:
+   Announcements (updates from maintainers), Ideas / Suggestions (share
+   ideas for new features or apps in the catalog), Product Feedback, and
+   Q&A (answerable) — GitHub's defaults are gone, and the set is the
+   owner's to edit. A pinned welcome post naming the doors goes up at
+   release, after the links to it exist.
 2. **The board hides behind redirects, its code stays.** `/feedback` and
    `/feedback/new` answer **301** to the Discussions URL;
    `/feedback/:slug` answers **410 Gone** (a post URL has no off-site

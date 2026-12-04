@@ -75,10 +75,11 @@ Catalog apps, blog posts and docs pages land in the sitemap and
 pages do. Docs pages are URLs in the sitemap and `.md` links under
 section headings in llms.txt. The docs section indexes are
 sitemap-only, and `/roadmap`'s lastmod comes from its content file's
-`last_updated` frontmatter (ADR-0055). The link summaries, the
-quickstart and `/llms-full.txt` derive the same way, and drafts are
-excluded everywhere by the same host rule. Publishing content needs no
-sitemap or llms.txt edit.
+`last_updated` frontmatter
+([ADR-0055](../adr/00055-feedback-github-discussions.md)). The link
+summaries, the quickstart and `/llms-full.txt` derive the same way,
+and drafts are excluded everywhere by the same host rule. Publishing
+content needs no sitemap or llms.txt edit.
 
 What can drift, all hand-maintained:
 
