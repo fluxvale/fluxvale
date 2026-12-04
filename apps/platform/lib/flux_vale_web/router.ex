@@ -270,6 +270,17 @@ defmodule FluxValeWeb.Router do
     get("/feedback/:slug", FeedbackRedirectController, :gone)
   end
 
+  # #993 (ADR-0044 Am. 2): the hand-built guide retired into the docs
+  # (docs/public/guides/sign-in-with-pocket-id.md) — the old address
+  # keeps working with a permanent 301 to its docs page. :public_seo
+  # and RouteNoindex drop: a redirect is not a page, and a 301 must
+  # not carry a noindex signal.
+  scope "/", FluxValeWeb do
+    pipe_through(:browser)
+
+    get("/guides/sign-in-with-pocket-id", GuideRedirectController, :sign_in_with_pocket_id)
+  end
+
   # #164: the public SEO routes — programmatic-SEO catalog pages, the
   # anonymous-OK SSR mirrors of the authenticated CatalogLive browse. The
   # authenticated live_session below is untouched: anonymous deploy clicks
@@ -377,13 +388,6 @@ defmodule FluxValeWeb.Router do
     get("/policies/terms", PolicyController, :terms)
     get("/policies/acceptable-use", PolicyController, :acceptable_use)
     get("/policies/privacy", PolicyController, :privacy)
-
-    # #511: the sign-in-with-Pocket ID guide — public and anonymous-OK
-    # like the policies. The wiring steps are identical before and
-    # after sign-in, and the honest weights (an identity instance wants
-    # always-on, destroying one loses the identities it holds) inform
-    # the deploy that usually comes first.
-    get("/guides/sign-in-with-pocket-id", GuideController, :sign_in_with_pocket_id)
   end
 
   # #962: the three anonymous auth LiveViews — sign-in, its code step,

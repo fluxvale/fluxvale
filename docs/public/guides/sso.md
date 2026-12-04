@@ -5,7 +5,7 @@ order: 50
 slug: sso
 ---
 
-Pocket ID is the identity app in the catalog. Deploy it, claim it, add a passkey, and your other apps hand their sign-in to it over OpenID Connect. This page is the shared setup plus the full Pocket ID + Forgejo recipe, verified against a live stack. The other apps' fields and callbacks are in the [sign-in with Pocket ID guide](https://fluxvale.com/guides/sign-in-with-pocket-id).
+Pocket ID is the identity app in the catalog. Deploy it, claim it, add a passkey, and your other apps hand their sign-in to it over OpenID Connect. This page is the shared setup plus the full Pocket ID + Forgejo recipe, verified against a live stack. The other apps' fields and callbacks are in the [sign-in with Pocket ID guide](/docs/guides/sign-in-with-pocket-id).
 
 ## What it covers
 
@@ -97,7 +97,7 @@ The local admin account keeps working after the OAuth2 source is active. Sign in
 
 ## Wire your other apps
 
-Two other catalog apps wire by hand: Kavita and Memos. Vaultwarden, Vikunja, and ActualBudget are wired for you. The [sign-in with Pocket ID guide](https://fluxvale.com/guides/sign-in-with-pocket-id) has the automatic steps and every app's callback path and fields.
+Two other catalog apps wire by hand: Kavita and Memos. Vaultwarden, Vikunja, and ActualBudget are wired for you. The [sign-in with Pocket ID guide](/docs/guides/sign-in-with-pocket-id) has the automatic steps and every app's callback path and fields.
 
 The Pocket ID side is the same for every app: create the client with the app's callback, then unrestrict it if everyone should sign in. The app side differs.
 
@@ -105,6 +105,6 @@ The Pocket ID side is the same for every app: create the client with the app's c
 
 Connected apps degrade, they do not die. Already-signed-in sessions persist. New sign-ins fail while the issuer is unreachable and come back when it is reachable again.
 
-Keep one local way in per app. Forgejo's local admin is the one verified here, and the other apps' recovery notes are in the [sign-in guide](https://fluxvale.com/guides/sign-in-with-pocket-id).
+Keep one local way in per app. Forgejo's local admin is the one verified here, and the other apps' recovery notes are in the [sign-in guide](/docs/guides/sign-in-with-pocket-id).
 
 Destroying Pocket ID is permanent. The destroy deletes the instance and its data, so the identities it holds are lost unless you can restore from a backup you own. A restore needs both the backup password and the Pocket ID `ENCRYPTION_KEY` from deploy time. Save both before you destroy anything. The [backups guide](/docs/guides/backups) covers the backup password, and does not carry the encryption key.

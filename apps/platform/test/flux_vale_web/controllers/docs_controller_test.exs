@@ -70,10 +70,9 @@ defmodule FluxValeWeb.DocsControllerTest do
       assert html =~ ~s(href="/docs/agents")
 
       # #881: the unified link-columns footer rides the docs surface
-      # like every public page. Docs itself left the footer with the
-      # flat footer's removal (ADR-0044 Am. 1) — reachability is the
-      # landing header + the sitemap.
-      assert html =~ ~s(data-testid="footer-guides")
+      # like every public page. Docs rides the Resources column since
+      # the guide's move into the docs (#993, ADR-0044 Am. 2).
+      assert html =~ ~s(data-testid="footer-docs")
       assert html =~ ~s(aria-label="Footer")
 
       # #962: the index's BreadcrumbList — Home > Docs, absolute URLs.
@@ -296,5 +295,109 @@ defmodule FluxValeWeb.DocsControllerTest do
 
       assert response(conn, 404)
     end
+  end
+
+  # #993: the hand-built guide moved into the docs, and the
+  # load-bearing content assertions moved with it — now against the
+  # served docs page. The real content set loads over the fixtures
+  # (the faq test's pattern), and flat strips tags before collapsing
+  # whitespace: asserted spans cross rendered tags here (the callback
+  # table's cells are code spans).
+  describe "GET /docs/guides/sign-in-with-pocket-id" do
+    test "renders the moved guide with the docs-page SEO shape", %{conn: conn} do
+      Loader.load!()
+
+      conn = get(conn, ~p"/docs/guides/sign-in-with-pocket-id")
+      html = html_response(conn, 200)
+
+      assert html =~ "Sign in with Pocket ID · FluxVale Docs</title>"
+
+      assert html =~
+               ~s(rel="canonical" href="https://fluxvale.com/docs/guides/sign-in-with-pocket-id">)
+
+      # A page shares its section's card (#962): the Guides card.
+      assert html =~
+               ~s(property="og:image" content="https://fluxvale.com/images/og/docs-guides.png">)
+
+      # The "linked both ways" half: the lead links the concept page.
+      assert html =~ ~s(href="/docs/guides/sso")
+    end
+
+    test "carries the six apps and their pinned callback paths", %{conn: conn} do
+      Loader.load!()
+
+      conn = get(conn, ~p"/docs/guides/sign-in-with-pocket-id")
+      html = html_response(conn, 200)
+      flat = flatten(html)
+
+      for app <- ["Forgejo", "Kavita", "Vaultwarden", "ActualBudget", "Memos", "Vikunja"] do
+        assert html =~ app
+      end
+
+      # The same values the catalog seed pins (catalog_seed_test's
+      # #511 test) — a doc that drifts from the data is a lie.
+      for path <- [
+            "/user/oauth2/PocketID/callback",
+            "/signin-oidc",
+            "/identity/connect/oidc-signin",
+            "/openid/callback",
+            "/auth/callback",
+            "/auth/openid/pocketid"
+          ] do
+        assert flat =~ path
+      end
+    end
+
+    test "states the honest weights", %{conn: conn} do
+      Loader.load!()
+
+      conn = get(conn, ~p"/docs/guides/sign-in-with-pocket-id")
+      flat = conn |> html_response(200) |> flatten()
+
+      # Always-on is not a plan tier.
+      assert flat =~ "Run the identity instance always-on"
+      # Destroy means identity loss, with the recovery materials named.
+      assert flat =~ "The identities it holds are lost with it"
+      # The issuer has to work from app containers, not only the
+      # browser.
+      assert flat =~ "from the app's container"
+    end
+
+    test "states the automatic-way scope", %{conn: conn} do
+      Loader.load!()
+
+      conn = get(conn, ~p"/docs/guides/sign-in-with-pocket-id")
+      html = html_response(conn, 200)
+      flat = flatten(html)
+
+      assert flat =~ "The automatic path currently covers Vaultwarden, Vikunja, and ActualBudget"
+      # The arrow is in the copy — the prerequisite's exact Pocket ID
+      # surface.
+      assert html =~ "Settings → API keys"
+    end
+
+    test "carries the honest per-app notes", %{conn: conn} do
+      Loader.load!()
+
+      conn = get(conn, ~p"/docs/guides/sign-in-with-pocket-id")
+      flat = conn |> html_response(200) |> flatten()
+
+      # Forgejo: the auth source name is part of the callback path.
+      assert flat =~ "Name it PocketID, because the name is part of the callback path"
+      # Vaultwarden: the master password still gates the vault.
+      assert flat =~ "The master password still unlocks the vault"
+      # Memos: the recovery path.
+      assert flat =~ "Keep one admin password login as your recovery path"
+      # The suite-wide posture: one local way in, platform sign-in
+      # independent.
+      assert flat =~ "Keep one local way in per app"
+      assert flat =~ "never depends on Pocket ID"
+    end
+  end
+
+  defp flatten(html) do
+    html
+    |> String.replace(~r/<[^>]+>/, "")
+    |> String.replace(~r/\s+/, " ")
   end
 end
