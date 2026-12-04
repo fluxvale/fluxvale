@@ -44,10 +44,15 @@ defmodule FluxVale.Compare.Loader do
         raise ArgumentError, "compare content failed lint:\n" <> Enum.join(errors, "\n")
     end
 
+    # The stamp is read BEFORE compiling: an edit landing between the
+    # two would otherwise publish new files under the old stamp, and
+    # the next reload would skip them (a dev-only window, closed
+    # anyway).
+    stamp = stamp(dir)
     pages = compile(dir)
 
     :persistent_term.put(@pages_key, pages)
-    :persistent_term.put(@stamp_key, stamp(dir))
+    :persistent_term.put(@stamp_key, stamp)
     :ok
   end
 
@@ -137,12 +142,15 @@ defmodule FluxVale.Compare.Loader do
     date
   end
 
-  # The reload stamp: per file, name + size + mtime — any edit, add,
-  # or remove changes the list; identical trees are identical terms.
+  # The reload stamp: per file, name + size + mtime + a content
+  # digest. File.stat reports no subsecond precision, so a same-second
+  # edit that preserves the byte count would read as unchanged without
+  # the digest. It is change detection, not a security hash.
   defp stamp(dir) do
     for path <- Lint.file_paths(dir) do
       stat = File.stat!(path)
-      {Path.basename(path), stat.size, stat.mtime}
+      contents = File.read!(path)
+      {Path.basename(path), stat.size, stat.mtime, :crypto.hash(:md5, contents)}
     end
   end
 end

@@ -52,6 +52,71 @@ defmodule FluxVale.Compare.LintTest do
     end
   end
 
+  describe "check/1 — scanner edge cases" do
+    test "a nonexistent content root fails instead of passing as empty" do
+      absent = Path.join(System.tmp_dir!(), "compare-content-absent-992")
+      refute File.exists?(absent)
+
+      assert {:error, [error]} = Lint.check(absent)
+      assert error =~ "does not exist"
+    end
+
+    test "overlapping title boundaries report a shape error instead of raising", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "PikaPods - Managed Open-Source App Hosting Compared - FluxVale",
+        "- FluxVale"
+      )
+
+      assert {:error, errors} = Lint.check(dir)
+      assert Enum.any?(errors, &(&1 =~ "title must be \"FluxVale vs <right name>"))
+    end
+
+    test "a network-path further_reading href is rejected", %{dir: dir} do
+      broken(dir, "pikapods", "href: /pricing", "href: //example.com/catalog")
+
+      assert {:error, [error]} = Lint.check(dir)
+      assert error =~ "network-path reference"
+    end
+
+    test "an H2 inside a fenced code block is not a rendered heading", %{dir: dir} do
+      source =
+        break(
+          page_source("pikapods", "PikaPods"),
+          "## Where they overlap",
+          "```\n## Where they overlap\n```\n\nReal prose."
+        )
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, errors} = Lint.check(dir)
+
+      assert Enum.any?(
+               errors,
+               &(&1 =~ "missing required H2 heading \"Where they overlap\"")
+             )
+    end
+
+    test "a fenced FAQ heading does not split the page", %{dir: dir} do
+      source =
+        break(
+          page_source("pikapods", "PikaPods"),
+          "## Frequently asked questions",
+          "```\n## Frequently asked questions\n```"
+        )
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, errors} = Lint.check(dir)
+
+      assert Enum.any?(
+               errors,
+               &(&1 =~ "missing required H2 heading \"Frequently asked questions\"")
+             )
+    end
+  end
+
   describe "check/1 — frontmatter fields" do
     test "a missing required field is named", %{dir: dir} do
       broken(dir, "pikapods", "verified: 2026-12-04\n", "")
@@ -755,6 +820,15 @@ defmodule FluxVale.Compare.LintTest do
       {prose, faq} = Lint.faq_split("Just prose.\n")
 
       assert prose == "Just prose.\n"
+      assert faq == nil
+    end
+
+    test "a FAQ heading inside a fenced code block does not split" do
+      body = "Prose.\n\n```\n## Frequently asked questions\n```\n\nMore prose.\n"
+
+      {prose, faq} = Lint.faq_split(body)
+
+      assert prose == body
       assert faq == nil
     end
   end

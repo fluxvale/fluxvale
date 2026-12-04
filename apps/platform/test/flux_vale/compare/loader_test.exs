@@ -172,18 +172,51 @@ defmodule FluxVale.Compare.LoaderTest do
     test "maybe_hot_reload/0 recompiles when the tree changed and the flag is on" do
       # The stored stamp is this fixture dir's; the default (real) dir
       # differs, so the flagged call recompiles it. The env flag is
-      # restored on exit — leaking it would flip the no-op test below.
+      # captured and restored on exit — deleting it unconditionally
+      # would clobber a value set by a wider scope.
+      flag = Application.fetch_env(:flux_vale, :compare_hot_reload)
       Application.put_env(:flux_vale, :compare_hot_reload, true)
-      on_exit(fn -> Application.delete_env(:flux_vale, :compare_hot_reload) end)
+
+      on_exit(fn ->
+        case flag do
+          {:ok, value} -> Application.put_env(:flux_vale, :compare_hot_reload, value)
+          :error -> Application.delete_env(:flux_vale, :compare_hot_reload)
+        end
+      end)
 
       assert :ok = Compare.maybe_hot_reload()
       assert Enum.any?(Compare.all_pages(), &(&1.slug == "pikapods"))
     end
 
     test "maybe_hot_reload/0 is a no-op while the flag is unset" do
+      pages_before = Compare.all_pages()
+
       assert :ok = Compare.maybe_hot_reload()
-      # The fixture set is untouched — the flag short-circuits first.
-      refute Enum.any?(Compare.all_pages(), &(&1.slug == "live-page"))
+
+      # The complete page set is unchanged: a reload that wrongly
+      # loaded the real tree would replace the whole set, not just
+      # add a page to it.
+      assert Compare.all_pages() == pages_before
+    end
+
+    test "reload detects a same-second, same-size edit through the content digest", %{dir: dir} do
+      write_page!(dir, "pikapods")
+      path = Path.join(dir, "pikapods.md")
+      stat = File.stat!(path)
+      :ok = Loader.load!(dir)
+
+      # An equal-length edit with the mtime restored: size and mtime
+      # match the stored stamp, so only the content digest can catch
+      # it. The 1-arity targets this fixture dir (the zero-arity
+      # wrapper always checks the real tree).
+      source = File.read!(path)
+      File.write!(path, break(source, "Both run", "Each run"))
+      File.touch!(path, stat.mtime)
+
+      assert :ok = Loader.reload_if_changed!(dir)
+
+      page = Compare.get("pikapods")
+      assert page.body_html =~ "Each run"
     end
   end
 end

@@ -58,12 +58,20 @@ defmodule FluxVale.Compare.Lint do
   """
   @spec check(Path.t()) :: :ok | {:error, [String.t()]}
   def check(dir) do
-    errors =
-      dir
-      |> file_paths()
-      |> Enum.flat_map(&file_errors(&1, dir))
+    # A mistyped directory argument must not read as "no content, all
+    # fine": file_paths/1 returns [] for a missing root, so existence
+    # is checked first. An existing empty directory keeps its
+    # "no pages" semantics.
+    if File.dir?(dir) do
+      errors =
+        dir
+        |> file_paths()
+        |> Enum.flat_map(&file_errors(&1, dir))
 
-    if errors == [], do: :ok, else: {:error, errors}
+      if errors == [], do: :ok, else: {:error, errors}
+    else
+      {:error, ["compare content root #{inspect(dir)} does not exist"]}
+    end
   end
 
   @doc """
@@ -91,7 +99,7 @@ defmodule FluxVale.Compare.Lint do
   def faq_split(body) do
     lines = String.split(body, "\n")
 
-    case Enum.find_index(lines, &faq_heading_line?/1) do
+    case faq_heading_index(lines) do
       nil ->
         {body, nil}
 
@@ -239,11 +247,18 @@ defmodule FluxVale.Compare.Lint do
   end
 
   defp middle_slice(title, prefix, suffix) do
-    String.slice(
-      title,
-      String.length(prefix),
-      String.length(title) - String.length(prefix) - String.length(suffix)
-    )
+    # Overlapping prefix and suffix bounds (a title like
+    # "FluxVale vs - FluxVale") pass the boundary checks above but
+    # would hand String.slice/3 a negative length and raise. The
+    # negative case reads as an empty middle, which the shape rule
+    # below reports instead of a crash.
+    length = String.length(title) - String.length(prefix) - String.length(suffix)
+
+    if length >= 0 do
+      String.slice(title, String.length(prefix), length)
+    else
+      ""
+    end
   end
 
   defp title_middle_errors(middle, right_name) do
@@ -530,6 +545,9 @@ defmodule FluxVale.Compare.Lint do
       not String.starts_with?(href, "/") ->
         ["further_reading href must be an internal path starting with / (#{href})"]
 
+      String.starts_with?(href, "//") ->
+        ["further_reading href must be an internal path, not a network-path reference (#{href})"]
+
       String.contains?(href, "://") ->
         ["further_reading href must be internal, not a url (#{href})"]
 
@@ -683,7 +701,10 @@ defmodule FluxVale.Compare.Lint do
   end
 
   defp h2_headings(body) do
-    lines = String.split(body, "\n")
+    lines =
+      body
+      |> String.split("\n")
+      |> unfenced_lines()
 
     lines
     |> Enum.with_index()
@@ -715,16 +736,53 @@ defmodule FluxVale.Compare.Lint do
     h2_line?(trimmed) and heading_text(trimmed) == @faq_heading
   end
 
+  # Fence-aware heading scan: a "## " or "### " line inside a fenced
+  # code block is literal code, not a rendered heading, so the heading
+  # scanners skip fenced lines. faq_split keeps its prose half intact
+  # and only skips fences while looking for the split heading, so the
+  # index walks the raw lines with a fence flag instead.
+  defp faq_heading_index(lines), do: faq_heading_index(lines, false, 0)
+
+  defp faq_heading_index([], _in_fence, _index), do: nil
+
+  defp faq_heading_index([line | rest], in_fence, index) do
+    cond do
+      fence_line?(line) -> faq_heading_index(rest, not in_fence, index + 1)
+      in_fence -> faq_heading_index(rest, in_fence, index + 1)
+      faq_heading_line?(line) -> index
+      true -> faq_heading_index(rest, in_fence, index + 1)
+    end
+  end
+
+  defp unfenced_lines(lines), do: unfenced_lines(lines, false, [])
+
+  defp unfenced_lines([], _in_fence, acc), do: Enum.reverse(acc)
+
+  defp unfenced_lines([line | rest], in_fence, acc) do
+    cond do
+      fence_line?(line) -> unfenced_lines(rest, not in_fence, acc)
+      in_fence -> unfenced_lines(rest, in_fence, acc)
+      true -> unfenced_lines(rest, in_fence, [line | acc])
+    end
+  end
+
+  defp fence_line?(line) do
+    trimmed = String.trim_leading(line)
+    String.starts_with?(trimmed, "```")
+  end
+
   defp h3_errors(body) do
     lines = String.split(body, "\n")
-    faq_index = Enum.find_index(lines, &faq_heading_line?/1)
+    faq_index = faq_heading_index(lines)
 
-    before =
+    before_lines =
       if faq_index do
         Enum.take(lines, faq_index)
       else
         lines
       end
+
+    before = unfenced_lines(before_lines)
 
     for {line, _index} <- Enum.with_index(before), h3_line?(line) do
       "H3 heading \"#{heading_text(line)}\" is only allowed under \"#{@faq_heading}\""
