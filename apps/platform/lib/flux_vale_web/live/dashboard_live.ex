@@ -15,7 +15,12 @@ defmodule FluxValeWeb.DashboardLive do
 
   Live status mirrors `InstanceLive.Index`: per-instance PubSub
   subscriptions, re-read + re-stream on broadcast — broadcasts carry
-  every state change. Deliberately no #179 slow-provision tick here:
+  every state change. Creates ride the org's collection topic
+  (`instances:org:<org_id>`, #996): no open session holds the new
+  row's per-instance topic, so every `actor_orgs` org is subscribed
+  at mount and a create re-reads under the actor before it joins the
+  stream (taking the row's own topic for every later broadcast).
+  Deliberately no #179 slow-provision tick here:
   `InstanceStatus.message/1` still swaps in the taking-longer copy for
   a lingering provision (computed at mount or the last broadcast), but
   only the instances page's tick keeps that copy moving between
@@ -39,6 +44,7 @@ defmodule FluxValeWeb.DashboardLive do
   alias FluxVale.Accounts
   alias FluxVale.Billing
   alias FluxVale.Billing.Month
+  alias FluxVale.Events
   alias FluxVale.Infrastructure.Instance
   alias FluxVale.Pricing
   alias FluxValeWeb.AgentPanel
@@ -80,10 +86,16 @@ defmodule FluxValeWeb.DashboardLive do
       |> Ash.Query.load(app_version: :app)
       |> Ash.read!()
 
+    # The mounted rows' ids are the known set: the create clause's
+    # guard and the count both derive from it (#996 — a duplicated
+    # create notification must not re-subscribe or double-count).
+    subscribed_ids = MapSet.new(instances, & &1.id)
+
     socket =
       socket
       |> stream(:instances, instances)
-      |> assign(:instance_count, length(instances))
+      |> assign(:subscribed_ids, subscribed_ids)
+      |> assign(:instance_count, MapSet.size(subscribed_ids))
       |> assign(:wallet, wallet_summary(user))
       |> assign(:agent_modal, nil)
       |> subscribe(instances)
@@ -335,18 +347,60 @@ defmodule FluxValeWeb.DashboardLive do
 
   @impl Phoenix.LiveView
   # Teardown's hard delete — the row leaves the stream, and the wallet
-  # follows: a stopped burn changes the runway (CodeRabbit #207).
+  # follows: a stopped burn changes the runway (CodeRabbit #207). The
+  # known-id set drops the row with it; the count derives from the set.
   def handle_info(
         %Ash.Notifier.Notification{action: %{name: :destroy}} = notification,
         socket
       ) do
+    ids = MapSet.delete(socket.assigns.subscribed_ids, notification.data.id)
+
     socket =
       socket
       |> stream_delete(:instances, notification.data)
-      |> assign(:instance_count, socket.assigns.instance_count - 1)
+      |> assign(:subscribed_ids, ids)
+      |> assign(:instance_count, MapSet.size(ids))
       |> refresh_wallet()
 
     {:noreply, socket}
+  end
+
+  # #996: a create in one of the actor's orgs — the org topic is the
+  # only way a list hears it (no session holds the new row's per-
+  # instance topic). The re-read under the actor is the tenant
+  # boundary: a foreign or forged event reads as a miss and renders
+  # nothing. On a hit the row joins the stream, the count follows the
+  # MapSet, and the per-instance subscription taken here is what lets
+  # every later broadcast (deploy, status writes, teardown's destroy)
+  # keep flowing for this row.
+  def handle_info(
+        %Ash.Notifier.Notification{resource: Instance, action: %{name: :create}} =
+          notification,
+        socket
+      ) do
+    case Instance.get_by_id(notification.data.id, actor: socket.assigns.current_user) do
+      {:ok, instance} ->
+        instance = Ash.load!(instance, [app_version: :app], actor: socket.assigns.current_user)
+
+        if MapSet.member?(socket.assigns.subscribed_ids, instance.id) do
+          {:noreply, stream_insert(socket, :instances, instance)}
+        else
+          Phoenix.PubSub.subscribe(FluxVale.PubSub, Events.instance_topic(instance.id))
+
+          ids = MapSet.put(socket.assigns.subscribed_ids, instance.id)
+
+          socket =
+            socket
+            |> assign(:subscribed_ids, ids)
+            |> assign(:instance_count, MapSet.size(ids))
+            |> stream_insert(:instances, instance)
+
+          {:noreply, socket}
+        end
+
+      _error ->
+        {:noreply, socket}
+    end
   end
 
   # Re-read the row on broadcast (the DB is the one ordering that can't
@@ -409,9 +463,22 @@ defmodule FluxValeWeb.DashboardLive do
     |> String.upcase()
   end
 
+  # #996: beside the per-instance loop, one org topic per org in
+  # actor_orgs — the create is the one change a list cannot see, and an
+  # org with zero instances has no per-instance topics to ride. The
+  # assign carries memberships with the org loaded (OrgNav's shape).
   defp subscribe(socket, instances) do
+    Enum.each(socket.assigns.actor_orgs, fn membership ->
+      org = membership.organization
+
+      Phoenix.PubSub.subscribe(
+        FluxVale.PubSub,
+        Events.instance_org_topic(org.id)
+      )
+    end)
+
     Enum.reduce(instances, socket, fn instance, socket ->
-      Phoenix.PubSub.subscribe(FluxVale.PubSub, "instances:#{instance.id}")
+      Phoenix.PubSub.subscribe(FluxVale.PubSub, Events.instance_topic(instance.id))
       socket
     end)
   end

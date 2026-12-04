@@ -511,6 +511,13 @@ defmodule FluxVale.Infrastructure.Instance do
     publish(:mark_deploy_error, ["instances", :id])
     publish(:mark_teardown_error, ["instances", :id])
     publish(:destroy, ["instances", :id])
+
+    # #996: the create is the one change a list cannot see — no open
+    # session holds the new row's instances:<id> topic, so it rides the
+    # org's collection topic instead (the org id is on the record before
+    # the notification fires: SetOrganizationFromActor runs in the
+    # action). List pages subscribe to their actor's orgs and re-read.
+    publish(:create, ["instances", "org", :organization_id])
   end
 
   attributes do
