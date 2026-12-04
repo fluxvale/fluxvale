@@ -254,11 +254,11 @@ re-run changes nothing except reverting admin edits to the shipped
 YAML rows (edit the YAML, not the row). Demo feedback-board content
 (#412) is gated: every non-production runtime seeds it by construction
 (dev by config, staging/review/local via the `PLATFORM_ENV` rule in
-runtime.exs), production never does — no env var can flip it — so the
-board launches honestly empty there and the AccessRule invite cohort
-fills it. The seed stays until the post-launch cleanup — the board it
-fed is hidden behind redirects
-([ADR-0055](adr/00055-feedback-github-discussions.md)).
+runtime.exs), production never does — no env var can flip it. The
+board is hidden behind the #980 redirects
+([ADR-0055](adr/00055-feedback-github-discussions.md)), so nobody can
+reach it to post and it stays empty everywhere. The demo seed stays
+until the post-launch cleanup that removes the board's code.
 
 Readiness backstops the seed: `/health/ready` fails 503 with an error
 log naming any missing invariant (pricing, catalog, exactly one

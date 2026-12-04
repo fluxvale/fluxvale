@@ -43,10 +43,15 @@ defmodule FluxVale.Roadmap do
             "roadmap content missing: #{path} (run mix content.sync — ADR-0044 §2)"
     end
 
+    # Captured BEFORE the parse: a dev edit landing between parse and
+    # stamp would otherwise publish the old page under the new file's
+    # stamp, and reload_if_changed!/1 would then see no change.
+    stamp = stamp(path)
+
     case Markdown.parse_file(path) do
       {:ok, attrs, body} ->
         :persistent_term.put(@page_key, compile(path, attrs, body))
-        :persistent_term.put(@stamp_key, stamp(path))
+        :persistent_term.put(@stamp_key, stamp)
         :ok
 
       {:error, reason} ->

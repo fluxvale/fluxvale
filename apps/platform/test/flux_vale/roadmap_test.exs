@@ -16,13 +16,20 @@ defmodule FluxVale.RoadmapTest do
   # unbuffered for the same reason the blog/docs fixture tests do.
   setup context do
     # The test atom carries slashes and spaces (describe/test names) —
-    # flatten it into one safe path segment.
+    # flatten it into one safe path segment. Pid + unique integer in
+    # the name: two concurrent local mix test runs must not share one
+    # fixture file (MIX_TEST_PARTITION isolates only the database, the
+    # #241 stance).
     safe =
       context.test
       |> Atom.to_string()
       |> String.replace(~r/[^a-zA-Z0-9]+/, "-")
 
-    path = Path.join(System.tmp_dir!(), "roadmap-test-#{safe}.md")
+    path =
+      Path.join(
+        System.tmp_dir!(),
+        "roadmap-test-#{:os.getpid()}-#{System.unique_integer([:positive])}-#{safe}.md"
+      )
 
     on_exit(fn ->
       File.rm(path)
