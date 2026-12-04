@@ -435,14 +435,11 @@ defmodule FluxValeWeb.PageControllerTest do
     # #980: the retired board's folded row points at GitHub
     # Discussions now. #991: the row opens Discussions in a new
     # tab, asserted on the anchor itself.
-    assert panel =~ ~s(href="#{FluxValeWeb.Discussions.url()}")
+    assert [feedback_anchor] =
+             Regex.run(~r{<a[^>]*href="#{FluxValeWeb.Discussions.url()}"[^>]*>}, panel)
 
-    assert [_feedback_link] =
-             Regex.run(
-               ~r{<a[^>]*href="#{FluxValeWeb.Discussions.url()}"[^>]*target="_blank"[^>]*rel="noopener"},
-               panel
-             )
-
+    assert feedback_anchor =~ ~s(target="_blank")
+    assert feedback_anchor =~ ~s(rel="noopener")
     assert panel =~ ~s(href="/billing")
     assert panel =~ "sm:hidden"
   end
