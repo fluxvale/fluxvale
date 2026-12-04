@@ -10,6 +10,8 @@ defmodule FluxVale.Identity.Operations.VerifyAuthCodeTest do
   alias FluxVale.Identity.User
   alias FluxVale.Identity.UserEmail
   alias FluxVale.Ops.AccessRule
+  alias FluxVale.Ops.FeatureFlags
+  alias FluxVale.TestSupport.AccountsFixtures
   alias FluxVale.TestSupport.Telemetry
   require Ash.Query
 
@@ -394,6 +396,76 @@ defmodule FluxVale.Identity.Operations.VerifyAuthCodeTest do
 
       # the code is gone — a retry without a fresh request cannot pass
       assert {:error, :no_active_code} = Identity.verify_auth_code(address, code)
+    end
+  end
+
+  describe "open sign-up (#982 — the :open_sign_up flag admits non-team addresses)" do
+    # The honest mutation path — the flag row rides the admin-gated
+    # action, the same shape the pocketid tests use (sandbox rolls the
+    # row back per test, so flag-off is still the default elsewhere)
+    defp flag_on do
+      :ok = FeatureFlags.enable(:open_sign_up, actor: AccountsFixtures.platform_admin!())
+    end
+
+    test "the flag on: a genuinely new non-team address provisions — once" do
+      flag_on()
+
+      address = "opened-#{System.unique_integer()}@partner.example"
+
+      :ok = Identity.request_auth_code(address)
+
+      assert {:ok, user, _token} = Identity.verify_auth_code(address, mailbox_code())
+      assert %User{} = user
+
+      # the probe arm keeps its meaning: the second sign-in resolves
+      # the same account, it never re-provisions
+      :ok = Identity.request_auth_code(address)
+
+      assert {:ok, again, _token} = Identity.verify_auth_code(address, mailbox_code())
+      assert again.id == user.id
+    end
+
+    test "the flag on: a pending invited occupant still answers :invite_pending" do
+      flag_on()
+
+      address = "open-invited-#{System.unique_integer()}@partner.example"
+      {invited, _raw} = invite_user!(address)
+
+      :ok = Identity.request_auth_code(address)
+
+      assert {:error, :invite_pending} = Identity.verify_auth_code(address, mailbox_code())
+
+      # the invited account stays inert — the link is still its door
+      assert [%{verified_at: nil}] = rows_for(address)
+
+      assert {:ok, []} =
+               FluxVale.Accounts.organizations_for_user(invited.id, authorize?: false)
+    end
+
+    test "the flag on: retired invitations (withdrawn and expired) still answer :invitation_required" do
+      flag_on()
+
+      withdrawn = "open-withdrawn-#{System.unique_integer()}@partner.example"
+      {invited, _raw} = invite_user!(withdrawn)
+      withdraw_invite!(invited)
+
+      :ok = Identity.request_auth_code(withdrawn)
+
+      assert {:error, :invitation_required} =
+               Identity.verify_auth_code(withdrawn, mailbox_code())
+
+      assert [%{verified_at: nil}] = rows_for(withdrawn)
+
+      expired = "open-expired-#{System.unique_integer()}@partner.example"
+      # actions cannot backdate the window — seed! is the sanctioned bypass
+      expired_invited_user!(expired)
+
+      :ok = Identity.request_auth_code(expired)
+
+      assert {:error, :invitation_required} =
+               Identity.verify_auth_code(expired, mailbox_code())
+
+      assert [%{verified_at: nil}] = rows_for(expired)
     end
   end
 end

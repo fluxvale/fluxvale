@@ -62,7 +62,14 @@ defmodule FluxVale.Ops.FeatureFlags do
   #   hops stay off until the flag is on AND creds exist. The
   #   instant-shutdown lever; delete row + branch together once the
   #   flow is permanent.
-  @known_flags [:pocketid_sso_wiring, :google_sign_in]
+  # - `:open_sign_up` (#982): JIT provisioning for non-team addresses
+  #   on both sign-in doors (email code and Google) — the one
+  #   predicate is FluxVale.Identity.Admission.provisioning_open?/1.
+  #   Fail-closed (no row seeded): missing row = invitation-only,
+  #   today's behavior exactly. The instant-shutdown lever (`disable`,
+  #   no deploy, reads are uncached); delete row + branch together
+  #   once open sign-up is permanent.
+  @known_flags [:pocketid_sso_wiring, :google_sign_in, :open_sign_up]
 
   @doc """
   Is `key` enabled, anonymous evaluation? Same as `enabled?(key, for: nil)`.
