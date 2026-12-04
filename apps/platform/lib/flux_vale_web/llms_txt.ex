@@ -28,7 +28,6 @@ defmodule FluxValeWeb.LlmsTxt do
   alias FluxValeWeb.AgentPrompt
   alias FluxValeWeb.BlogController
   alias FluxValeWeb.CatalogController
-  alias FluxValeWeb.GuideController
   alias FluxValeWeb.PolicyController
   alias FluxValeWeb.PricingController
   alias FluxValeWeb.Seo
@@ -49,8 +48,7 @@ defmodule FluxValeWeb.LlmsTxt do
           docs_section(origin),
           api_section(origin),
           policies_section(origin),
-          blog_section(origin),
-          guides_section(origin)
+          blog_section(origin)
         ],
         &is_nil/1
       )
@@ -180,15 +178,6 @@ defmodule FluxValeWeb.LlmsTxt do
     index = link_line("Blog", "#{origin}/blog", BlogController.description())
 
     "## Blog\n\n" <> Enum.join([index | post_lines], "\n")
-  end
-
-  defp guides_section(origin) do
-    "## Guides\n\n" <>
-      link_line(
-        "Sign in with Pocket ID",
-        "#{origin}/guides/sign-in-with-pocket-id",
-        GuideController.description()
-      )
   end
 
   defp link_line(title, url, summary) do
