@@ -61,16 +61,18 @@
 # encoded, nil on unseeded tables
 # XSS.Raw feedback_live/comments_island.ex:158 - raw(comment.body_html) rides
 # the same sanitized renderer (#488)
-# XSS.Raw admin_live/moderation.ex:1438 - raw(comment.body_html): the admin
-# moderation detail renders the board's sanitized renderer output, the
-# same #488 class comments_island rides (admin-gated surface)
-# XSS.Raw admin_live/moderation.ex:1611 - raw(@detail.description_html): the
-# moderation post detail, same sanitized-at-store renderer, admin-gated
+# XSS.Raw admin_live/moderation.ex:1428 - raw(@detail.description_html): the
+# moderation post detail, Markdown.render of the stored description
+# through the board's #488 sanitizer - admin-gated (was :1438)
+# XSS.Raw admin_live/moderation.ex:1601 - raw(comment.body_html): the admin
+# moderation detail renders the board's sanitized body_html
+# calculation, the same #488 class comments_island rides (admin-gated
+# surface; was :1611)
 # XSS.SendResp feed_controller.ex:20 - AtomFeed.build escapes every
 # interpolation via FluxValeWeb.XML.escape
-# XSS.SendResp sitemap_controller.ex:53 - SitemapXML.build escapes every
-# interpolation via FluxValeWeb.XML.escape (was :44 before the docs
-# slice moved the send_resp)
+# XSS.SendResp sitemap_controller.ex:46 - SitemapXML.build escapes every
+# interpolation via FluxValeWeb.XML.escape (was :53 before the feedback
+# switch moved the send_resp)
 # Traversal.FileModule markdown.ex:35 - parse_file/1's callers are the
 # blog and docs loaders, both passing priv-tree content paths
 # (operator-authored, code-owned) - no user input reaches it (was :22
@@ -113,13 +115,13 @@ Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/markdown
 XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/show.html.heex:21,649324B
 Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:42,36485A
 Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/seeds/catalog_data.ex:71,17AF253
-XSS.Raw: XSS,lib/flux_vale_web/live/admin_live/moderation.ex:1438,370A5E
-XSS.Raw: XSS,lib/flux_vale_web/live/admin_live/moderation.ex:1611,3FAF1A4
+XSS.Raw: XSS,lib/flux_vale_web/live/admin_live/moderation.ex:1428,6AD6952
+XSS.Raw: XSS,lib/flux_vale_web/live/admin_live/moderation.ex:1601,74CDE01
 Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:50,2DD33F1
 Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:148,EFC798
 Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:70,65DA151
 SQL.Query: SQL injection,lib/flux_vale/contexts/infrastructure/resources/instance/errored_at_backfill.ex:64,26BF6E7
-XSS.SendResp: XSS in `send_resp`,lib/flux_vale_web/controllers/sitemap_controller.ex:53,4FB13CC
+XSS.SendResp: XSS in `send_resp`,lib/flux_vale_web/controllers/sitemap_controller.ex:46,33EBB5C
 XSS.Raw: XSS,lib/flux_vale_web/controllers/agent_docs_html/show.html.heex:103,97DCCD
 XSS.Raw: XSS,lib/flux_vale_web/controllers/catalog_html/show.html.heex:43,7E03405
 XSS.Raw: XSS,lib/flux_vale_web/controllers/catalog_html/show.html.heex:49,6324088
@@ -128,15 +130,15 @@ XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/index.html.heex:54,3A55B53
 XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/section.html.heex:33,1B177A4
 XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/show.html.heex:30,7FA89F9
 XSS.Raw: XSS,lib/flux_vale_web/controllers/page_html/home.html.heex:521,2A135E9
-# Config.CSRF router.ex:545 - test_inbox_api is admin-gated JSON and its
-# scope is GET-only, no state change to forge (was :543)
-Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:545,2A4C148
-# Config.CSRF router.ex:555 - test_inbox_browser clear-mailbox form carries no
-# CSRF token by design, admin-gated non-prod (router comment; was :553)
-Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:555,5491EB8
-# Config.CSP router.ex:557 - test_inbox_browser is a config-gated non-prod
-# ops surface (404s unless TEST_INBOX_ENABLED; was :555)
-Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:557,6D9BB1D
+# Config.CSRF router.ex:547 - test_inbox_api is admin-gated JSON and its
+# scope is GET-only, no state change to forge (was :545)
+Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:547,383593B
+# Config.CSRF router.ex:557 - test_inbox_browser clear-mailbox form carries no
+# CSRF token by design, admin-gated non-prod (router comment; was :555)
+Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:557,525A427
+# Config.CSP router.ex:559 - test_inbox_browser is a config-gated non-prod
+# ops surface (404s unless TEST_INBOX_ENABLED; was :557)
+Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:559,163CD01
 # Traversal.FileModule loader.ex:84 - the path comes from Lint.file_paths()
 # enumerating the lint-validated content tree at boot, never from request
 # input (was :83 before the #962 faq alias and items landed above it)
@@ -151,3 +153,13 @@ Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/blog/lin
 # from the page's lint-validated items - same code-built JSON-LD class
 # as the breadcrumb block at :30
 XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/show.html.heex:39,63B4DA3
+
+# XSS.Raw roadmap_html/show.html.heex:16 - raw(@page.body_html) is the
+# hand-written roadmap's mdex render through FluxVale.Markdown, the
+# same sanitized grammar the blog's raw(@post.html) entry rides (the
+# #980 content page, ADR-00055)
+XSS.Raw: XSS,lib/flux_vale_web/controllers/roadmap_html/show.html.heex:16,108D300
+# XSS.SendResp feedback_redirect_controller.ex:50 - the 410 body is a
+# fixed heredoc: static gettext copy and the one constant
+# Discussions.url link, no user input (the #980 redirect contract)
+XSS.SendResp: XSS in `send_resp`,lib/flux_vale_web/controllers/feedback_redirect_controller.ex:50,7A94645
