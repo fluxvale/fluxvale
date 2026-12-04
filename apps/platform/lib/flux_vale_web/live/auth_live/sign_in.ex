@@ -39,6 +39,7 @@ defmodule FluxValeWeb.AuthLive.SignIn do
 
   alias FluxVale.Identity
   alias FluxVale.Identity.GoogleOIDC
+  alias FluxVale.Ops.FeatureFlags
   alias FluxValeWeb.AuthFlow
   alias FluxValeWeb.ReturnPath
   alias FluxValeWeb.Turnstile
@@ -89,14 +90,18 @@ defmodule FluxValeWeb.AuthLive.SignIn do
                 autofocus
                 data-testid="sign-in-email"
               />
-              <%!-- #478, updated by #502: the honest hint, before the
-              wall — an admin's invitation creates the account now, and
-              the request step stays enumeration-blind (no behavior
-              difference reveals whether an address exists or is
-              invited). --%>
+              <%!-- #478, updated by #502, then #982: the honest hint
+              follows the live flag — the mode's framing, before the
+              wall. The request step stays enumeration-blind either
+              way (no behavior difference reveals whether an address
+              exists, is invited, or is new). --%>
               <p class="text-xs leading-5 text-ink-muted">
-                New accounts start with an invitation. An admin invites
-                your address and the email carries the accept link.
+                <%= if @sign_up_open do %>
+                  Anyone can create an account. New accounts start with $3.00 in credits.
+                <% else %>
+                  New accounts start with an invitation. An admin invites
+                  your address and the email carries the accept link.
+                <% end %>
               </p>
               <%!-- #967: the Cloudflare Turnstile check, between the
               invitation hint and the action. Renders nothing at all
@@ -331,6 +336,10 @@ defmodule FluxValeWeb.AuthLive.SignIn do
     # the button hides, the email door stays exactly as it was (plan
     # §5's no-worse guarantee); the stub-raising test pins it.
     |> assign(google_available: google_available())
+    # #982: the sign-up hint follows the live flag, read once per
+    # mount beside google_available — the same rescue shape, fail
+    # CLOSED: a DB blip renders the closed hint, the page never 500s.
+    |> assign(sign_up_open: sign_up_open())
     # An auth surface is noindex (the launch SEO audit gap): the root
     # layout's seo tags render the <meta name="robots"> from this
     # assign — the same key the SeoNoindex plug sets on non-canonical
@@ -343,6 +352,15 @@ defmodule FluxValeWeb.AuthLive.SignIn do
   # 500ing the page the email arm has always served.
   defp google_available do
     GoogleOIDC.arm_available?()
+  rescue
+    _read_failure -> false
+  end
+
+  # #982: google_available/0's rescue shape — the hint's flag read
+  # rides the DB, and a blip keeps the closed hint (the page's
+  # previously-static copy) instead of 500ing.
+  defp sign_up_open do
+    FeatureFlags.enabled?(:open_sign_up)
   rescue
     _read_failure -> false
   end

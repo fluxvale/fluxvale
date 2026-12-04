@@ -1,23 +1,23 @@
 ---
 title: Invites
-description: FluxVale is invite-only. How platform invitations and organization member invites work.
+description: How platform invitations and organization member invites work on FluxVale.
 order: 30
 slug: invites
 ---
 
-There are two kinds of invites on FluxVale. One gets you onto the platform. The other gets collaborators into your organization.
+There are two kinds of invites on FluxVale. One adds a platform account ahead of time. The other gets collaborators into your organization.
 
 ## Platform invitations
 
-FluxVale is in invitation-only early access. You cannot create an account without one.
+Anyone can create an account on their own: the sign-in page asks for an email address and a one-time code, and the account is created on first sign-in.
 
-To get invited, write to [support@fluxvale.com](mailto:support@fluxvale.com). We send the invitation to your email address. The invitation email carries a one-time accept link:
+An invitation is how an admin adds an email address ahead of time. The invitation email carries a one-time accept link:
 
 - The link works once.
 - It expires in 7 days.
 - Accepting signs you in straight away and creates the account on the spot.
 
-If an invitation expired or the link was already used, ask for a fresh one. Signing in with your email code alone does not create an account while the invite-only phase lasts. An invited address that tries the code flow is told to use its invitation link instead.
+An address with a waiting invitation uses its link: the sign-in code flow answers that the invitation is waiting. If an invitation expired or was withdrawn, ask the admin for a fresh one. If the link was already used, the invitation was accepted: the account exists, so sign in with your email code or Google.
 
 ## Organization member invites
 

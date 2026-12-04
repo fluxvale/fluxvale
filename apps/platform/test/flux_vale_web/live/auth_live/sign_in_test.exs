@@ -14,6 +14,12 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
   setup do
     # 967: every submit rides the widget token, the check answers yes
     stub(FluxValeWeb.Turnstile, :verify, fn _token -> :ok end)
+
+    # 982: the hint's flag read is stubbed at the mount seam (the
+    # sign_in_google_test posture) — no stub passes through to the real
+    # read, which finds no row and stays closed
+    Mimic.copy(FluxVale.Ops.FeatureFlags)
+
     :ok
   end
 
@@ -303,11 +309,40 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
   end
 
   # #502: the email step carries the honest hint — accounts are created
-  # by an admin's invitation, and the emailed link is the door
+  # by an admin's invitation, and the emailed link is the door. Flag off
+  # is the default state (no row), so this is also the closed-mode pin.
   test "the email step carries the honest invitation hint", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/sign-in")
 
     assert render(view) =~ "New accounts start with an invitation"
+  end
+
+  # #982: open mode — the hint flips to the open copy. The stub answers
+  # per key so the Google arm's read (:google_sign_in) is unaffected.
+  test "the flag on flips the hint to the open copy", %{conn: conn} do
+    stub(FluxVale.Ops.FeatureFlags, :enabled?, fn
+      :open_sign_up -> true
+      _other_key -> false
+    end)
+
+    {:ok, view, _html} = live(conn, ~p"/sign-in")
+
+    html = render(view)
+    assert html =~ "Anyone can create an account"
+    assert html =~ "$3.00 in credits"
+    refute html =~ "New accounts start with an invitation"
+  end
+
+  # #982: fail closed — a raising flag read renders the closed hint and
+  # never 500s the page (google_available's rescue shape)
+  test "a failing flag read renders the closed hint, never a 500", %{conn: conn} do
+    stub(FluxVale.Ops.FeatureFlags, :enabled?, fn _key -> raise "flag read failed" end)
+
+    {:ok, view, _html} = live(conn, ~p"/sign-in")
+
+    assert render(view) =~ "New accounts start with an invitation"
+    assert has_element?(view, "#email-form")
+    assert has_element?(view, "h1", "Sign in to FluxVale")
   end
 
   # #502: the invited account's only door is the accept link — a code
@@ -354,7 +389,7 @@ defmodule FluxValeWeb.AuthLive.SignInTest do
       |> form("#code-form", code: code)
       |> render_submit()
 
-    assert result =~ "invitation-only early access"
+    assert result =~ "needs our help right now"
     assert result =~ "support@fluxvale.com"
     # back at the email step, their email draft intact
     assert has_element?(view, "#email-form")

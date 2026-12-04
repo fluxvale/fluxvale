@@ -22,16 +22,19 @@ defmodule FluxVale.Identity.Operations.VerifyAuthCode do
   link is the credential), retired invitations (:withdrawn, :expired)
   answer :invitation_required like any uninvited address.
 
-  The invitation rule (#502): JIT provisioning is the team domain's
-  alone — a genuinely new address creates an account only on
-  `@fluxvale.com`. Everyone else arrives pre-provisioned: an admin's
-  invite creates the User (inert, its address already reserved as a
-  pending row), and the one-time accept link runs the bootstrap
-  (`FluxVale.Identity.accept_invitation/1`). The refusal atom is
-  `:invitation_required` — the honest copy is the LiveView's concern;
-  the operation's contract is the atom and the no-account guarantee.
+  The admission rule (#502, opened by #982): JIT provisioning asks
+  `FluxVale.Identity.Admission.provisioning_open?/1` — a team-domain
+  address always creates, and any other genuinely new address creates
+  while the `:open_sign_up` flag is on. Everyone else arrives
+  pre-provisioned: an admin's invite creates the User (inert, its
+  address already reserved as a pending row), and the one-time accept
+  link runs the bootstrap (`FluxVale.Identity.accept_invitation/1`).
+  The refusal atom is `:invitation_required` — the honest copy is the
+  LiveView's concern; the operation's contract is the atom and the
+  no-account guarantee.
   """
 
+  alias FluxVale.Identity.Admission
   alias FluxVale.Identity.AuthCode
   alias FluxVale.Identity.User
   alias FluxVale.Identity.UserEmail
@@ -41,18 +44,15 @@ defmodule FluxVale.Identity.Operations.VerifyAuthCode do
   # The framework's own door for auth flows — see RequestAuthCode's note
   @interaction %{private: %{ash_authentication?: true}}
 
-  # The team bypass's domain (#478's structural core, kept by #502):
-  # the company's own domain creates freely, no invitation and nothing
-  # to manage. Owned here outright — every operation owns its constants.
-  @team_domain "fluxvale.com"
-
   @doc """
   Verifies `code` for `email`. On success returns `{:ok, user, token}`;
   failures are uniform in shape — no account-enumeration signal between
-  an unknown address and a bad code. An address that is neither on the
-  team domain nor already invited (pre-provisioned) is refused at
-  provisioning with `{:error, :invitation_required}` and no account is
-  created (#502); an invited-unaccepted account refuses with
+  an unknown address and a bad code. An address that is neither admitted
+  by the shared predicate (the team domain, or any address while the
+  `:open_sign_up` flag is on) nor already invited (pre-provisioned) is
+  refused at provisioning with `{:error, :invitation_required}` and no
+  account is created (#502, opened by #982); an invited-unaccepted
+  account refuses with
   `{:error, :invite_pending}`. `{:error, :address_unresolved}` is the
   residual-window atom (a claim committed between the supersede and the
   occupant lookup — race-only, retryable: the retry supersedes and
@@ -236,7 +236,7 @@ defmodule FluxVale.Identity.Operations.VerifyAuthCode do
   # every row (verified owner or invited reservation), and the invite
   # state decides what may happen (invited_owner/2 below). For a
   # genuinely new address the burned login code proved the inbox and
-  # admission rides the structural team bypass. The refusal happens
+  # admission rides the shared predicate (#982). The refusal happens
   # before any write.
   defp provision_user(email) do
     case occupant(email) do
@@ -283,27 +283,17 @@ defmodule FluxVale.Identity.Operations.VerifyAuthCode do
     end
   end
 
-  # The gate + create (#502): the structural team bypass is the only
-  # JIT door left — a pre-provisioned invited account already exists by
-  # the time it matters (invited_owner/2 hands :pending to
+  # The gate + create (#502, #982): admission is the shared predicate —
+  # the team domain or the :open_sign_up flag — and a refusal happens
+  # before any write. A pre-provisioned invited account already exists
+  # by the time it matters (invited_owner/2 hands :pending to
   # :invite_pending above, never here).
   defp gated_create(email) do
-    if team_address?(email) do
+    if Admission.provisioning_open?(email) do
       create_and_resolve(email)
     else
       {:error, :invitation_required}
     end
-  end
-
-  # Case-insensitive exact-suffix match — a subdomain or a lookalike
-  # suffix is not the team.
-  defp team_address?(address) do
-    downcased =
-      address
-      |> to_string()
-      |> String.downcase()
-
-    String.ends_with?(downcased, "@" <> @team_domain)
   end
 
   defp create_and_resolve(email) do

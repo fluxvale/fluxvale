@@ -5,8 +5,9 @@ defmodule FluxVale.Identity.Operations.SignInWithGoogle do
   Am. 4): the strictly-gated `email_verified` claim stands in for
   VerifyAuthCode's burned code, and resolution runs the SAME admission
   ladder rung for rung (plan §3.3) — supersede, re-lookup, occupant,
-  team-domain JIT, `AccessRules` — then mints the standard 60-day
-  session.
+  the shared admission predicate
+  (`FluxVale.Identity.Admission.provisioning_open?/1`, #982),
+  `AccessRules` — then mints the standard 60-day session.
 
   The strict gate first (plan §4): anything but a literal `true`
   `email_verified` refuses BEFORE any lookup — an unusable claim
@@ -34,17 +35,13 @@ defmodule FluxVale.Identity.Operations.SignInWithGoogle do
   the one-hop-both-gates cost is accepted for it (plan §3.3 step 5).
   """
 
+  alias FluxVale.Identity.Admission
   alias FluxVale.Identity.User
   alias FluxVale.Identity.UserEmail
   alias FluxVale.Ops.AccessRules
 
   # The framework's own door for auth flows — see RequestAuthCode's note
   @interaction %{private: %{ash_authentication?: true}}
-
-  # The team bypass's domain — VerifyAuthCode's @team_domain is the
-  # TWIN (operations own their constants; plan §11 names the drift
-  # risk: when the invitation wall lifts, edit both, once).
-  @team_domain "fluxvale.com"
 
   @doc """
   Resolves Google-verified `claims` (the assent user map: `"email"`,
@@ -180,7 +177,7 @@ defmodule FluxVale.Identity.Operations.SignInWithGoogle do
   end
 
   # JIT provisioning (plan §3.3 step 4): the Google proof earned the
-  # inbox claim; admission rides the structural team bypass — EXCEPT
+  # inbox claim; admission rides the shared predicate (#982) — EXCEPT
   # for an address another account already occupies: the occupant
   # lookup sees every row (verified owner or invited reservation),
   # and the invite state decides (invited_owner/1). The refusal
@@ -227,27 +224,19 @@ defmodule FluxVale.Identity.Operations.SignInWithGoogle do
     end
   end
 
-  # The gate + create (#502): the structural team bypass is the only
-  # JIT door left — a pre-provisioned invited account already exists
-  # by the time it matters (invited_owner/1 answers :invite_pending
-  # above, never here).
+  # The gate + create (#502, #982): admission is the shared predicate —
+  # the team domain or the :open_sign_up flag — and a refusal happens
+  # before any write. The "edit both, once" twin comment retires here:
+  # the coupling it named is resolved by the one predicate. A
+  # pre-provisioned invited account already exists by the time it
+  # matters (invited_owner/1 answers :invite_pending above, never
+  # here).
   defp gated_create(email) do
-    if team_address?(email) do
+    if Admission.provisioning_open?(email) do
       create_and_resolve(email)
     else
       {:error, :invitation_required}
     end
-  end
-
-  # Case-insensitive exact-suffix match — a subdomain or a lookalike
-  # suffix is not the team (the VerifyAuthCode twin).
-  defp team_address?(address) do
-    downcased =
-      address
-      |> to_string()
-      |> String.downcase()
-
-    String.ends_with?(downcased, "@" <> @team_domain)
   end
 
   defp create_and_resolve(email) do

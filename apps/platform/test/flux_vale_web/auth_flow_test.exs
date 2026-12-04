@@ -26,6 +26,17 @@ defmodule FluxValeWeb.AuthFlowTest do
     assert invite == elem(AuthFlow.verify_outcome({:error, :invite_pending}), 1)
   end
 
+  # #982: the admission refusal is mode-agnostic — one string true
+  # whether the wall is up or the flag is open, for both doors
+  test "the invitation_required refusal is the mode-agnostic ask" do
+    ask =
+      "Creating an account for this address needs our help right now. " <>
+        "Write to support@fluxvale.com and we'll sort it out."
+
+    assert {:email, ^ask} = AuthFlow.verify_outcome({:error, :invitation_required})
+    assert {:error, ^ask} = AuthFlow.google_outcome({:error, :invitation_required})
+  end
+
   test "an unverified claim is told to fix it at Google — email door named" do
     assert {:error, copy} = AuthFlow.google_outcome({:error, :email_not_verified})
     assert copy =~ "isn't verified by Google"

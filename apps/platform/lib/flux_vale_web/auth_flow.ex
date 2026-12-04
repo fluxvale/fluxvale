@@ -27,8 +27,13 @@ defmodule FluxValeWeb.AuthFlow do
   # too, so the "one home" claim covers the whole arm.
   @copy_not_allowed "That address can't sign in yet. Ask an admin for access."
 
-  @copy_invitation_required "FluxVale is in invitation-only early access. Creating an account needs an " <>
-                              "invited address. Write to support@fluxvale.com and we'll send you an invite."
+  # #982: mode-agnostic — true whether the wall is up or the flag is
+  # open (the closed/open framing is the hint's job above the form;
+  # the refusal's job is the ask). The only reachable case is an
+  # address neither new-under-the-flag nor validly invited: a retired
+  # invitation, or the flag flipped off after the code was sent.
+  @copy_invitation_required "Creating an account for this address needs our help right now. " <>
+                              "Write to support@fluxvale.com and we'll sort it out."
 
   @copy_invite_pending "This address has an invitation waiting. Use the link in the invitation email " <>
                          "to accept it."
@@ -100,9 +105,10 @@ defmodule FluxValeWeb.AuthFlow do
     {:email, @copy_not_allowed}
   end
 
-  # #478/#502: the invitation wall — the friction point's honest copy,
-  # no dead end (the ask sits in the text). The login code burned with
-  # the verify, so the retry is a fresh request anyway.
+  # #478/#502: the admission refusal — the friction point's honest
+  # copy, no dead end (the ask sits in the text; #982 made it
+  # mode-agnostic). The login code burned with the verify, so the
+  # retry is a fresh request anyway.
   def verify_outcome({:error, :invitation_required}) do
     {:email, @copy_invitation_required}
   end

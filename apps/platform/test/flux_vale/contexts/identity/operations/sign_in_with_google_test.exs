@@ -14,6 +14,7 @@ defmodule FluxVale.Identity.Operations.SignInWithGoogleTest do
   alias FluxVale.Identity.User
   alias FluxVale.Identity.UserEmail
   alias FluxVale.Ops.AccessRule
+  alias FluxVale.Ops.FeatureFlags
   alias FluxVale.TestSupport.AccountsFixtures
   alias FluxVale.TestSupport.Telemetry
   require Ash.Query
@@ -277,6 +278,67 @@ defmodule FluxVale.Identity.Operations.SignInWithGoogleTest do
       org = AccountsFixtures.personal_org!(user)
       assert org.name == user.username
       assert org.slug == user.username
+    end
+  end
+
+  describe "open sign-up (#982 — the :open_sign_up flag admits non-team addresses)" do
+    # The honest mutation path (sandbox rolls the row back per test,
+    # so flag-off is still the default elsewhere)
+    defp flag_on do
+      :ok = FeatureFlags.enable(:open_sign_up, actor: AccountsFixtures.platform_admin!())
+    end
+
+    test "the flag on: a genuinely new non-team address provisions — once" do
+      flag_on()
+
+      address = "google-opened-#{System.unique_integer()}@partner.example"
+
+      claims = claims_for(address)
+      assert {:ok, user, token} = Identity.sign_in_with_google(claims)
+      assert %User{} = user
+      assert is_binary(token) and token != ""
+
+      # the probe arm keeps its meaning: a second sign-in resolves the
+      # same account (the top-of-flow lookup), never a fork
+      assert {:ok, again, _token} = Identity.sign_in_with_google(claims)
+      assert again.id == user.id
+    end
+
+    test "the flag on: a pending invited occupant still answers :invite_pending" do
+      flag_on()
+
+      address = "google-open-invited-#{System.unique_integer()}@partner.example"
+      {invited, _raw} = invite_user!(address)
+
+      claims = claims_for(address)
+      assert {:error, :invite_pending} = Identity.sign_in_with_google(claims)
+
+      # the invited account stays inert — the link is still its door
+      assert [%User{} = invited_again] = users_with_email(address)
+      assert invited_again.id == invited.id
+      assert [%{verified_at: nil}] = rows_for(address)
+    end
+
+    test "the flag on: retired invitations (withdrawn and expired) still answer :invitation_required" do
+      flag_on()
+
+      withdrawn = "google-open-withdrawn-#{System.unique_integer()}@partner.example"
+      {invited, _raw} = invite_user!(withdrawn)
+      withdraw_invite!(invited)
+
+      withdrawn_claims = claims_for(withdrawn)
+
+      assert {:error, :invitation_required} = Identity.sign_in_with_google(withdrawn_claims)
+      assert [%{verified_at: nil}] = rows_for(withdrawn)
+
+      expired = "google-open-expired-#{System.unique_integer()}@partner.example"
+      # actions cannot backdate the window — seed! is the sanctioned bypass
+      expired_invited_user!(expired)
+
+      expired_claims = claims_for(expired)
+
+      assert {:error, :invitation_required} = Identity.sign_in_with_google(expired_claims)
+      assert [%{verified_at: nil}] = rows_for(expired)
     end
   end
 end
