@@ -26,6 +26,12 @@ defmodule FluxVale.Application do
     # gates the source in CI, this is the deploy-time backstop.
     FluxVale.Docs.Loader.load!()
 
+    # Comparison pages (ADR-0044 Am. 3): the same boot semantics for
+    # the compare tree (the synced docs/compare copy in priv) —
+    # mix compare.lint gates the source in CI, this is the
+    # deploy-time backstop.
+    FluxVale.Compare.Loader.load!()
+
     # The hand-written roadmap page (#980, ADR-00055): one markdown
     # file, the same boot semantics for one page — the sync script
     # gates the source, this is the deploy-time backstop.
