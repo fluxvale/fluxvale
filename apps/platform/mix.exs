@@ -162,7 +162,7 @@ defmodule FluxVale.MixProject do
       # client JS, no per-request markdown work). Already in the lock
       # via phoenix_storybook — direct now; the native tarball rides
       # the same rustler_precompiled staging (#230).
-      {:mdex, "0.14.2"},
+      {:mdex, "0.15.0"},
       {:phoenix_ecto, "4.7.0"},
       {:ecto_sql, "3.14.0"},
       {:postgrex, "0.22.4"},
