@@ -146,7 +146,7 @@ defmodule FluxValeWeb.PageControllerTest do
              "Pricing",
              "Sign in",
              "Agents",
-             "Guides",
+             "Docs",
              # #980: the hand-written roadmap joins the Resources column.
              "Roadmap",
              "Blog",
@@ -186,7 +186,7 @@ defmodule FluxValeWeb.PageControllerTest do
              "Pricing",
              "Dashboard",
              "Agents",
-             "Guides",
+             "Docs",
              # #980: the hand-written roadmap joins the Resources column.
              "Roadmap",
              "Blog",
