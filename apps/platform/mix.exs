@@ -311,6 +311,9 @@ defmodule FluxVale.MixProject do
         # ADR-0044 §4: invalid public docs content fails the build
         # loudly, same lane (the task lints the repo-root docs/public)
         "docs.lint",
+        # ADR-0044 Am. 3: invalid comparison-page content fails the
+        # build loudly, same lane (the task lints repo-root docs/compare)
+        "compare.lint",
         "ash.codegen --check",
         "credo --strict",
         "dialyzer",

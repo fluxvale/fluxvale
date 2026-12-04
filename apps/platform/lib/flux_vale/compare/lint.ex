@@ -1,0 +1,824 @@
+defmodule FluxVale.Compare.Lint do
+  @moduledoc """
+  The comparison-page content lint (ADR-0044 Am. 3). Three jobs, all
+  one-message-per-failure and prefixed with the file they came from:
+
+  - **Frontmatter**: the eight comparison fields, present and
+    well-formed — the title shape (`FluxVale vs <right> - <descriptor>
+    - FluxVale`), the slug equal to the filename stem and to the
+    competitor's slugified name, the left side pinned to FluxVale, a
+    past `verified` date, the alternatives wording in the description,
+    sourced links, the feature table's group/row/column grammar, and
+    exactly two internal further-reading entries. Unknown fields
+    rejected — the blog and docs rule.
+  - **Body**: the required H2 sections in order, the optional H2s only
+    in their slot, `###` only under the FAQ, 3 to 6 FAQ questions in
+    the docs FAQ grammar (via `FluxVale.Docs.Faq`, so the text reducer
+    and the lint cannot disagree), no markdown table in the body (the
+    feature table is frontmatter data), and the first question worded
+    for the alternatives intent.
+  - **Copy**: no em dashes and no semicolons in page copy — every
+    frontmatter string, and body prose (code spans excluded — the rule
+    is grep-able on the words a reader sees).
+
+  `mix compare.lint` (in `mix ci`) is the caller against the SOURCE
+  tree; `FluxVale.Compare.Loader.load!/1` re-checks the synced priv
+  copy at boot so invalid content cannot deploy either.
+  """
+
+  alias FluxVale.Docs.Faq
+  alias FluxVale.Markdown
+
+  @known_fields ~w(title description slug pair verified sources feature_table further_reading)
+  @required_fields @known_fields
+  @string_fields ~w(title description slug)
+
+  @left_name "FluxVale"
+  @left_url "https://fluxvale.com"
+  @fluxvale_column "fluxvale"
+  @faq_heading "Frequently asked questions"
+
+  @descriptor_min 20
+  @descriptor_max 60
+  @description_max 155
+  @cell_max 60
+  @groups_min 2
+  @groups_max 6
+  @rows_min 3
+  @rows_max 12
+  @faq_min 3
+  @faq_max 6
+
+  @em_dash "\u2014"
+
+  @doc """
+  Lints a comparison content root: every `*.md` file against the
+  frontmatter, body, and copy rules. `:ok` or every failure, one
+  message each, prefixed with the file it came from.
+  """
+  @spec check(Path.t()) :: :ok | {:error, [String.t()]}
+  def check(dir) do
+    errors =
+      dir
+      |> file_paths()
+      |> Enum.flat_map(&file_errors(&1, dir))
+
+    if errors == [], do: :ok, else: {:error, errors}
+  end
+
+  @doc """
+  The `*.md` files of a content directory, sorted — one stable page
+  order for lint, compile, and the reload stamp.
+  """
+  @spec file_paths(Path.t()) :: [Path.t()]
+  def file_paths(dir) do
+    dir
+    |> Path.join("*.md")
+    |> Path.wildcard()
+    |> Enum.sort()
+  end
+
+  @doc """
+  Splits one comparison body at the `## Frequently asked questions`
+  heading: the prose before it (the loader's `body_html` source) and
+  the questions after it (the FAQ slice both this lint and the loader
+  parse through `FluxVale.Docs.Faq`). The heading itself belongs to
+  neither half — the page template renders the FAQ section itself.
+  The FAQ half is `nil` when the heading is absent; the H2 rules
+  report that, and the loader never sees it (`load!/1` lints first).
+  """
+  @spec faq_split(String.t()) :: {String.t(), String.t() | nil}
+  def faq_split(body) do
+    lines = String.split(body, "\n")
+
+    case Enum.find_index(lines, &faq_heading_line?/1) do
+      nil ->
+        {body, nil}
+
+      index ->
+        {prose_lines, faq_lines} = Enum.split(lines, index)
+        prose = Enum.join(prose_lines, "\n")
+
+        faq =
+          faq_lines
+          |> Enum.drop(1)
+          |> Enum.join("\n")
+
+        {prose, faq}
+    end
+  end
+
+  @doc """
+  Splits one comparison file into its frontmatter map (string keys,
+  raw YAML values) and the markdown body. `{:error, reason}` for a
+  missing or malformed frontmatter block or invalid YAML. The shared
+  `FluxVale.Markdown` split — one grammar across the three lanes.
+  """
+  @spec parse(Path.t()) ::
+          {:ok, %{required(String.t()) => term()}, String.t()} | {:error, String.t()}
+  def parse(path), do: Markdown.parse_file(path)
+
+  # ---- Per file ----
+
+  defp file_errors(path, _dir) do
+    prefix = Path.basename(path)
+    stem = Path.basename(path, ".md")
+
+    case parse(path) do
+      {:error, reason} ->
+        ["#{prefix}: #{reason}"]
+
+      {:ok, attrs, body} ->
+        errors = file_errors(prefix, stem, attrs, body)
+        Enum.map(errors, &"#{prefix}: #{&1}")
+    end
+  end
+
+  defp file_errors(_prefix, stem, attrs, body) do
+    required_field_errors(attrs) ++
+      string_field_errors(attrs) ++
+      unknown_field_errors(attrs) ++
+      title_errors(attrs) ++
+      slug_errors(attrs, stem) ++
+      pair_errors(attrs) ++
+      verified_errors(attrs) ++
+      description_errors(attrs) ++
+      sources_errors(attrs) ++
+      feature_table_errors(attrs) ++
+      further_reading_errors(attrs) ++
+      frontmatter_copy_errors(attrs) ++
+      body_errors(attrs, body)
+  end
+
+  # ---- Frontmatter fields ----
+
+  # The right side's name, when the pair is well-formed enough to name
+  # one — the title, slug, and H2 rules ride it, and stay quiet (their
+  # own pair errors report) when it is not.
+  defp right_name(attrs) do
+    case attrs["pair"] do
+      %{"right" => %{"name" => name}} when is_binary(name) and name != "" ->
+        name
+
+      _other ->
+        nil
+    end
+  end
+
+  defp right_slug(attrs) do
+    case right_name(attrs) do
+      nil -> nil
+      name -> slugify(name)
+    end
+  end
+
+  defp required_field_errors(attrs) do
+    for field <- @required_fields,
+        blank?(attrs[field]) do
+      "missing required field \"#{field}\""
+    end
+  end
+
+  defp blank?(nil), do: true
+  defp blank?(value) when is_binary(value), do: String.trim(value) == ""
+  defp blank?(_value), do: false
+
+  defp string_field_errors(attrs) do
+    for field <- @string_fields,
+        Map.has_key?(attrs, field),
+        not is_binary(attrs[field]) do
+      "\"#{field}\" must be a string"
+    end
+  end
+
+  defp unknown_field_errors(attrs) do
+    unknown = for key <- Map.keys(attrs), key not in @known_fields, do: key
+
+    if unknown == [] do
+      []
+    else
+      names =
+        unknown
+        |> Enum.sort()
+        |> Enum.join(", ")
+
+      allowed = Enum.join(@known_fields, ", ")
+      ["unknown field(s) #{names} — allowed: #{allowed}"]
+    end
+  end
+
+  # The title shape: "FluxVale vs <right name> - <descriptor> -
+  # FluxVale", plain hyphens as the separators, so the middle splits
+  # on " - " into exactly the right name and the descriptor. "vs."
+  # with a period fails the prefix match by construction.
+  defp title_errors(attrs) do
+    case attrs["title"] do
+      title when is_binary(title) ->
+        title_shape_errors(title, right_name(attrs))
+
+      _other ->
+        []
+    end
+  end
+
+  defp title_shape_errors(title, right_name) do
+    prefix = "FluxVale vs "
+    suffix = " - FluxVale"
+
+    cond do
+      not String.starts_with?(title, prefix) ->
+        ["title must open with \"#{prefix}<right name>\" (vs with no period)"]
+
+      not String.ends_with?(title, suffix) ->
+        ["title must end with \"#{suffix}\""]
+
+      true ->
+        middle = middle_slice(title, prefix, suffix)
+        title_middle_errors(middle, right_name)
+    end
+  end
+
+  defp middle_slice(title, prefix, suffix) do
+    String.slice(
+      title,
+      String.length(prefix),
+      String.length(title) - String.length(prefix) - String.length(suffix)
+    )
+  end
+
+  defp title_middle_errors(middle, right_name) do
+    case String.split(middle, " - ") do
+      [named, descriptor] ->
+        named_errors(named, right_name) ++ descriptor_errors(descriptor)
+
+      _other ->
+        [
+          "title must be \"FluxVale vs <right name> - <descriptor> - FluxVale\" with plain hyphens"
+        ]
+    end
+  end
+
+  defp named_errors(named, right_name) when is_binary(right_name) do
+    if named == right_name do
+      []
+    else
+      ["title must name the right side \"#{right_name}\" exactly (#{named})"]
+    end
+  end
+
+  defp named_errors(_named, _right_name), do: []
+
+  defp descriptor_errors(descriptor) do
+    length = String.length(descriptor)
+
+    if length in @descriptor_min..@descriptor_max do
+      []
+    else
+      ["title descriptor must be #{@descriptor_min} to #{@descriptor_max} characters (#{length})"]
+    end
+  end
+
+  defp slug_errors(attrs, stem) do
+    case attrs["slug"] do
+      slug when is_binary(slug) ->
+        stem_errors(slug, stem) ++ derived_errors(slug, right_name(attrs))
+
+      _other ->
+        []
+    end
+  end
+
+  defp stem_errors(slug, stem) do
+    if slug == stem do
+      []
+    else
+      ["\"slug\" (#{slug}) must equal the filename stem (#{stem})"]
+    end
+  end
+
+  defp derived_errors(slug, right_name) when is_binary(right_name) do
+    derived = slugify(right_name)
+
+    if slug == derived do
+      []
+    else
+      ["\"slug\" (#{slug}) must equal the pair.right name slugified (#{derived})"]
+    end
+  end
+
+  defp derived_errors(_slug, _right_name), do: []
+
+  defp slugify(name) do
+    name
+    |> String.downcase()
+    |> String.replace(" ", "-")
+  end
+
+  # pair.left is pinned — FluxVale's own name and origin URL, the
+  # comparison grammar's fixed left side.
+  defp pair_errors(attrs) do
+    case attrs["pair"] do
+      pair when is_map(pair) ->
+        left_errors(pair["left"]) ++ right_errors(pair["right"])
+
+      _other ->
+        ["\"pair\" must be a mapping with left and right sides"]
+    end
+  end
+
+  defp left_errors(%{"name" => @left_name, "url" => @left_url}), do: []
+
+  defp left_errors(_left) do
+    ["pair.left must be exactly name #{@left_name} and url #{@left_url}"]
+  end
+
+  defp right_errors(%{"name" => name, "url" => url}) do
+    non_empty_errors(name, "pair.right.name") ++ url_errors(url, "pair.right.url")
+  end
+
+  defp right_errors(_right) do
+    ["pair.right must carry a name and an http(s) url"]
+  end
+
+  defp non_empty_errors(name, label) when is_binary(name) do
+    if String.trim(name) == "" do
+      ["#{label} must be a non-empty string"]
+    else
+      []
+    end
+  end
+
+  defp non_empty_errors(_name, label), do: ["#{label} must be a non-empty string"]
+
+  defp url_errors(url, label) when is_binary(url) do
+    uri = URI.parse(url)
+
+    if uri.scheme in ["http", "https"] and is_binary(uri.host) and uri.host != "" do
+      []
+    else
+      ["#{label} must be an http(s) url (#{url})"]
+    end
+  end
+
+  defp url_errors(url, label), do: ["#{label} must be an http(s) url (#{inspect(url)})"]
+
+  defp verified_errors(attrs) do
+    case attrs["verified"] do
+      # A missing verified is already the required-field rule's error,
+      # so the nil arm stays quiet — the blog lint's date rule.
+      nil ->
+        []
+
+      value when is_binary(value) ->
+        case Date.from_iso8601(value) do
+          {:ok, date} -> future_errors(date)
+          {:error, _reason} -> ["\"verified\" must be a YYYY-MM-DD date (#{value})"]
+        end
+
+      _other ->
+        ["\"verified\" must be a YYYY-MM-DD date"]
+    end
+  end
+
+  defp future_errors(date) do
+    if Date.compare(date, Date.utc_today()) == :gt do
+      ["\"verified\" must not be in the future (#{Date.to_iso8601(date)})"]
+    else
+      []
+    end
+  end
+
+  # The alternatives wording lives in the description — the title
+  # carries the pair, the search intent rides here.
+  defp description_errors(attrs) do
+    case attrs["description"] do
+      description when is_binary(description) ->
+        length_errors(description) ++ intent_errors(description)
+
+      _other ->
+        []
+    end
+  end
+
+  defp length_errors(description) do
+    length = String.length(description)
+
+    if length > @description_max do
+      ["description must be #{@description_max} characters or fewer (#{length})"]
+    else
+      []
+    end
+  end
+
+  defp intent_errors(description) do
+    if description =~ "alternatives" do
+      []
+    else
+      ["description must carry the alternatives wording (contain \"alternatives\")"]
+    end
+  end
+
+  defp sources_errors(attrs) do
+    case attrs["sources"] do
+      sources when is_list(sources) ->
+        empty_sources_errors(sources) ++ Enum.flat_map(sources, &source_errors/1)
+
+      _other ->
+        ["\"sources\" must be a non-empty list of label and url entries"]
+    end
+  end
+
+  defp empty_sources_errors([]), do: ["\"sources\" must be a non-empty list"]
+  defp empty_sources_errors(_sources), do: []
+
+  defp source_errors(%{"label" => label, "url" => url}) do
+    non_empty_errors(label, "source label") ++ url_errors(url, "source url")
+  end
+
+  defp source_errors(_source), do: ["each source must carry a label and an http(s) url"]
+
+  defp feature_table_errors(attrs) do
+    case attrs["feature_table"] do
+      %{"groups" => groups} when is_list(groups) ->
+        count_errors(length(groups), @groups_min, @groups_max, "feature_table groups") ++
+          Enum.flat_map(groups, &group_errors(&1, right_slug(attrs)))
+
+      _other ->
+        ["feature_table must carry a groups list"]
+    end
+  end
+
+  defp group_errors(%{"name" => name, "rows" => rows}, right_slug) when is_list(rows) do
+    non_empty_errors(name, "feature_table group name") ++
+      rows_errors(rows, right_slug)
+  end
+
+  defp group_errors(_group, _right_slug) do
+    ["each feature_table group must carry a name and a rows list"]
+  end
+
+  defp rows_errors(rows, right_slug) do
+    count_errors(length(rows), @rows_min, @rows_max, "feature_table group rows") ++
+      Enum.flat_map(rows, &row_errors(&1, right_slug))
+  end
+
+  defp row_errors(%{"feature" => feature} = row, right_slug) do
+    non_empty_errors(feature, "feature_table row feature") ++ cell_errors(row, right_slug)
+  end
+
+  defp row_errors(_row, _right_slug) do
+    ["each feature_table row must carry a feature"]
+  end
+
+  # The column keys are exactly fluxvale and the competitor's slug,
+  # nothing else — every row carries both cells and no third column.
+  defp cell_errors(row, right_slug) when is_binary(right_slug) do
+    columns = [@fluxvale_column, right_slug]
+    present = Map.keys(row) -- ["feature"]
+
+    for column <- columns, not Map.has_key?(row, column) do
+      "feature_table row is missing a cell under \"#{column}\""
+    end ++
+      for key <- present, key not in columns do
+        "unexpected feature_table column \"#{key}\" — columns are #{@fluxvale_column} and #{right_slug}"
+      end ++
+      cell_type_errors(row, columns)
+  end
+
+  defp cell_errors(_row, _right_slug), do: []
+
+  defp cell_type_errors(row, columns) do
+    for column <- columns,
+        Map.has_key?(row, column),
+        not cell_valid?(row[column]) do
+      "the \"#{column}\" cell must be a boolean or a string of at most #{@cell_max} characters"
+    end
+  end
+
+  defp cell_valid?(value) when is_boolean(value), do: true
+  defp cell_valid?(value) when is_binary(value), do: String.length(value) <= @cell_max
+  defp cell_valid?(_value), do: false
+
+  defp further_reading_errors(attrs) do
+    case attrs["further_reading"] do
+      entries when is_list(entries) ->
+        reading_count_errors(entries) ++ Enum.flat_map(entries, &reading_errors/1)
+
+      _other ->
+        ["further_reading must carry exactly two entries"]
+    end
+  end
+
+  defp reading_count_errors(entries) when length(entries) == 2, do: []
+
+  defp reading_count_errors(entries) do
+    ["further_reading must carry exactly two entries (#{length(entries)})"]
+  end
+
+  defp reading_errors(%{"title" => title, "description" => description, "href" => href}) do
+    non_empty_errors(title, "further_reading title") ++
+      non_empty_errors(description, "further_reading description") ++
+      href_errors(href)
+  end
+
+  defp reading_errors(_entry) do
+    ["each further_reading entry must carry a title, a description and an internal href"]
+  end
+
+  defp href_errors(href) when is_binary(href) do
+    cond do
+      not String.starts_with?(href, "/") ->
+        ["further_reading href must be an internal path starting with / (#{href})"]
+
+      String.contains?(href, "://") ->
+        ["further_reading href must be internal, not a url (#{href})"]
+
+      true ->
+        []
+    end
+  end
+
+  defp href_errors(href) do
+    ["further_reading href must be an internal path (#{inspect(href)})"]
+  end
+
+  # ---- Copy: em dashes and semicolons, frontmatter strings ----
+
+  defp frontmatter_copy_errors(attrs) do
+    Enum.flat_map(attrs, fn {key, value} -> value_copy_errors(key, value) end)
+  end
+
+  defp value_copy_errors(key, value) when is_binary(value), do: banned_copy_errors(value, key)
+
+  defp value_copy_errors(key, value) when is_map(value) do
+    Enum.flat_map(value, fn {nested_key, nested} ->
+      value_copy_errors("#{key}.#{nested_key}", nested)
+    end)
+  end
+
+  defp value_copy_errors(key, value) when is_list(value) do
+    indexed = Enum.with_index(value)
+
+    Enum.flat_map(indexed, fn {nested, index} ->
+      value_copy_errors("#{key}[#{index}]", nested)
+    end)
+  end
+
+  defp value_copy_errors(_key, _value), do: []
+
+  defp banned_copy_errors(text, where) do
+    em_dash_errors =
+      if String.contains?(text, @em_dash) do
+        ["#{where}: em dashes are not allowed in page copy"]
+      else
+        []
+      end
+
+    semicolon_errors =
+      if String.contains?(text, ";") do
+        ["#{where}: semicolons are not allowed in page copy"]
+      else
+        []
+      end
+
+    em_dash_errors ++ semicolon_errors
+  end
+
+  # ---- Body ----
+
+  defp body_errors(attrs, body) do
+    {_prose, faq_markdown} = faq_split(body)
+    h2s = h2_headings(body)
+    right_name = right_name(attrs)
+
+    h2_errors(h2s, right_name) ++
+      h3_errors(body) ++
+      faq_errors(faq_markdown, right_name) ++
+      table_errors(body) ++
+      body_copy_errors(body)
+  end
+
+  defp required_h2s(right_name) do
+    [
+      "Where they overlap",
+      "Where FluxVale differs",
+      "Where #{right_name} goes further",
+      "Which one fits",
+      "Other #{right_name} alternatives",
+      @faq_heading
+    ]
+  end
+
+  defp optional_h2s(right_name) do
+    ["Moving from #{right_name}", "Running your apps on FluxVale"]
+  end
+
+  defp h2_errors(h2s, right_name) do
+    required = required_h2s(right_name)
+    allowed = required ++ optional_h2s(right_name)
+
+    membership_errors(h2s, allowed) ++
+      required_h2_errors(h2s, required) ++
+      optional_h2_errors(h2s, right_name)
+  end
+
+  defp membership_errors(h2s, allowed) do
+    for {text, _index} <- h2s, text not in allowed do
+      "unexpected H2 heading \"#{text}\""
+    end
+  end
+
+  defp required_h2_errors(h2s, required) do
+    found = Enum.map(required, fn text -> indexes_of(h2s, text) end)
+    pairs = Enum.zip(required, found)
+
+    heading_count_errors =
+      Enum.flat_map(pairs, fn
+        {_text, [_one]} -> []
+        {text, []} -> ["missing required H2 heading \"#{text}\""]
+        {text, _many} -> ["H2 heading \"#{text}\" appears more than once"]
+      end)
+
+    singles = for {_text, [one]} <- pairs, do: one
+
+    order_errors =
+      if Enum.sort(singles) == singles, do: [], else: ["required H2 headings are out of order"]
+
+    heading_count_errors ++ order_errors
+  end
+
+  defp optional_h2_errors(h2s, right_name) do
+    fit = indexes_of(h2s, "Which one fits")
+    other = indexes_of(h2s, "Other #{right_name} alternatives")
+
+    optionals = optional_h2s(right_name)
+
+    Enum.flat_map(optionals, fn text ->
+      indexes = indexes_of(h2s, text)
+      optional_position_errors(text, indexes, fit, other)
+    end)
+  end
+
+  # An optional section is legal only between "Which one fits" and the
+  # alternatives section. With an anchor missing or duplicated, the
+  # required-H2 rules already fail the page, so this stays quiet.
+  defp optional_position_errors(_text, [], _fit, _other), do: []
+
+  defp optional_position_errors(text, indexes, [fit], [other]) do
+    outside = Enum.any?(indexes, fn index -> index < fit or index > other end)
+
+    if outside do
+      [
+        "optional H2 heading \"#{text}\" is only allowed between \"Which one fits\" and the alternatives section"
+      ]
+    else
+      []
+    end
+  end
+
+  defp optional_position_errors(_text, _indexes, _fit, _other), do: []
+
+  defp indexes_of(h2s, text) do
+    for {heading, index} <- h2s, heading == text, do: index
+  end
+
+  defp h2_headings(body) do
+    lines = String.split(body, "\n")
+
+    lines
+    |> Enum.with_index()
+    |> Enum.flat_map(fn {line, index} ->
+      if h2_line?(line), do: [{heading_text(line), index}], else: []
+    end)
+  end
+
+  # "## " with the trailing space — "###" and deeper do not match.
+  defp h2_line?(line) do
+    trimmed = String.trim_leading(line)
+    String.starts_with?(trimmed, "## ")
+  end
+
+  defp h3_line?(line) do
+    trimmed = String.trim_leading(line)
+    String.starts_with?(trimmed, "### ")
+  end
+
+  defp heading_text(line) do
+    line
+    |> String.trim_leading()
+    |> String.trim_leading("## ")
+    |> String.trim()
+  end
+
+  defp faq_heading_line?(line) do
+    trimmed = String.trim_leading(line)
+    h2_line?(trimmed) and heading_text(trimmed) == @faq_heading
+  end
+
+  defp h3_errors(body) do
+    lines = String.split(body, "\n")
+    faq_index = Enum.find_index(lines, &faq_heading_line?/1)
+
+    before =
+      if faq_index do
+        Enum.take(lines, faq_index)
+      else
+        lines
+      end
+
+    for {line, _index} <- Enum.with_index(before), h3_line?(line) do
+      "H3 heading \"#{heading_text(line)}\" is only allowed under \"#{@faq_heading}\""
+    end
+  end
+
+  # The FAQ slice rides Docs.Faq, the one parser of the question
+  # grammar — the question mark, the empty-answer and answer-markup
+  # checks are its errors verbatim, because the loader compiles the
+  # answer text from the same parse.
+  defp faq_errors(nil, _right_name), do: []
+
+  defp faq_errors(faq_markdown, right_name) do
+    case Faq.parse(faq_markdown) do
+      {:error, errors} ->
+        errors
+
+      {:ok, items} ->
+        faq_count_errors(items) ++ first_question_errors(items, right_name)
+    end
+  end
+
+  defp faq_count_errors(items) do
+    count = length(items)
+
+    if count in @faq_min..@faq_max do
+      []
+    else
+      ["a comparison page needs #{@faq_min} to #{@faq_max} FAQ questions (#{count})"]
+    end
+  end
+
+  defp first_question_errors(items, right_name) do
+    expected = "What are the alternatives to #{right_name}?"
+
+    if is_binary(right_name) and items != [] and hd(items).question != expected do
+      ["the first FAQ question must be \"#{expected}\""]
+    else
+      []
+    end
+  end
+
+  # The feature table is frontmatter data — a stray body table fails.
+  defp table_errors(body) do
+    document = Markdown.document(body)
+
+    if has_table?(document.nodes) do
+      ["no markdown table is allowed in the body — the feature table lives in the frontmatter"]
+    else
+      []
+    end
+  end
+
+  defp has_table?(nodes) when is_list(nodes) do
+    Enum.any?(nodes, fn
+      %MDEx.Table{} -> true
+      %{nodes: nested} -> has_table?(nested)
+      _other -> false
+    end)
+  end
+
+  # coveralls-ignore-start
+  # document.nodes is always a list and the walk only recurses into
+  # %{nodes: nested} — a non-list reaches this arm only if a future
+  # mdex node ships with :nodes nil, where the walk must stop quietly
+  # instead of crashing the lint (the docs FAQ reducer's leaf-arm
+  # stance).
+  defp has_table?(_other), do: false
+  # coveralls-ignore-stop
+
+  # ---- Copy: em dashes and semicolons, body prose ----
+
+  # Code spans and fenced blocks are excluded — the rule is grep-able
+  # on the words a reader sees, not on code samples.
+  defp body_copy_errors(body) do
+    document = Markdown.document(body)
+    text_copy_errors(document.nodes)
+  end
+
+  defp text_copy_errors(nodes) do
+    Enum.flat_map(nodes, fn
+      %MDEx.Text{literal: literal} -> banned_copy_errors(literal, "body text")
+      %MDEx.Code{} -> []
+      %MDEx.CodeBlock{} -> []
+      %{nodes: nested} -> text_copy_errors(nested)
+      _other -> []
+    end)
+  end
+
+  defp count_errors(count, low, high, label) do
+    if count in low..high do
+      []
+    else
+      ["#{label} must be #{low} to #{high} (#{count})"]
+    end
+  end
+end

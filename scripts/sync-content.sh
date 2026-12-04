@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Sync the authored content trees into the platform app's priv (ADR-0044).
 #
-# The centralized content home is docs/ — two servable trees and one
+# The centralized content home is docs/ — three servable trees and one
 # servable file, all authored in the repo root and all served from
 # synced, gitignored priv copies by the same channel the loaders read:
 #
 #   docs/public   ->  apps/platform/priv/content/docs
 #   docs/blog     ->  apps/platform/priv/content/blog   (ADR-00025 §1)
+#   docs/compare  ->  apps/platform/priv/content/compare   (ADR-0044 Am. 3)
 #   roadmap.md    ->  apps/platform/priv/content/roadmap.md   (#980)
 #
 # One source of truth: the priv copies are generated output and never
@@ -57,4 +58,5 @@ sync_file() {
 
 sync_tree "$root/docs/public" "$root/apps/platform/priv/content/docs"
 sync_tree "$root/docs/blog" "$root/apps/platform/priv/content/blog"
+sync_tree "$root/docs/compare" "$root/apps/platform/priv/content/compare"
 sync_file "$root/docs/roadmap.md" "$root/apps/platform/priv/content/roadmap.md"

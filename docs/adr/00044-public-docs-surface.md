@@ -124,3 +124,24 @@ docs page, cross-linked with the SSO page (never mirrored,
 the docs page. The same change carries the footer realization the
 owner directed the same day: the Resources column links `/docs`
 again, where Amendment 1 left it out, and the Guides link is gone.
+## Amendment 3 — 2026-12-04
+
+The content home gains a third servable subtree: `docs/compare/`, the
+comparison pages (#992), served at `/compare`. Same grammar as the
+other two trees — markdown plus frontmatter, authored in the repo
+root, synced into priv by the same `scripts/sync-content.sh`
+(`docs/compare` → `apps/platform/priv/content/compare`, a third
+`sync_tree` call), boot-compiled to `:persistent_term` by
+`FluxVale.Compare.Loader.load!()` beside the blog and docs loads, with
+frontmatter and body shape linted by `mix compare.lint` in `mix ci`
+(the task targets the source tree like `blog.lint` and `docs.lint`)
+and the boot load as the deploy backstop. The loader reads exactly
+`apps/platform/priv/content/compare`; the boundary argument of §6
+extends unchanged — an internal doc reaches `/compare` only by being
+moved into this subtree under conforming frontmatter. Comparisons are
+site content, not docs corpus: they never join `/llms-full.txt`
+(§3's rule stands — the docs corpus remains exactly the two trees it
+lists; the "exactly two servable subtrees" wording of §1 is widened to
+three by this amendment, the reason being that comparison pages share
+the content lane's machinery wholesale while carrying their own shape
+rules, so a third tree beats a second grammar).
