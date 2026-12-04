@@ -1,17 +1,17 @@
 ---
 title: Your account
-description: How accounts work on FluxVale, from invitation to sign-in and account settings.
+description: How accounts work on FluxVale, from sign-up to sign-in and account settings.
 order: 10
 slug: account
 ---
 
-FluxVale is in invitation-only early access. Every account starts with an invitation.
+Anyone can create a FluxVale account with an email address. A one-time code verifies the address, and your account is created on first sign-in. You can also sign in with Google. Either door works, and both create the account the same way. New accounts start with a small welcome credit.
 
-## Get invited
+## Invitations
 
-Ask for an invitation by writing to [support@fluxvale.com](mailto:support@fluxvale.com). We will send an invite to your email address.
+An invitation is how an admin adds a teammate's address ahead of time, before that person signs up. The invitation email carries a one-time accept link. The link works once and expires in 7 days. Opening it and accepting signs you in straight away.
 
-The invitation email carries a one-time accept link. The link expires in 7 days and works once. Opening it and accepting signs you in straight away, and your account is created on the spot.
+An address with a waiting invitation uses its link. The code flow will tell you the invitation is waiting.
 
 ## Sign in
 
@@ -25,7 +25,7 @@ Sessions last 60 days on a device. There is no password to forget and none to le
 
 You can also sign in with Google. Choose **Sign in with Google** on the sign-in page and follow Google's steps.
 
-We use only your email address, and only once Google confirms it is verified. If that address is already a verified address on a FluxVale account, you are signed in to that account. A brand-new address still needs its invitation first: an invitation waiting for the address must be accepted through the link in its email before either door opens the account. The one-time code above keeps working either way, so you can use Google on your phone and a code on your laptop.
+We use only your email address, and only once Google confirms it is verified. If that address is already a verified address on a FluxVale account, you are signed in to that account. The one-time code above keeps working either way, so you can use Google on your phone and a code on your laptop.
 
 ## What an account includes
 

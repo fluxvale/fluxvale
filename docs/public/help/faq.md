@@ -10,7 +10,7 @@ faq: true
 
 ### How do I get an account?
 
-FluxVale runs invitation-only early access. Write to [support@fluxvale.com](mailto:support@fluxvale.com) and we will send an invite. The [invites guide](/docs/guides/invites) has the details.
+Anyone can create one at the sign-in page. Enter your email address, enter the one-time code we email you, and your account is created. The [invites guide](/docs/guides/invites) has the details on invitations, which remain how admins add teammates ahead of time.
 
 ### Is there a free tier?
 

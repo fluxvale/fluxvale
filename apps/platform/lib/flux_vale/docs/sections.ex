@@ -20,7 +20,7 @@ defmodule FluxVale.Docs.Sections do
     %{
       key: "getting-started",
       title: "Getting started",
-      description: "From invitation to your first running app.",
+      description: "From sign-up to your first running app.",
       og_image: "/images/og/docs-getting-started.png"
     },
     %{
