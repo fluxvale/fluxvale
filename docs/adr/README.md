@@ -36,7 +36,7 @@ Several decision records used to point at implementation plans under docs/plans/
 | [ADR-0023](00023-day-one-gates.md) | Day-one gates: AccessRule (staging/beta invites) + FeatureFlag design | Accepted (amended — see Amendments 1–6) |
 | [ADR-0024](00024-e2e-review-environments.md) | E2E + review environments: per-PR Playwright, fleet-repo-provisioned | Accepted (amended — see Amendments 1–2) |
 | [ADR-0025](00025-seo-content-architecture.md) | SEO: in-app blog at /blog, catalog as programmatic SEO, noindex non-prod | Accepted (amended — Am. 1–3) |
-| [ADR-0026](00026-feedback-board.md) | Feedback board: in-app, public read, paying-customers-write | Accepted (amended — see Amendment 1) |
+| [ADR-0026](00026-feedback-board.md) | Feedback board: in-app, public read, paying-customers-write | Superseded by [ADR-00055](00055-feedback-github-discussions.md) (amended — see Amendment 1) |
 | [ADR-0027](00027-admin-surface-ashadmin.md) | Admin surface: AshAdmin (generated CRUD through Ash actions) | Accepted (amended — see Amendments 1–7) |
 | [ADR-0028](00028-flat-rate-pricing.md) | Pricing: allocation-based flat monthly rates, not measured usage | Accepted (amended — see Amendments 1–3) |
 | [ADR-0029](00029-payments-adapter-selfmor.md) | Payments: adapter architecture; direct processing via pluggable providers (PH entity) | Accepted (amended — see Amendments 1–7) |
@@ -65,6 +65,7 @@ Several decision records used to point at implementation plans under docs/plans/
 | [ADR-0052](00052-instance-env-updates.md) | In-place instance env updates: one merge verb, row-is-truth / Secret-is-projection, explicit removes, platform-owned keys refused, restart-after-commit with an honest partial-failure answer | Accepted |
 | [ADR-0053](00053-terraform-secret-env.md) | Secret env values: `fluxvale secrets encrypt` produces an `enc:v1:` marker the platform opens at deploy; one platform key, ciphertext bound to org + variable; Terraform carries the locked box, never the secret | Accepted (amended — see Amendment 1: write-only input is the modern path, shipped in 0.4.0; marker design deferred) |
 | [ADR-0054](00054-mcp-oauth.md) | MCP OAuth: the platform is the OAuth 2.1 authorization server, `apps/mcp` is the resource server; dynamic public clients, PKCE S256, signed full-request consent, rotating refresh tokens reusing the revocable-token table, RFC 8707 resource defaults, immediate family revocation, PATs unchanged | Accepted (amended — see Amendment 1) |
+| [ADR-0055](00055-feedback-github-discussions.md) | Feedback moves to GitHub Discussions (open to everyone); the in-app board hides behind 301/410 redirects with its code left for a post-launch cleanup; `/roadmap` is a hand-written content page with no dates | Accepted |
 
 ## Conventions
 

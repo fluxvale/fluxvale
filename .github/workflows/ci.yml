@@ -42,9 +42,11 @@ jobs:
           # feeds the platform's loaders, lints, and tests
           # (content.sync copies both into priv before the suite) —
           # a content change is a platform change. The sync script
-          # rides the same lanes.
+          # rides the same lanes. #980 adds the hand-written roadmap
+          # file beside them (same sync channel, its own loader).
           - "docs/public/**"
           - "docs/blog/**"
+          - "docs/roadmap.md"
           - "scripts/sync-content.sh"
           - "mise.toml"
           - ".github/workflows/ci.yml"

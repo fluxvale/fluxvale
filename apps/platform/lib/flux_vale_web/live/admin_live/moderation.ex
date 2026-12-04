@@ -1181,22 +1181,12 @@ defmodule FluxValeWeb.AdminLive.Moderation do
                   "The board's posts with their votes, comments, and tags. Every delete names what it takes with it before anything happens."
                 )}
               </p>
-              <div class="mt-4">
-                <.link
-                  href={~p"/feedback"}
-                  data-testid="admin-moderation-board-link"
-                  class="text-sm font-medium text-link underline-offset-2 hover:underline"
-                >
-                  {gettext("Open the public board")}
-                </.link>
-              </div>
             </div>
           </div>
         </section>
 
         <%!-- The section sidebar (Am. 4, the #568 idiom) owns
-        cross-section wayfinding; the board link stays — it is the
-        section's subject, not navigation. --%>
+        cross-section wayfinding. --%>
         <section class="wrap pt-8 pb-16">
           <div class="rise flex flex-col gap-8 md:flex-row md:gap-12">
             <AdminShell.sidebar current="feedback" pending_requests={@pending_storage_requests} />

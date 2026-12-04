@@ -1,7 +1,7 @@
 defmodule FluxValeWeb.SitemapXML do
   @moduledoc """
   `/sitemap.xml` document builder (#164, ADR-00025 §3+4; blog posts
-  joined with the blog lane, feedback with the board lane #412).
+  joined with the blog lane, the roadmap with the content lane #980).
 
   Deliberately NOT a `.heex` template: LiveView's `root_tag_attribute`
   (`phx-r`, config.exs — diff-tracking aid for HTML templates) injects a
@@ -12,13 +12,11 @@ defmodule FluxValeWeb.SitemapXML do
 
   All URLs are the canonical prod origin always (staging serves prod URLs
   by design, ADR-00025). Drafts never appear — the sitemap mirrors
-  exactly what the prod blog index and feed advertise. Every feedback
-  post appears (board pages are public and indexed from launch,
-  ADR-0026 §4): declined and duplicate posts included, lastmod from
-  `updated_at`. The roadmap (#412 T9) joins the static slice with a
-  lastmod: the latest `status_changed_at` across posts (every move
-  stamps it; the moves that reshape the roadmap's columns are all but
-  the two open exits, decline and duplicate fold).
+  exactly what the prod blog index and feed advertise. The roadmap
+  (#980) joins the static slice with a lastmod: the content file's
+  `last_updated` frontmatter, the date an edit declares. The board's
+  URLs left with the board (#980: retired, redirects answer the
+  addresses).
 
   The public docs ride bare locs (#962): ADR-0044 deferred docs URLs
   here because evergreen pages have no honest `lastmod` — the launch
@@ -36,29 +34,25 @@ defmodule FluxValeWeb.SitemapXML do
   @urlset_xmlns "http://www.sitemaps.org/schemas/sitemap/0.9"
 
   @doc """
-  Builds the urlset for `home + /catalog + /pricing + /feedback + /blog +
+  Builds the urlset for `home + /catalog + /pricing + /blog +
   published policy pages + one URL per app (lastmod = the app's
   updated_at date) + one URL per published blog post (lastmod = the
-  post's date) + one URL per feedback post (lastmod = updated_at)`.
-  /roadmap rides the static slice with its own lastmod (the latest
-  feedback status_changed_at, T9). The docs tree rides bare locs (#962):
-  the index, /docs/agents, one URL per section, one per page — no
-  lastmod, per ADR-0044's follow-up.
+  post's date)`. /roadmap rides the static slice with its own lastmod
+  (#980: the content file's `last_updated` frontmatter). The docs tree
+  rides bare locs (#962): the index, /docs/agents, one URL per
+  section, one per page — no lastmod, per ADR-0044's follow-up.
   """
-  @spec build([struct()], [Post.t()], [FluxVale.Feedback.Post.t()], [
-          {FluxVale.Docs.Sections.section(), [Page.t()]}
-        ]) :: iodata()
-  def build(apps, posts, feedback_posts, docs_sections) do
+  @spec build([struct()], [Post.t()], [{FluxVale.Docs.Sections.section(), [Page.t()]}], Date.t()) ::
+          iodata()
+  def build(apps, posts, docs_sections, roadmap_lastmod) do
     # ADR-00025 §3's static slice: the landing, the catalog index, the
-    # pricing page (#396), the feedback board (#412), the blog index,
-    # the published policy pages (#140), and the published guide (#511)
-    # — canonical public URLs without a lastmod (nothing timestamped to
-    # show).
+    # pricing page (#396), the blog index, the published policy pages
+    # (#140), and the published guide (#511) — canonical public URLs
+    # without a lastmod (nothing timestamped to show).
     static_urls = [
       Seo.canonical_origin() <> "/",
       Seo.canonical_origin() <> "/catalog",
       Seo.canonical_origin() <> "/pricing",
-      Seo.canonical_origin() <> "/feedback",
       Seo.canonical_origin() <> "/blog",
       Seo.canonical_origin() <> "/policies/refund",
       Seo.canonical_origin() <> "/policies/terms",
@@ -78,7 +72,7 @@ defmodule FluxValeWeb.SitemapXML do
       for loc <- static_urls do
         ["<url><loc>", XML.escape(loc), "</loc></url>"]
       end,
-      roadmap_url(feedback_posts),
+      roadmap_url(roadmap_lastmod),
       docs_urls(docs_sections),
       for app <- apps do
         [
@@ -95,15 +89,6 @@ defmodule FluxValeWeb.SitemapXML do
           XML.escape(Seo.canonical_origin() <> "/blog/#{post.slug}"),
           "</loc><lastmod>",
           Date.to_iso8601(post.date),
-          "</lastmod></url>"
-        ]
-      end,
-      for post <- feedback_posts do
-        [
-          "<url><loc>",
-          XML.escape(Seo.canonical_origin() <> "/feedback/#{post.slug}"),
-          "</loc><lastmod>",
-          lastmod(post),
           "</lastmod></url>"
         ]
       end,
@@ -136,30 +121,20 @@ defmodule FluxValeWeb.SitemapXML do
     ["/docs/#{section.key}" | Enum.map(pages, &"/docs/#{section.key}/#{&1.slug}")]
   end
 
-  # #412 T9: the roadmap row — a static URL WITH a lastmod, the latest
-  # status_changed_at across posts (every move stamps it; the moves that
-  # reshape the roadmap's columns are all but the two open exits,
-  # decline and duplicate fold). No moved post yet renders it like the
-  # other statics: bare loc, no lastmod.
-  defp roadmap_url(feedback_posts) do
+  # #980: the roadmap row — a static URL WITH a lastmod, the content
+  # file's `last_updated` frontmatter (the date an edit declares). The
+  # loader validates it at boot, so the sitemap cannot ship a
+  # non-date here.
+  defp roadmap_url(lastmod_date) do
     loc = Seo.canonical_origin() <> "/roadmap"
 
-    case latest_status_changed_at(feedback_posts) do
-      nil ->
-        ["<url><loc>", XML.escape(loc), "</loc></url>"]
-
-      at ->
-        ["<url><loc>", XML.escape(loc), "</loc><lastmod>", date(at), "</lastmod></url>"]
-    end
-  end
-
-  # Enum.max's empty fallback keeps a board with no status moves (day
-  # one prod: every post open) on the bare-loc shape.
-  defp latest_status_changed_at(posts) do
-    posts
-    |> Enum.map(& &1.status_changed_at)
-    |> Enum.reject(&is_nil/1)
-    |> Enum.max(DateTime, fn -> nil end)
+    [
+      "<url><loc>",
+      XML.escape(loc),
+      "</loc><lastmod>",
+      Date.to_iso8601(lastmod_date),
+      "</lastmod></url>"
+    ]
   end
 
   defp date(datetime) do

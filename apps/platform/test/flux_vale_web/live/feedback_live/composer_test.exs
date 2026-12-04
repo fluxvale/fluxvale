@@ -1,8 +1,11 @@
 defmodule FluxValeWeb.FeedbackLive.ComposerTest do
   @moduledoc """
-  The composer at /feedback/new (#412 T5): the anonymous CTA, the
-  working create happy path, the similar-posts nudge results, the
-  picker's default, and the create gate's refusal rendering inline.
+  The composer LiveView (#412 T5): the anonymous CTA, the working
+  create happy path, the similar-posts nudge results, the picker's
+  default, and the create gate's refusal rendering inline.
+
+  #980: the /feedback/new route is a redirect now, so every mount here
+  rides `live_isolated` — anonymous mounts pass no session token.
   """
 
   use FluxValeWeb.ConnCase, async: true
@@ -19,12 +22,13 @@ defmodule FluxValeWeb.FeedbackLive.ComposerTest do
 
   require Ash.Query
 
-  # The composer is a full-page live route; a signed-in session rides
-  # the same token the sign-in flow mints.
+  # A signed-in mount rides the same token the sign-in flow mints; an
+  # anonymous mount passes no session (the route-driven arm is gone
+  # with the route, #980).
   defp mount_composer(conn, user \\ nil)
 
   defp mount_composer(conn, nil) do
-    live(conn, ~p"/feedback/new")
+    live_isolated(conn, FluxValeWeb.FeedbackLive.Composer)
   end
 
   defp mount_composer(conn, user) do
@@ -41,34 +45,9 @@ defmodule FluxValeWeb.FeedbackLive.ComposerTest do
 
   # --- Route and anonymous ----------------------------------------------------------
 
-  test "/feedback/new serves the composer live route, not the :slug capture", %{conn: conn} do
-    {:ok, view, _html} = mount_composer(conn)
-
-    assert view.module == FluxValeWeb.FeedbackLive.Composer
-    assert has_element?(view, "article h1", "Post a request")
-  end
-
-  # A composer form page has zero index value (the launch SEO audit
-  # gap): the mount's robots_noindex assign rides the SeoNoindex plug's
-  # key, and the root layout's seo tags render the <meta name="robots">.
-  # The host IS the canonical one here, so the plug is a no-op — the
-  # meta can only come from the mount.
-  test "carries the robots noindex meta", %{conn: conn} do
-    {:ok, _view, html} = mount_composer(%{conn | host: "fluxvale.com"})
-
-    assert html =~ ~s(name="robots" content="noindex, nofollow")
-  end
-
-  # The audit's canonical lean: the self-canonical — og:url rides only
-  # on a canonical path — declaring the page's one URL; the noindex
-  # above still wins on indexing.
-  test "carries the self-canonical and og:url", %{conn: conn} do
-    {:ok, _view, html} = mount_composer(conn)
-
-    assert html =~ ~s(rel="canonical" href="https://fluxvale.com/feedback/new")
-    assert html =~ ~s(property="og:url" content="https://fluxvale.com/feedback/new")
-  end
-
+  # The route-level tests (the route served the composer, its noindex
+  # meta, its canonical) left with the route (#980) — the redirect
+  # contract's own tests live in feedback_redirect_controller_test.
   test "anonymous sees the sign-in CTA, never the form", %{conn: conn} do
     {:ok, view, _html} = mount_composer(conn)
 

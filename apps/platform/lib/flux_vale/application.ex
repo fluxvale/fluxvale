@@ -26,6 +26,11 @@ defmodule FluxVale.Application do
     # gates the source in CI, this is the deploy-time backstop.
     FluxVale.Docs.Loader.load!()
 
+    # The hand-written roadmap page (#980, ADR-00055): one markdown
+    # file, the same boot semantics for one page — the sync script
+    # gates the source, this is the deploy-time backstop.
+    FluxVale.Roadmap.load!()
+
     # Request/query tracing handlers attach before anything serves
     # traffic (#98, ADR-0012 Am. 1).
     FluxVale.Observability.setup_instrumentation()

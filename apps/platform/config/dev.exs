@@ -123,6 +123,11 @@ config :flux_vale, :blog_hot_reload, true
 # tree, same sync loop (edit docs/public, run `mix content.sync`).
 config :flux_vale, :docs_hot_reload, true
 
+# Roadmap hot reload (#980, ADR-00055): the same lane for the
+# hand-written page, same sync loop (edit docs/roadmap.md, run
+# `mix content.sync`).
+config :flux_vale, :roadmap_hot_reload, true
+
 # Turnstile (#967): Cloudflare's public testing keys — the visible
 # sitekey and the always-passes secret, zero secrets. Dev (and e2e)
 # call the real siteverify: the honest local path. Slice B wires the

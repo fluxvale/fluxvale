@@ -1,11 +1,13 @@
 defmodule FluxValeWeb.Plugs.RouteNoindexTest do
   @moduledoc false
 
-  # #962: the six auth/form routes noindex on EVERY host. Every test
+  # #962: the five auth/form routes noindex on EVERY host. Every test
   # here rides the canonical host explicitly — SeoNoindex is a no-op on
   # fluxvale.com, so these asserts can only pass through RouteNoindex.
   # Both signals per route: the X-Robots-Tag header on the initial HTTP
-  # response and the meta in the served HTML.
+  # response and the meta in the served HTML. (#980: the composer's
+  # route left the set — it is a redirect now, and a 301 carries no
+  # noindex signal.)
 
   use FluxValeWeb.ConnCase, async: false
 
@@ -60,14 +62,6 @@ defmodule FluxValeWeb.Plugs.RouteNoindexTest do
 
     assert redirected_to(conn) == ~p"/sign-in"
     assert get_resp_header(conn, "x-robots-tag") == @header
-  end
-
-  test "GET /feedback/new noindexes on the canonical host", %{conn: conn} do
-    conn = get(%{conn | host: "fluxvale.com"}, ~p"/feedback/new")
-    html = html_response(conn, 200)
-
-    assert get_resp_header(conn, "x-robots-tag") == @header
-    assert html =~ @meta
   end
 
   # The consent card is the route's 200 shape (anonymous visitors

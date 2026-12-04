@@ -147,6 +147,8 @@ defmodule FluxValeWeb.PageControllerTest do
              "Sign in",
              "Agents",
              "Guides",
+             # #980: the hand-written roadmap joins the Resources column.
+             "Roadmap",
              "Blog",
              "Terms",
              "Acceptable use",
@@ -185,6 +187,8 @@ defmodule FluxValeWeb.PageControllerTest do
              "Dashboard",
              "Agents",
              "Guides",
+             # #980: the hand-written roadmap joins the Resources column.
+             "Roadmap",
              "Blog",
              "Terms",
              "Acceptable use",
@@ -428,7 +432,9 @@ defmodule FluxValeWeb.PageControllerTest do
 
     assert panel =~ ~s(href="/apps")
     assert panel =~ ~s(href="/instances")
-    assert panel =~ ~s(href="/feedback")
+    # #980: the retired board's folded row points at GitHub
+    # Discussions now.
+    assert panel =~ ~s(href="#{FluxValeWeb.Discussions.url()}")
     assert panel =~ ~s(href="/billing")
     assert panel =~ "sm:hidden"
   end

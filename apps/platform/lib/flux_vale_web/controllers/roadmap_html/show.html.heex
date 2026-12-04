@@ -1,0 +1,19 @@
+<%!-- The hand-written roadmap page (#980, ADR-00055): the guide
+template's shape — a header band, then the rendered markdown in the
+prose container. .md-body is markdown.css's shared surface (the blog
+and docs lanes ride it too). --%>
+<Layouts.public flash={@flash} current_user={@current_user} return_to={@return_to}>
+  <div class="mx-auto max-w-2xl space-y-8">
+    <.header>
+      {@page.title}
+      <:subtitle>{@page.description}</:subtitle>
+    </.header>
+
+    <%!-- One boot-time render through mdex's safe configuration — raw
+    HTML in the file never reaches the DOM (the blog's guarantee), so
+    raw/1 here serves the one sanitized render. --%>
+    <div class="md-body" data-testid="roadmap-body">
+      {raw(@page.body_html)}
+    </div>
+  </div>
+</Layouts.public>

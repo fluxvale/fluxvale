@@ -10,6 +10,7 @@ defmodule FluxValeWeb.SitemapControllerTest do
 
   alias FluxVale.Blog.Loader
   alias FluxVale.Docs
+  alias FluxVale.Roadmap
   alias FluxVale.TestSupport.FeedbackFixtures
   alias FluxVale.TestSupport.InstanceFixtures
   alias TestSupport.BlogFixtures
@@ -114,64 +115,25 @@ defmodule FluxValeWeb.SitemapControllerTest do
     refute xml =~ "sitemap-draft"
   end
 
-  # #412 T4: the board index is a static URL and every post rides with
-  # its updated_at lastmod — declined and duplicate included (public
-  # pages all, ADR-0026 §4).
-  test "the feedback board and every post are listed with lastmod", %{conn: conn} do
-    open = FeedbackFixtures.post!(%{title: "Sitemap open request", description: "x"})
-    declined = FeedbackFixtures.post!(%{title: "Sitemap declined request", description: "x"})
-    FeedbackFixtures.move_status!(declined, :declined)
-    original = FeedbackFixtures.post!(%{title: "Sitemap original request", description: "x"})
-    dup = FeedbackFixtures.post!(%{title: "Sitemap duplicate request", description: "x"})
-    FeedbackFixtures.move_status!(dup, :duplicate, duplicate_of: original)
+  # #980: the board is retired — no board URL rides the sitemap (the
+  # addresses answer redirects now). A seeded post proves the post
+  # rows cannot leak in either: the builder no longer reads the table.
+  test "no board URL is listed, not even with a post in the table", %{conn: conn} do
+    FeedbackFixtures.post!(%{title: "Sitemap unlisted post", description: "x"})
 
     xml = response(get(conn, ~p"/sitemap.xml"), 200)
 
-    assert xml =~ "<loc>https://fluxvale.com/feedback</loc>"
-
-    for post <- [open, declined, dup] do
-      lastmod =
-        post.updated_at
-        |> DateTime.to_date()
-        |> Date.to_iso8601()
-
-      assert xml =~
-               "<loc>https://fluxvale.com/feedback/#{post.slug}</loc><lastmod>#{lastmod}</lastmod>"
-    end
-
-    # Well-formedness still holds with the feedback rows in the set.
-    charlist = String.to_charlist(xml)
-    assert {_doc, []} = :xmerl_scan.string(charlist)
+    refute xml =~ "/feedback"
   end
 
-  # #412 T9: the roadmap joins the static slice with a lastmod — the
-  # latest status_changed_at across posts (the last status move is what
-  # last reshaped the board).
-  test "the roadmap is listed with the latest status-change lastmod", %{conn: conn} do
-    started = FeedbackFixtures.post!(%{title: "Sitemap roadmap started", description: "x"})
-    FeedbackFixtures.move_status!(started, :started)
-    FeedbackFixtures.set_status_changed_at!(started, hours_ago(48))
-
-    to_complete = FeedbackFixtures.post!(%{title: "Sitemap roadmap completed", description: "x"})
-    shipped = FeedbackFixtures.move_status!(to_complete, :completed)
-
-    lastmod =
-      shipped.status_changed_at
-      |> DateTime.to_date()
-      |> Date.to_iso8601()
+  # #980: the roadmap's lastmod is the content file's `last_updated`
+  # frontmatter — the date an edit declares, no board state behind it.
+  test "the roadmap is listed with the frontmatter's last_updated", %{conn: conn} do
+    lastmod = Date.to_iso8601(Roadmap.last_updated())
 
     xml = response(get(conn, ~p"/sitemap.xml"), 200)
 
     assert xml =~ "<loc>https://fluxvale.com/roadmap</loc><lastmod>#{lastmod}</lastmod>"
-  end
-
-  test "the roadmap lists without a lastmod when no post has moved", %{conn: conn} do
-    FeedbackFixtures.post!(%{title: "Sitemap roadmap never moved", description: "x"})
-
-    xml = response(get(conn, ~p"/sitemap.xml"), 200)
-
-    assert xml =~ "<loc>https://fluxvale.com/roadmap</loc></url>"
-    refute xml =~ "roadmap</loc><lastmod>"
   end
 
   # #962: the whole-surface contract — the served urlset equals the
@@ -179,21 +141,19 @@ defmodule FluxValeWeb.SitemapControllerTest do
   # duplicated deliberately: the duplication IS the drift check — a
   # route added on one side only (router/sitemap vs this test) fails
   # the set equality. Docs URLs derive from the docs seam and the
-  # app/blog/feedback URLs from the fixture rows, mirroring exactly
-  # what the controller passes the builder.
+  # app/blog URLs from the fixture rows, mirroring exactly what the
+  # controller passes the builder.
   test "the served urlset equals the expected set: statics, docs, and the fixture rows", %{
     conn: conn
   } do
     version = InstanceFixtures.app_version!()
     app = Ash.load!(version, [app: :category], authorize?: false).app
-    feedback = FeedbackFixtures.post!(%{title: "Sitemap expected set", description: "x"})
     origin = "https://fluxvale.com"
 
     static_paths = [
       "/",
       "/catalog",
       "/pricing",
-      "/feedback",
       "/blog",
       "/roadmap",
       "/policies/refund",
@@ -212,8 +172,7 @@ defmodule FluxValeWeb.SitemapControllerTest do
     fixture_paths = [
       "/catalog/#{app.slug}",
       # The setup's published fixture post; the draft must not serve.
-      "/blog/sitemap-post",
-      "/feedback/#{feedback.slug}"
+      "/blog/sitemap-post"
     ]
 
     paths = static_paths ++ docs_paths ++ fixture_paths
@@ -232,8 +191,6 @@ defmodule FluxValeWeb.SitemapControllerTest do
     assert MapSet.size(stale) == 0,
            "stale URLs in the sitemap: #{inspect(MapSet.to_list(stale))}"
   end
-
-  defp hours_ago(hours), do: DateTime.add(DateTime.utc_now(), -hours * 3_600, :second)
 
   # The served XML's <loc> set (xmerl — the same well-formedness the
   # other tests pin), as a set for the equality assert.

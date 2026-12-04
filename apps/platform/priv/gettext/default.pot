@@ -25,38 +25,38 @@ msgstr ""
 msgid "Actions"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:502
-#: lib/flux_vale_web/components/layouts.ex:517
+#: lib/flux_vale_web/components/layouts.ex:507
+#: lib/flux_vale_web/components/layouts.ex:522
 #, elixir-autogen, elixir-format
 msgid "Attempting to reconnect"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:573
+#: lib/flux_vale_web/components/layouts.ex:578
 #, elixir-autogen, elixir-format
 msgid "Dark theme"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:546
+#: lib/flux_vale_web/components/layouts.ex:551
 #, elixir-autogen, elixir-format
 msgid "Follow system theme"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:561
+#: lib/flux_vale_web/components/layouts.ex:566
 #, elixir-autogen, elixir-format
 msgid "Light theme"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:509
+#: lib/flux_vale_web/components/layouts.ex:514
 #, elixir-autogen, elixir-format
 msgid "Something went wrong!"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:534
+#: lib/flux_vale_web/components/layouts.ex:539
 #, elixir-autogen, elixir-format
 msgid "Theme"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:494
+#: lib/flux_vale_web/components/layouts.ex:499
 #, elixir-autogen, elixir-format
 msgid "We can't find the internet"
 msgstr ""
@@ -153,7 +153,7 @@ msgstr ""
 msgid "…and more in the catalog"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:225
+#: lib/flux_vale_web/components/layouts.ex:228
 #: lib/flux_vale_web/controllers/page_html/home.html.heex:65
 #, elixir-autogen, elixir-format
 msgid "Blog"
@@ -171,12 +171,12 @@ msgstr ""
 msgid "Git forge with issues, pull requests, and Actions CI"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:236
+#: lib/flux_vale_web/components/layouts.ex:239
 #, elixir-autogen, elixir-format
 msgid "Acceptable use"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:232
+#: lib/flux_vale_web/components/layouts.ex:235
 #, elixir-autogen, elixir-format
 msgid "Terms"
 msgstr ""
@@ -232,7 +232,7 @@ msgstr ""
 msgid "Start in minutes"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:240
+#: lib/flux_vale_web/components/layouts.ex:243
 #, elixir-autogen, elixir-format
 msgid "Privacy"
 msgstr ""
@@ -277,6 +277,7 @@ msgstr ""
 msgid "Planned"
 msgstr ""
 
+#: lib/flux_vale_web/components/layouts.ex:227
 #: lib/flux_vale_web/controllers/feedback_html.ex:140
 #: lib/flux_vale_web/controllers/feedback_html/roadmap.html.heex:11
 #, elixir-autogen, elixir-format
@@ -384,7 +385,7 @@ msgstr ""
 msgid "Description"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1581
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1571
 #: lib/flux_vale_web/live/feedback_live/comments_island.ex:140
 #, elixir-autogen, elixir-format
 msgid "No comments yet."
@@ -568,7 +569,7 @@ msgstr ""
 msgid "Pick an app, set its resources, then add instances to the estimate."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1558
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1548
 #: lib/flux_vale_web/live/pricing_calculator_live.ex:408
 #, elixir-autogen, elixir-format
 msgid "Remove"
@@ -675,8 +676,8 @@ msgid "Wallets and billing"
 msgstr ""
 
 #: lib/flux_vale_web/components/core_components.ex:1245
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1566
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1781
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1556
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1771
 #, elixir-autogen, elixir-format
 msgid "Cancel"
 msgstr ""
@@ -1276,11 +1277,11 @@ msgid "No invitation"
 msgstr ""
 
 #: lib/flux_vale_web/components/admin_resource.ex:614
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1380
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1476
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1529
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1601
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1730
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1370
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1466
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1519
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1591
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1720
 #: lib/flux_vale_web/live/admin_live/people.ex:823
 #: lib/flux_vale_web/live/admin_live/storage_requests.ex:1099
 #: lib/flux_vale_web/live/admin_live/wallet_detail.ex:1047
@@ -1713,21 +1714,21 @@ msgstr ""
 msgid "since %{date}"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1454
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1444
 #, elixir-autogen, elixir-format
 msgid "1 duplicate points at this post"
 msgid_plural "%{count} duplicates point at this post"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1253
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1243
 #: lib/flux_vale_web/live/admin_live/storage_requests.ex:986
 #, elixir-autogen, elixir-format
 msgid "All"
 msgstr ""
 
 #: lib/flux_vale_web/components/core_components.ex:210
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1384
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1374
 #: lib/flux_vale_web/live/admin_live/storage_requests.ex:1103
 #, elixir-autogen, elixir-format
 msgid "Close"
@@ -1743,102 +1744,97 @@ msgstr ""
 msgid "Comments"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1688
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1678
 #, elixir-autogen, elixir-format
 msgid "Create tag"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1685
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1675
 #, elixir-autogen, elixir-format
 msgid "Creating..."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1604
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1744
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1594
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1734
 #: lib/flux_vale_web/live/admin_live/resources.ex:1277
 #, elixir-autogen, elixir-format
 msgid "Delete"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1479
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1469
 #, elixir-autogen, elixir-format
 msgid "Delete post"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1792
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1782
 #, elixir-autogen, elixir-format
 msgid "Delete the tag %{name}?"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1623
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1613
 #, elixir-autogen, elixir-format
 msgid "Delete this comment?"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1485
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1475
 #, elixir-autogen, elixir-format
 msgid "Delete this post?"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1740
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1730
 #, elixir-autogen, elixir-format
 msgid "Deleting..."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1386
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1376
 #: lib/flux_vale_web/live/admin_live/storage_requests.ex:1105
 #, elixir-autogen, elixir-format
 msgid "Expand"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1238
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1228
 #: lib/flux_vale_web/live/admin_live/storage_requests.ex:944
 #, elixir-autogen, elixir-format
 msgid "Filter by status"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1213
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1203
 #, elixir-autogen, elixir-format
 msgid "Find posts"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1671
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1763
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1661
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1753
 #, elixir-autogen, elixir-format
 msgid "Name"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1672
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1662
 #, elixir-autogen, elixir-format
 msgid "New tag name"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1291
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1281
 #, elixir-autogen, elixir-format
 msgid "No post matches that search or filter."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1283
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1273
 #, elixir-autogen, elixir-format
 msgid "No posts on the board yet."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1817
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1807
 #, elixir-autogen, elixir-format
 msgid "No tags yet. Create the first one above."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1510
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1500
 #, elixir-autogen, elixir-format
 msgid "No votes yet."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1190
-#, elixir-autogen, elixir-format
-msgid "Open the public board"
-msgstr ""
-
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1679
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1669
 #, elixir-autogen, elixir-format
 msgid "Optional, derived from the name"
 msgstr ""
@@ -1863,54 +1859,54 @@ msgstr ""
 msgid "Posts"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1286
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1276
 #, elixir-autogen, elixir-format
 msgid "Posts land here as the community files them."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1549
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1539
 #, elixir-autogen, elixir-format
 msgid "Remove this vote? The post's vote count drops by one."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1734
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1724
 #, elixir-autogen, elixir-format
 msgid "Rename"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1532
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1522
 #, elixir-autogen, elixir-format
 msgid "Retract"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1772
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1762
 #, elixir-autogen, elixir-format
 msgid "Save"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1769
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1759
 #: lib/flux_vale_web/live/admin_live/resources.ex:1890
 #, elixir-autogen, elixir-format
 msgid "Saving..."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1227
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1217
 #: lib/flux_vale_web/live/admin_live/storage_requests.ex:933
 #, elixir-autogen, elixir-format
 msgid "Search"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1228
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1218
 #, elixir-autogen, elixir-format
 msgid "Search by title or author"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1215
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1205
 #, elixir-autogen, elixir-format
 msgid "Search by title or author. It never reaches past this list."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1678
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1668
 #, elixir-autogen, elixir-format
 msgid "Slug"
 msgstr ""
@@ -1942,12 +1938,12 @@ msgstr ""
 msgid "Tag renamed."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1652
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1642
 #, elixir-autogen, elixir-format
 msgid "Tag vocabulary"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1418
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1408
 #, elixir-autogen, elixir-format
 msgid "Tags"
 msgstr ""
@@ -1967,7 +1963,7 @@ msgstr ""
 msgid "That panel is no longer open. The list is refreshed."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1654
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1644
 #, elixir-autogen, elixir-format
 msgid "The board's curated topic tags. Deleting a tag takes it off every post that carries it."
 msgstr ""
@@ -1977,7 +1973,7 @@ msgstr ""
 msgid "The board's posts with their votes, comments, and tags. Every delete names what it takes with it before anything happens."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1625
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1615
 #, elixir-autogen, elixir-format
 msgid "The comment is removed from the post. The post's comment count drops by one. This cannot be undone."
 msgstr ""
@@ -1992,19 +1988,19 @@ msgstr ""
 msgid "The delete was refused. The post moved before the click. The list is refreshed."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1487
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1477
 #, elixir-autogen, elixir-format
 msgid "The post leaves the board. Its votes and comments are removed with it. This cannot be undone."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1794
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1784
 #, elixir-autogen, elixir-format
 msgid "The tag comes off every post that carries it. 1 post carries it today. This cannot be undone."
 msgid_plural "The tag comes off every post that carries it. %{count} posts carry it today. This cannot be undone."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1463
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1453
 #, elixir-autogen, elixir-format
 msgid "This original refuses deletion while a duplicate points at it. Delete the duplicate first, then delete this one."
 msgstr ""
@@ -2024,17 +2020,17 @@ msgstr ""
 msgid "Votes"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1629
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1619
 #, elixir-autogen, elixir-format
 msgid "Yes, delete this comment"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1491
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1481
 #, elixir-autogen, elixir-format
 msgid "Yes, delete this post"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1800
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1790
 #, elixir-autogen, elixir-format
 msgid "Yes, delete this tag"
 msgstr ""
@@ -3539,7 +3535,7 @@ msgstr ""
 
 #: lib/flux_vale_web/live/admin_live/billing.ex:429
 #: lib/flux_vale_web/live/admin_live/gateways.ex:456
-#: lib/flux_vale_web/live/admin_live/moderation.ex:1300
+#: lib/flux_vale_web/live/admin_live/moderation.ex:1290
 #: lib/flux_vale_web/live/admin_live/orgs.ex:432
 #: lib/flux_vale_web/live/admin_live/people.ex:717
 #: lib/flux_vale_web/live/admin_live/resources.ex:361
@@ -4110,7 +4106,7 @@ msgstr ""
 msgid "Newest first by default; every column sorts. Reads run through the resource policies with your account as the actor."
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:229
+#: lib/flux_vale_web/components/layouts.ex:232
 #, elixir-autogen, elixir-format
 msgid "Legal"
 msgstr ""
@@ -4203,4 +4199,14 @@ msgstr ""
 #: lib/flux_vale_web/components/catalog_page_content.ex:65
 #, elixir-autogen, elixir-format
 msgid "Every instance gets a fluxvale.app address and a certificate. Custom domains work for both: private apps on your tailnet, public apps on the internet."
+msgstr ""
+
+#: lib/flux_vale_web/controllers/feedback_redirect_controller.ex:42
+#, elixir-autogen, elixir-format
+msgid "GitHub Discussions"
+msgstr ""
+
+#: lib/flux_vale_web/controllers/feedback_redirect_controller.ex:41
+#, elixir-autogen, elixir-format
+msgid "This feedback board has closed. Feedback now lives on"
 msgstr ""

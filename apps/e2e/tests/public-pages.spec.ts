@@ -3,7 +3,6 @@ import {
   allowedOriginsFromEnv,
   watchRequestOrigins,
 } from "./helpers/request-origins";
-import { runtimeFor } from "./helpers/runtime";
 
 // Read-only surface checks — safe on every runtime including
 // production (ADR-0024's read-only subset: no side effects, no
@@ -208,80 +207,56 @@ test("the sitemap is served and mentions the catalog", async ({ page }) => {
   expect(await response.text()).toContain("/catalog");
 });
 
-// #412: the public feedback board — same read-only subset: GETs only,
-// the board shell, one post page, and the sitemap rows.
-//
-// Demo rows come from the promotable seed, which is gated OFF for prod
-// (the #412 ruling: fabricated votes are invented social proof; prod
-// launches honestly empty). Content assertions run on the seeding
-// runtimes — local, review, and staging (the runtime helper classifies
-// review.fluxvale.app hosts staging-class); the prod leg asserts the
-// shell: the page renders, the chrome's link exists, the sitemap lists
-// the board.
-const runtime = runtimeFor(process.env.BASE_URL);
-const seedsDemoContent = runtime !== "production";
+// #980: the feedback board is retired — the board and composer
+// addresses 301 to GitHub Discussions, the post-page shape is 410
+// Gone. Read-only on every runtime (no seed dependence), so the prod
+// leg stays safe.
+const discussionsUrl = "https://github.com/fluxvale/fluxvale/discussions";
 
-test("the feedback board renders the shell (header link)", async ({ page }) => {
-  await page.goto("/feedback");
-  await expect(page.getByRole("heading", { name: "Feedback" })).toBeVisible();
-  // #881: the unified footer's taxonomy carries no Feedback link —
-  // the chrome header carries the board instead (sm and up).
-  await expect(
-    page.locator("nav[aria-label='Primary'] a[href='/feedback']"),
-  ).toBeVisible();
+test("/feedback and /feedback/new 301 to GitHub Discussions", async ({ page }) => {
+  for (const path of ["/feedback", "/feedback/new"]) {
+    const response = await page.request.get(path, { maxRedirects: 0 });
+    expect(response.status()).toBe(301);
+    expect(response.headers()["location"]).toBe(discussionsUrl);
+  }
 });
 
-test("the feedback board renders post rows", async ({ page }) => {
-  test.skip(!seedsDemoContent, "prod launches unseeded: no fabricated rows to assert");
-  await page.goto("/feedback");
-  await expect(page.locator("[data-testid^='feedback-post-']").first()).toBeVisible();
+test("/feedback/anything is 410 Gone", async ({ page }) => {
+  const response = await page.request.get("/feedback/anything");
+  expect(response.status()).toBe(410);
 });
 
-test("clicking a board row opens the public post page", async ({ page }) => {
-  test.skip(!seedsDemoContent, "prod launches unseeded: no rows to click through");
-  await page.goto("/feedback");
-  await page.locator("[data-testid^='feedback-post-']").first().click();
-  // URL + a board-specific element — the h1 alone would also match the
-  // sign-in page if the route ever regressed to auth-gated.
-  await expect(page).toHaveURL(/\/feedback\//);
-  await expect(page.locator("h1")).toBeVisible();
-  await expect(page.getByTestId("feedback-status")).toBeVisible();
+test("the header's Feedback link points at GitHub Discussions on a public page", async ({
+  page,
+}) => {
+  await page.goto("/roadmap");
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await expect(nav.getByRole("link", { name: "Feedback" })).toHaveAttribute(
+    "href",
+    discussionsUrl,
+  );
 });
 
-test("the chrome header carries the feedback link on a public page", async ({ page }) => {
-  await page.goto("/feedback");
-  // #881: the unified footer's taxonomy carries no Feedback link; the
-  // header link (sm and up) is the board's every-page entry.
-  await expect(
-    page.locator("nav[aria-label='Primary'] a[href='/feedback']"),
-  ).toBeVisible();
+test("the footer's Resources column carries the Roadmap link", async ({ page }) => {
+  await page.goto("/roadmap");
+  await expect(page.getByTestId("footer-roadmap")).toHaveAttribute("href", "/roadmap");
 });
 
-test("the sitemap mentions the feedback board", async ({ page }) => {
-  const response = await page.request.get("/sitemap.xml");
-  expect(await response.text()).toContain("/feedback");
-});
-
-// #412 T9: the roadmap — a shell check that runs on every runtime: the
-// page renders honestly empty (three columns, the chrome) wherever no
-// post is planned, started, or completed yet.
-test("the roadmap renders the shell (heading, columns, header link)", async ({ page }) => {
+// #980: the roadmap is a hand-written content page — the three
+// headings come from the markdown file, no roadmap-column-* testids
+// anymore.
+test("the roadmap renders the hand-written page's three headings", async ({ page }) => {
   await page.goto("/roadmap");
   await expect(page.getByRole("heading", { name: "Roadmap" })).toBeVisible();
-  await expect(page.getByTestId("roadmap-column-planned")).toBeVisible();
-  await expect(page.getByTestId("roadmap-column-started")).toBeVisible();
-  await expect(page.getByTestId("roadmap-column-completed")).toBeVisible();
-  await expect(
-    page.locator("nav[aria-label='Primary'] a[href='/feedback']"),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Shipping next" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Exploring" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recently shipped" })).toBeVisible();
 });
 
-test("the board header links to the roadmap", async ({ page }) => {
-  await page.goto("/feedback");
-  await expect(page.getByTestId("roadmap-link")).toBeVisible();
-});
-
-test("the sitemap mentions the roadmap", async ({ page }) => {
+test("the sitemap mentions the roadmap and no feedback address", async ({ page }) => {
   const response = await page.request.get("/sitemap.xml");
-  expect(await response.text()).toContain("/roadmap");
+  expect(response.status()).toBe(200);
+  const text = await response.text();
+  expect(text).toContain("/roadmap");
+  expect(text).not.toContain("/feedback");
 });

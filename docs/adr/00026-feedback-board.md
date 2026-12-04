@@ -1,6 +1,6 @@
 # ADR-0026: Feedback board — in-app, publicly readable, paying-customers-write
 
-**Status**: Accepted (amended — see Amendment 1)
+**Status**: Superseded by [ADR-00055](00055-feedback-github-discussions.md)
 **Date**: 2026-09-01
 
 **Context**: a public feedback board (feature requests + upvotes + comments,
