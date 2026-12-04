@@ -231,10 +231,10 @@ test("the header's Feedback link points at GitHub Discussions on a public page",
 }) => {
   await page.goto("/roadmap");
   const nav = page.getByRole("navigation", { name: "Primary" });
-  await expect(nav.getByRole("link", { name: "Feedback" })).toHaveAttribute(
-    "href",
-    discussionsUrl,
-  );
+  const feedback = nav.getByRole("link", { name: "Feedback" });
+  await expect(feedback).toHaveAttribute("href", discussionsUrl);
+  await expect(feedback).toHaveAttribute("target", "_blank");
+  await expect(feedback).toHaveAttribute("rel", "noopener");
 });
 
 test("the footer's Resources column carries the Roadmap link", async ({ page }) => {

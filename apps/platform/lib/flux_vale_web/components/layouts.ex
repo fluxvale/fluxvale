@@ -392,9 +392,16 @@ defmodule FluxValeWeb.Layouts do
             No nav_section: not a working section, so the link stays
             quiet. Below sm the user menu's folded row carries it.
             #980: the board is retired — the link points at GitHub
-            Discussions now (ADR-00055). --%>
+            Discussions now (ADR-00055). #991: the link opens
+            Discussions in a new tab. --%>
             <li :if={@apps} class="hidden sm:block">
-              <.nav_link href={FluxValeWeb.Discussions.url()}>Feedback</.nav_link>
+              <.nav_link
+                href={FluxValeWeb.Discussions.url()}
+                target="_blank"
+                rel="noopener"
+              >
+                Feedback
+              </.nav_link>
             </li>
             <%!-- #396: Pricing rides the public nav beside Apps at sm and
             up — the anonymous cluster is width-tuned to the mill
@@ -410,9 +417,16 @@ defmodule FluxValeWeb.Layouts do
             <%!-- #412 T4: Feedback rides beside Pricing — hidden below sm
             (the anonymous cluster is width-tuned to the mill, #277 T7).
             #980: the board is retired — the link points at GitHub
-            Discussions now (ADR-00055). --%>
+            Discussions now (ADR-00055). #991: the link opens
+            Discussions in a new tab. --%>
             <li :if={not @apps} class="hidden sm:block">
-              <.nav_link href={FluxValeWeb.Discussions.url()}>Feedback</.nav_link>
+              <.nav_link
+                href={FluxValeWeb.Discussions.url()}
+                target="_blank"
+                rel="noopener"
+              >
+                Feedback
+              </.nav_link>
             </li>
             <li><.theme_toggle /></li>
             <%!-- #205: the signed-in chrome is the user menu — the same

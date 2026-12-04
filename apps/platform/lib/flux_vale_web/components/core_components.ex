@@ -1369,7 +1369,10 @@ defmodule FluxValeWeb.CoreComponents do
   """
   attr(:active, :boolean, default: false)
   attr(:class, :any, default: nil)
-  attr(:rest, :global, include: ~w(href navigate patch method download))
+  # #991: target + rel ride @rest to the anchor (the Feedback
+  # link opens GitHub Discussions in a new tab, the house form
+  # for external links).
+  attr(:rest, :global, include: ~w(href navigate patch method download target rel))
 
   slot(:inner_block, required: true)
 
@@ -1537,10 +1540,13 @@ defmodule FluxValeWeb.CoreComponents do
         <%!-- #467: Feedback joins the fold beside the header link it
         mirrors. href, not navigate, the same close-on-click posture
         (#205). #980: the board is retired — the row points at GitHub
-        Discussions now (ADR-00055). --%>
+        Discussions now (ADR-00055). #991: the row opens Discussions
+        in a new tab, mirroring the header link. --%>
         <.link
           :if={@app_links}
           href={FluxValeWeb.Discussions.url()}
+          target="_blank"
+          rel="noopener"
           class="block rounded-control px-3 py-1.5 text-sm text-ink-muted transition-colors hover:bg-panel-raised hover:text-ink sm:hidden"
         >
           Feedback

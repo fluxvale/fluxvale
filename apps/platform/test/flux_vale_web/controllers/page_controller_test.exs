@@ -433,8 +433,13 @@ defmodule FluxValeWeb.PageControllerTest do
     assert panel =~ ~s(href="/apps")
     assert panel =~ ~s(href="/instances")
     # #980: the retired board's folded row points at GitHub
-    # Discussions now.
-    assert panel =~ ~s(href="#{FluxValeWeb.Discussions.url()}")
+    # Discussions now. #991: the row opens Discussions in a new
+    # tab, asserted on the anchor itself.
+    assert [feedback_anchor] =
+             Regex.run(~r{<a[^>]*href="#{FluxValeWeb.Discussions.url()}"[^>]*>}, panel)
+
+    assert feedback_anchor =~ ~s(target="_blank")
+    assert feedback_anchor =~ ~s(rel="noopener")
     assert panel =~ ~s(href="/billing")
     assert panel =~ "sm:hidden"
   end
