@@ -27,7 +27,7 @@
 #      screenshots (/images/catalog/*) at least 1200 wide and at most
 #      1 MB. The site default is a FAIL on /, /about, /pricing,
 #      /catalog, /catalog/:slug, /blog, /docs, /docs/* and /policies/*,
-#      allowed on blog posts, /roadmap and /guides/*. Each unique
+#      allowed on blog posts and /roadmap. Each unique
 #      image is fetched once.
 #   3. Every noindex URL (sign-in, invites, OAuth):
 #      X-Robots-Tag carrying a BLOCKING directive (the comma-separated
@@ -53,6 +53,9 @@
 #      Cloudflare's managed crawler list or Content-Signal lines — the
 #      operator's AI-crawler policy changes independently of this repo,
 #      and this audit must stay green either way.
+#   7. The retired addresses (#993): /guides/sign-in-with-pocket-id
+#      answers 301 with Location: /docs/guides/sign-in-with-pocket-id
+#      — the old address keeps working, pointed at its docs page.
 #
 # The HTTP status is the live signal: a non-200 on an indexable URL
 # reads as a FAIL. A
@@ -95,7 +98,8 @@ declare -A IMG_CACHE
 # (apps/platform/lib/flux_vale_web/router.ex): the landing, about, the
 # catalog index, pricing, the roadmap, the blog index, the docs index,
 # the literal /docs/agents guide, the four policies, and the Pocket ID
-# guide.
+# guide's docs page — pinned here beside the router's literal routes so
+# the audit cannot lose it if the /docs index link drifts.
 STATIC_ROUTES=(
   /
   /about
@@ -109,7 +113,7 @@ STATIC_ROUTES=(
   /policies/terms
   /policies/acceptable-use
   /policies/privacy
-  /guides/sign-in-with-pocket-id
+  /docs/guides/sign-in-with-pocket-id
 )
 
 # Private surfaces — robots meta AND X-Robots-Tag required, never in
@@ -225,13 +229,13 @@ expected_ld_types() {
 }
 
 # The indexable paths where the site default og:image is an acceptable
-# serve: blog posts (one segment), the roadmap, the guides. Every
-# other indexable path must carry its own image.
+# serve: blog posts (one segment) and the roadmap. Every other
+# indexable path must carry its own image.
 default_og_allowed() {
   local path="$1"
 
   case "$path" in
-    /roadmap | /guides/*)
+    /roadmap)
       return 0
       ;;
     /blog/*)
@@ -847,12 +851,45 @@ else
   fi
 fi
 
+# --- check 7: retired addresses (#993) ------------------------------------
+
+# The guide's old address must keep working: a permanent 301 pointing
+# at its docs page, for every link and crawler still holding it. One
+# verdict per address.
+echo
+
+for path in /guides/sign-in-with-pocket-id; do
+  hdr="$work/redirect.hdr"
+  body="$work/redirect.html"
+  # Called in the current shell, never through a command substitution:
+  # fetch assigns CURL_FAIL beside code, and a substitution would fork
+  # the transport verdict away — a truncated body behind a live 301
+  # would pass (the header's known-gap note, kept out of this check).
+  fetch "$ORIGIN$path" "$hdr" "$body" >/dev/null
+
+  location=""
+  if [ -s "$hdr" ]; then
+    location="$(grep -i '^location:' "$hdr" | head -n1 | sed 's/^[^:]*:[[:space:]]*//' | tr -d '\r' || true)"
+  fi
+
+  expected_location="/docs/guides/sign-in-with-pocket-id"
+  if [ "$CURL_FAIL" != "0" ]; then
+    fail "redirects" "$path | fetch transport failure (curl exit $CURL_FAIL, HTTP $code)"
+  elif [ "$code" = "301" ] && [ "$location" = "$expected_location" ]; then
+    pass "redirects"
+  else
+    fail "redirects" "$path | HTTP $code, Location ${location:-missing} — expected 301 to $expected_location"
+  fi
+
+  printf '%s | %s | %s\n' "$path" "$code" "${location:--}"
+done
+
 # --- summary --------------------------------------------------------------
 
 echo
 echo "== summary ($ORIGIN) =="
 total_fail=0
-for class in sitemap page og-image noindex jsonld llms-txt robots-txt inventory; do
+for class in sitemap page og-image noindex jsonld llms-txt robots-txt redirects inventory; do
   p="${PASS_COUNTS[$class]:-0}"
   f="${FAIL_COUNTS[$class]:-0}"
   total_fail=$(( total_fail + f ))

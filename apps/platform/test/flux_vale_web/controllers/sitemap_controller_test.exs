@@ -83,13 +83,18 @@ defmodule FluxValeWeb.SitemapControllerTest do
     assert xml =~ "<loc>https://fluxvale.com/policies/privacy</loc>"
   end
 
-  # #511: the sign-in-with-Pocket ID guide joins the static slice —
-  # the #396 pricing shape, a published page beside the policies.
-  test "the sign-in-with-Pocket ID guide is a static URL (#511)", %{conn: conn} do
+  # #993: the guide's docs page rides the docs slice — a section page
+  # in sidebar order, bare loc like every docs URL. The old address is
+  # gone from the sitemap: it answers a redirect now, and redirects do
+  # not ride the sitemap.
+  test "the sign-in-with-Pocket ID docs page is listed, the old address is not", %{conn: conn} do
     conn = get(conn, ~p"/sitemap.xml")
     xml = response(conn, 200)
 
-    assert xml =~ "<loc>https://fluxvale.com/guides/sign-in-with-pocket-id</loc>"
+    assert xml =~ "<loc>https://fluxvale.com/docs/guides/sign-in-with-pocket-id</loc>"
+    # The leading <loc> + full-origin prefix keeps the refute safe: the
+    # docs URL shares the /guides/sign-in-with-pocket-id tail.
+    refute xml =~ "<loc>https://fluxvale.com/guides/"
   end
 
   # #396: the published pricing rides the static slice beside the
@@ -159,8 +164,7 @@ defmodule FluxValeWeb.SitemapControllerTest do
       "/policies/refund",
       "/policies/terms",
       "/policies/acceptable-use",
-      "/policies/privacy",
-      "/guides/sign-in-with-pocket-id"
+      "/policies/privacy"
     ]
 
     docs_paths =

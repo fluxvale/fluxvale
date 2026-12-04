@@ -25,38 +25,38 @@ msgstr ""
 msgid "Actions"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:507
-#: lib/flux_vale_web/components/layouts.ex:522
+#: lib/flux_vale_web/components/layouts.ex:519
+#: lib/flux_vale_web/components/layouts.ex:534
 #, elixir-autogen, elixir-format
 msgid "Attempting to reconnect"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:578
+#: lib/flux_vale_web/components/layouts.ex:590
 #, elixir-autogen, elixir-format
 msgid "Dark theme"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:551
+#: lib/flux_vale_web/components/layouts.ex:563
 #, elixir-autogen, elixir-format
 msgid "Follow system theme"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:566
+#: lib/flux_vale_web/components/layouts.ex:578
 #, elixir-autogen, elixir-format
 msgid "Light theme"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:514
+#: lib/flux_vale_web/components/layouts.ex:526
 #, elixir-autogen, elixir-format
 msgid "Something went wrong!"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:539
+#: lib/flux_vale_web/components/layouts.ex:551
 #, elixir-autogen, elixir-format
 msgid "Theme"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:499
+#: lib/flux_vale_web/components/layouts.ex:511
 #, elixir-autogen, elixir-format
 msgid "We can't find the internet"
 msgstr ""
@@ -153,7 +153,7 @@ msgstr ""
 msgid "…and more in the catalog"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:228
+#: lib/flux_vale_web/components/layouts.ex:226
 #: lib/flux_vale_web/controllers/page_html/home.html.heex:65
 #, elixir-autogen, elixir-format
 msgid "Blog"
@@ -171,12 +171,12 @@ msgstr ""
 msgid "Git forge with issues, pull requests, and Actions CI"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:239
+#: lib/flux_vale_web/components/layouts.ex:237
 #, elixir-autogen, elixir-format
 msgid "Acceptable use"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:235
+#: lib/flux_vale_web/components/layouts.ex:233
 #, elixir-autogen, elixir-format
 msgid "Terms"
 msgstr ""
@@ -232,7 +232,7 @@ msgstr ""
 msgid "Start in minutes"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:243
+#: lib/flux_vale_web/components/layouts.ex:241
 #, elixir-autogen, elixir-format, fuzzy
 msgid "Privacy"
 msgstr ""
@@ -277,7 +277,7 @@ msgstr ""
 msgid "Planned"
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:227
+#: lib/flux_vale_web/components/layouts.ex:225
 #: lib/flux_vale_web/controllers/feedback_html.ex:140
 #: lib/flux_vale_web/controllers/feedback_html/roadmap.html.heex:11
 #, elixir-autogen, elixir-format
@@ -593,11 +593,6 @@ msgstr ""
 #: lib/flux_vale_web/controllers/pricing_html/show.html.heex:41
 #, elixir-autogen, elixir-format
 msgid "You top up your wallet in USD. Apps bill hourly against your wallet balance, and every rate above is a monthly equivalent. There are no subscriptions."
-msgstr ""
-
-#: lib/flux_vale_web/components/layouts.ex:222
-#, elixir-autogen, elixir-format
-msgid "Guides"
 msgstr ""
 
 #: lib/flux_vale_web/components/admin_shell.ex:265
@@ -2321,6 +2316,7 @@ msgid "Deploy %{name}"
 msgstr ""
 
 #: lib/flux_vale_web/components/catalog_page_components.ex:134
+#: lib/flux_vale_web/components/layouts.ex:221
 #: lib/flux_vale_web/controllers/page_html/home.html.heex:59
 #, elixir-autogen, elixir-format
 msgid "Docs"
@@ -4106,7 +4102,7 @@ msgstr ""
 msgid "Newest first by default; every column sorts. Reads run through the resource policies with your account as the actor."
 msgstr ""
 
-#: lib/flux_vale_web/components/layouts.ex:232
+#: lib/flux_vale_web/components/layouts.ex:230
 #, elixir-autogen, elixir-format
 msgid "Legal"
 msgstr ""

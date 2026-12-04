@@ -216,14 +216,12 @@ defmodule FluxValeWeb.Layouts do
                   {gettext("Agents")}
                 </a>
               </li>
-              <%!-- #511: guides ride the footer beside the agent docs. --%>
-              <li>
-                <a href={~p"/guides/sign-in-with-pocket-id"} data-testid="footer-guides">
-                  {gettext("Guides")}
-                </a>
-              </li>
-              <%!-- #980: the hand-written roadmap rides the footer beside
-              the guides — the page is discoverable from every page. --%>
+              <%!-- #993 (ADR-0044 Am. 2): the docs ride the Resources
+              column since the guide's move into the docs. --%>
+              <li><a href={~p"/docs"} data-testid="footer-docs">{gettext("Docs")}</a></li>
+              <%!-- #980: the hand-written roadmap rides the Resources
+              column beside Docs — the page is discoverable from every
+              page. --%>
               <li><a href="/roadmap" data-testid="footer-roadmap">{gettext("Roadmap")}</a></li>
               <li><a href="/blog">{gettext("Blog")}</a></li>
             </ul>

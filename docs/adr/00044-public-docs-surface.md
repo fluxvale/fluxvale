@@ -113,3 +113,14 @@ Legal) carries no Docs link, so §5's "a `Docs` link in the site
 footer" is superseded: `/docs` stays reachable from the landing's
 header and `sitemap.xml`, and re-adding it to the Resources column
 would be a one-line change on the one definition.
+
+## Amendment 2 — 2026-12-04
+
+#993 landed the deliberate follow-up named above: the
+sign-in-with-Pocket ID guide moved into `docs/public/guides/` as a
+docs page, cross-linked with the SSO page (never mirrored,
+[ADR-0017](00017-docs-home-adr-scope.md)'s rule), and the old
+`/guides/sign-in-with-pocket-id` address answers a permanent 301 to
+the docs page. The same change carries the footer realization the
+owner directed the same day: the Resources column links `/docs`
+again, where Amendment 1 left it out, and the Guides link is gone.

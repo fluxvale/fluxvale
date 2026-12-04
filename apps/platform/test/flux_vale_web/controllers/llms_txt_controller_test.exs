@@ -81,7 +81,7 @@ defmodule FluxValeWeb.LlmsTxtControllerTest do
     assert get_resp_header(markdown_conn, "content-type") == ["text/markdown; charset=utf-8"]
   end
 
-  test "the curated links ride: pricing, policies, blog, the sign-in guide", %{conn: conn} do
+  test "the curated links ride: pricing, policies, blog", %{conn: conn} do
     conn = get(conn, ~p"/llms.txt")
     body = conn.resp_body
     origin = Seo.canonical_origin()
@@ -108,10 +108,18 @@ defmodule FluxValeWeb.LlmsTxtControllerTest do
     assert body =~ "## Blog"
     assert body =~ "- [Blog](#{origin}/blog): Updates and guides from the FluxVale team"
 
-    assert body =~ "## Guides"
-
+    # #993: the guide is a docs page now — it rides the Docs section at
+    # its .md URL, and the retired address is gone from the map.
     assert body =~
-             "- [Sign in with Pocket ID](#{origin}/guides/sign-in-with-pocket-id): One passkey identity for your app suite, wired app by app"
+             "- [Sign in with Pocket ID](#{origin}/docs/guides/sign-in-with-pocket-id.md): One passkey identity for your app suite, wired app by app"
+
+    refute body =~ "#{origin}/guides/sign-in-with-pocket-id"
+
+    # No "## Guides" SECTION remains. The docs group heading renders
+    # "### Guides", which contains the bare string — match the exact
+    # line, not the substring.
+    lines = String.split(body, "\n")
+    refute Enum.any?(lines, &(&1 == "## Guides"))
   end
 
   test "the blog's published posts are linked", %{conn: conn} do
