@@ -93,9 +93,15 @@ test("user-menu: signed-in nav shows the user menu, not Sign in", async ({
   await expect(
     page.getByRole("banner").getByRole("link", { name: "Pricing" }),
   ).toHaveCount(0);
-  await expect(
-    page.getByRole("banner").getByRole("link", { name: "Feedback" }),
-  ).toHaveAttribute("href", "https://github.com/fluxvale/fluxvale/discussions");
+  const feedback = page
+    .getByRole("banner")
+    .getByRole("link", { name: "Feedback" });
+  await expect(feedback).toHaveAttribute(
+    "href",
+    "https://github.com/fluxvale/fluxvale/discussions",
+  );
+  await expect(feedback).toHaveAttribute("target", "_blank");
+  await expect(feedback).toHaveAttribute("rel", "noopener");
 
   await page.getByTestId("user-menu-button").click();
   await expect(page.getByTestId("user-menu-panel")).toContainText(email);

@@ -433,8 +433,10 @@ defmodule FluxValeWeb.PageControllerTest do
     assert panel =~ ~s(href="/apps")
     assert panel =~ ~s(href="/instances")
     # #980: the retired board's folded row points at GitHub
-    # Discussions now.
+    # Discussions now. #991: the row opens Discussions in a new tab.
     assert panel =~ ~s(href="#{FluxValeWeb.Discussions.url()}")
+    assert panel =~ ~s(target="_blank")
+    assert panel =~ ~s(rel="noopener")
     assert panel =~ ~s(href="/billing")
     assert panel =~ "sm:hidden"
   end
