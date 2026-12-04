@@ -47,10 +47,12 @@ defmodule FluxVale.Identity.Operations.VerifyAuthCode do
   @doc """
   Verifies `code` for `email`. On success returns `{:ok, user, token}`;
   failures are uniform in shape — no account-enumeration signal between
-  an unknown address and a bad code. An address that is neither on the
-  team domain nor already invited (pre-provisioned) is refused at
-  provisioning with `{:error, :invitation_required}` and no account is
-  created (#502); an invited-unaccepted account refuses with
+  an unknown address and a bad code. An address that is neither admitted
+  by the shared predicate (the team domain, or any address while the
+  `:open_sign_up` flag is on) nor already invited (pre-provisioned) is
+  refused at provisioning with `{:error, :invitation_required}` and no
+  account is created (#502, opened by #982); an invited-unaccepted
+  account refuses with
   `{:error, :invite_pending}`. `{:error, :address_unresolved}` is the
   residual-window atom (a claim committed between the supersede and the
   occupant lookup — race-only, retryable: the retry supersedes and

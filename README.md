@@ -5,7 +5,7 @@
 
 Managed cloud platform for open source applications.
 
-Status: **v2, invite-only early access** — the platform, catalog,
+Status: **v2, open access**. The platform, catalog,
 billing, CLI, MCP server, and Terraform provider are live, following
 the [build ladder](docs/adr/0031-build-order.md).
 Source is [FSL-1.1](LICENSE.md): fair use now, Apache-2.0 after two years.

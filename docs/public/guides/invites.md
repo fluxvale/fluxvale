@@ -17,7 +17,7 @@ An invitation is how an admin adds an email address ahead of time. The invitatio
 - It expires in 7 days.
 - Accepting signs you in straight away and creates the account on the spot.
 
-An address with a waiting invitation uses its link: the sign-in code flow answers that the invitation is waiting. If an invitation expired or the link was already used, ask the admin for a fresh one.
+An address with a waiting invitation uses its link: the sign-in code flow answers that the invitation is waiting. If an invitation expired, ask the admin for a fresh one. If the link was already used, the invitation was accepted: the account exists, so sign in with your email code or Google.
 
 ## Organization member invites
 
