@@ -118,7 +118,8 @@ defmodule FluxValeWeb.LlmsTxtControllerTest do
     # No "## Guides" SECTION remains. The docs group heading renders
     # "### Guides", which contains the bare string — match the exact
     # line, not the substring.
-    refute Enum.any?(String.split(body, "\n"), &(&1 == "## Guides"))
+    lines = String.split(body, "\n")
+    refute Enum.any?(lines, &(&1 == "## Guides"))
   end
 
   test "the blog's published posts are linked", %{conn: conn} do

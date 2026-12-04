@@ -1,7 +1,7 @@
 defmodule FluxValeWeb.RoadmapHTML do
   @moduledoc """
-  The roadmap page's one template (#980, ADR-00055) — the guides'
-  one-cohesive-file shape.
+  The roadmap page's one template (#980, ADR-00055) — one cohesive
+  file per page, so copy tweaks are a single-template edit.
   """
 
   use FluxValeWeb, :html

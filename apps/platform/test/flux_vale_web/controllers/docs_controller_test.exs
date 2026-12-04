@@ -323,6 +323,24 @@ defmodule FluxValeWeb.DocsControllerTest do
       assert html =~ ~s(href="/docs/guides/sso")
     end
 
+    test "walks the wiring for anonymous visitors", %{conn: conn} do
+      Loader.load!()
+
+      conn = get(conn, ~p"/docs/guides/sign-in-with-pocket-id")
+      html = html_response(conn, 200)
+      flat = flatten(html)
+
+      assert html =~ "What this gives you"
+
+      # Deploy order: the env-configured apps need the client first.
+      # ActualBudget wires after its first open, so its order is
+      # loose.
+      assert html =~ "Deploy Pocket ID first"
+      assert flat =~ "Vaultwarden and Vikunja read their provider settings"
+      assert flat =~ "redeploying it with the values"
+      assert flat =~ "ActualBudget wires after its first open"
+    end
+
     test "carries the six apps and their pinned callback paths", %{conn: conn} do
       Loader.load!()
 
@@ -352,12 +370,20 @@ defmodule FluxValeWeb.DocsControllerTest do
       Loader.load!()
 
       conn = get(conn, ~p"/docs/guides/sign-in-with-pocket-id")
-      flat = conn |> html_response(200) |> flatten()
+      html = html_response(conn, 200)
+      flat = flatten(html)
 
       # Always-on is not a plan tier.
+      assert html =~ "Keep Pocket ID awake"
       assert flat =~ "Run the identity instance always-on"
+      # The sleeping failure mode, named plainly, with its blast radius.
+      assert flat =~ "error with a retry hint"
+      assert flat =~ "every app that points at it fails with them"
       # Destroy means identity loss, with the recovery materials named.
       assert flat =~ "The identities it holds are lost with it"
+      # The recovery materials, named: backup password + encryption key.
+      assert flat =~ "the backup password and"
+      assert flat =~ "the encryption key you chose at deploy"
       # The issuer has to work from app containers, not only the
       # browser.
       assert flat =~ "from the app's container"
@@ -370,24 +396,65 @@ defmodule FluxValeWeb.DocsControllerTest do
       html = html_response(conn, 200)
       flat = flatten(html)
 
-      assert flat =~ "The automatic path currently covers Vaultwarden, Vikunja, and ActualBudget"
-      # The arrow is in the copy — the prerequisite's exact Pocket ID
-      # surface.
+      assert html =~ "The automatic way"
+      assert flat =~ "Sign in with your Pocket ID"
       assert html =~ "Settings → API keys"
+      # The scope names all three covered apps (ActualBudget joined
+      # the recipes).
+      assert flat =~ "The automatic path currently covers Vaultwarden, Vikunja, and ActualBudget"
+      # The deploy-form tick is scoped to the deploy-form apps, and
+      # the card names ActualBudget's wire-after-first-open lane —
+      # the wiring refuses pre-deploy until the app is claimed, so
+      # no sentence may promise it the tick.
+      assert flat =~ "on the configuration step for Vaultwarden and Vikunja"
+      assert flat =~ "ActualBudget wires after its first open instead"
+      # Five per-app sections stay manual, ActualBudget's walks the
+      # automatic flow (there is no manual path for it on this
+      # packaging).
+      assert flat =~ "The per-app sections below cover all six"
+      # The real card label on the Pocket ID instance page.
+      assert flat =~ "Sign-in with Pocket ID"
+      # The manual path stays.
+      assert html =~ "Wire Vaultwarden"
     end
 
     test "carries the honest per-app notes", %{conn: conn} do
       Loader.load!()
 
       conn = get(conn, ~p"/docs/guides/sign-in-with-pocket-id")
-      flat = conn |> html_response(200) |> flatten()
+      html = html_response(conn, 200)
+      flat = flatten(html)
 
       # Forgejo: the auth source name is part of the callback path.
       assert flat =~ "Name it PocketID, because the name is part of the callback path"
-      # Vaultwarden: the master password still gates the vault.
+      # Kavita: the optional logout callback, and PKCE on (the
+      # ASP.NET default its client rides).
+      assert flat =~ "/signout-callback-oidc as the client's logout callback"
+      assert flat =~ "For the Kavita client in Pocket ID, turn on PKCE"
+      # Vaultwarden: master password + the second-passkey circularity,
+      # and PKCE stated without contradiction (the client side is the
+      # opt-in, Vaultwarden's own default matches it).
       assert flat =~ "The master password still unlocks the vault"
-      # Memos: the recovery path.
+      assert flat =~ "second passkey for Pocket ID somewhere outside Vaultwarden"
+      assert flat =~ "Vaultwarden uses PKCE by default"
+      refute flat =~ "PKCE is on by default on both ends"
+      # ActualBudget: the first open and its server password claim
+      # the instance, the wiring refuses before that, and the first
+      # Pocket ID sign-in creates the admin account. The stale
+      # deploy-form discovery-URL claim (the catalog refuses the key
+      # since #521) stays gone.
+      assert flat =~ "Open ActualBudget once and set its server password"
+      assert flat =~ "That first open claims the instance"
+      assert flat =~ "the first Pocket ID sign-in creates an admin account"
+      refute flat =~ "Set the discovery URL"
+      # Memos: keep one admin password as the recovery path.
       assert flat =~ "Keep one admin password login as your recovery path"
+      # PKCE per client: on for Vaultwarden, Kavita, and ActualBudget,
+      # off for Vikunja (its client sends no challenge).
+      assert flat =~ "Turn PKCE on for the Vaultwarden, Kavita, and ActualBudget clients"
+      assert flat =~ "Leave it off for the Vikunja client"
+      assert flat =~ "public URL with no trailing slash. It must match exactly"
+      assert flat =~ "whatever the display name says"
       # The suite-wide posture: one local way in, platform sign-in
       # independent.
       assert flat =~ "Keep one local way in per app"
