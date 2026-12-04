@@ -172,7 +172,7 @@ defmodule FluxValeWeb.GoogleControllerTest do
       result = callback_hop(grant, ip)
 
       assert redirected_to(result) == ~p"/sign-in"
-      assert error_flash(result) =~ "invitation-only early access"
+      assert error_flash(result) =~ "needs our help right now"
       assert error_flash(result) =~ "support@fluxvale.com"
       assert signed_in_user(result) == nil
     end
