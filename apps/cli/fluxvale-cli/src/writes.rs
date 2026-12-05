@@ -256,14 +256,19 @@ fn env_configure_rendered(
     Ok(rendered)
 }
 
-/// `instances stop <id>` / `instances start <id>` — the PATCH verbs;
-/// the response row's status IS the transition.
+/// `instances stop <id>`, `instances start <id>`, and
+/// `instances restart <id>` are the PATCH verbs. The response row's
+/// status IS the transition.
 pub fn instances_stop(client: &ApiClient, id: &str, output: Output) -> anyhow::Result<String> {
     lifecycle_patch(client, id, "stop", output)
 }
 
 pub fn instances_start(client: &ApiClient, id: &str, output: Output) -> anyhow::Result<String> {
     lifecycle_patch(client, id, "start", output)
+}
+
+pub fn instances_restart(client: &ApiClient, id: &str, output: Output) -> anyhow::Result<String> {
+    lifecycle_patch(client, id, "restart", output)
 }
 
 fn lifecycle_patch(
@@ -2247,6 +2252,48 @@ mod tests {
             requests[0].starts_with("patch /api/v1/instances/i1/start http/1.1"),
             "req0: {}",
             requests[0]
+        );
+    }
+
+    #[test]
+    fn restart_patches_the_verb_and_prints_the_transition() {
+        let server = script(vec![respond(
+            "200 OK",
+            &json!({"data": instance_row("i1", "running")}).to_string(),
+        )]);
+        let rendered = instances_restart(&client(&server.base_url), "i1", Output::Table).unwrap();
+        assert!(
+            rendered.contains("status  running"),
+            "rendered:\n{rendered}"
+        );
+        assert!(
+            rendered.ends_with("Running — your app is up."),
+            "rendered:\n{rendered}"
+        );
+        let requests = captured_requests(&server);
+        assert!(
+            requests[0].starts_with("patch /api/v1/instances/i1/restart http/1.1"),
+            "req0: {}",
+            requests[0]
+        );
+        assert!(
+            requests[0]
+                .contains("{\"data\":{\"attributes\":{},\"id\":\"i1\",\"type\":\"instance\"}}"),
+            "req0: {}",
+            requests[0]
+        );
+    }
+
+    #[test]
+    fn restart_refusal_prints_the_guard_copy() {
+        let server = script(vec![respond(
+            "400 Bad Request",
+            r#"{"errors":[{"status":"400","title":"Bad Request","detail":"cannot restart instance in stopped state (starting it is the restart, start it first)"}]}"#,
+        )]);
+        let err = instances_restart(&client(&server.base_url), "i1", Output::Table).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "400 Bad Request: cannot restart instance in stopped state (starting it is the restart, start it first)"
         );
     }
 

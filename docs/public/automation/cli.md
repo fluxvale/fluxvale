@@ -88,10 +88,11 @@ Start, stop, and remove:
 ```sh
 fluxvale instances stop reading
 fluxvale instances start reading
+fluxvale instances restart reading
 fluxvale instances destroy reading --confirm
 ```
 
-Destructive commands ask for `--confirm`. Without it the CLI sends nothing and prints the exact command to re-run.
+A restart rolls a running app in place, so expect a few seconds of unavailability and no stop or start. Destructive commands ask for `--confirm`. Without it the CLI sends nothing and prints the exact command to re-run.
 
 Backups and wallet:
 
