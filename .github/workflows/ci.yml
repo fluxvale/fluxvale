@@ -793,7 +793,12 @@ jobs:
             # already in warm_apps. #679 added kavita-ingest (the
             # file-access deploy walk, then Kavita's own scan); kavita
             # is already in warm_apps.
-            specs: tests/forgejo-lifecycle.spec.ts tests/actual-lifecycle.spec.ts tests/vaultwarden-lifecycle.spec.ts tests/memos-lifecycle.spec.ts tests/vikunja-lifecycle.spec.ts tests/pocket-id-lifecycle.spec.ts tests/umami-lifecycle.spec.ts tests/docmost-lifecycle.spec.ts tests/file-access.spec.ts tests/backups.spec.ts tests/instance-resize.spec.ts tests/kavita-ingest.spec.ts
+            # dashboard-live-create joined at birth (#996 slice 1) — the
+            # open-dashboard live-create proof. It deploys memos through
+            # the API (already in warm_apps) and waits seconds, not
+            # minutes: the assertion is the row's appearance, never a
+            # wait for Running.
+            specs: tests/forgejo-lifecycle.spec.ts tests/actual-lifecycle.spec.ts tests/vaultwarden-lifecycle.spec.ts tests/memos-lifecycle.spec.ts tests/vikunja-lifecycle.spec.ts tests/pocket-id-lifecycle.spec.ts tests/umami-lifecycle.spec.ts tests/docmost-lifecycle.spec.ts tests/file-access.spec.ts tests/backups.spec.ts tests/instance-resize.spec.ts tests/kavita-ingest.spec.ts tests/dashboard-live-create.spec.ts
             # the eleventh spec's retry bound is what pushed this leg
             # past the 60m default (comment at the job's timeout)
             timeout_minutes: 80

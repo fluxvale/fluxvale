@@ -15,7 +15,12 @@ defmodule FluxValeWeb.DashboardLive do
 
   Live status mirrors `InstanceLive.Index`: per-instance PubSub
   subscriptions, re-read + re-stream on broadcast — broadcasts carry
-  every state change. Deliberately no #179 slow-provision tick here:
+  every state change. Creates ride the org's collection topic
+  (`instances:org:<org_id>`, #996): no open session holds the new
+  row's per-instance topic, so every `actor_orgs` org is subscribed
+  at mount and a create re-reads under the actor before it joins the
+  stream (taking the row's own topic for every later broadcast).
+  Deliberately no #179 slow-provision tick here:
   `InstanceStatus.message/1` still swaps in the taking-longer copy for
   a lingering provision (computed at mount or the last broadcast), but
   only the instances page's tick keeps that copy moving between
@@ -39,6 +44,7 @@ defmodule FluxValeWeb.DashboardLive do
   alias FluxVale.Accounts
   alias FluxVale.Billing
   alias FluxVale.Billing.Month
+  alias FluxVale.Events
   alias FluxVale.Infrastructure.Instance
   alias FluxVale.Pricing
   alias FluxValeWeb.AgentPanel
@@ -73,6 +79,16 @@ defmodule FluxValeWeb.DashboardLive do
   def mount(_params, _session, socket) do
     user = socket.assigns.current_user
 
+    # #996 (CodeRabbit round): the org topics go up BEFORE the initial
+    # read. A create that commits inside the query-to-subscription
+    # window is otherwise invisible to both (absent from the query,
+    # undelivered to a topic not yet taken), and later writes cannot
+    # recover it — this view never held the row's per-instance topic.
+    # The reverse overlap (a create between subscribe and query) lands
+    # in both, and the create clause's known-id guard absorbs the
+    # double.
+    subscribe_org_topics(socket)
+
     instances =
       Instance
       |> Ash.Query.for_read(:list_for_actor, %{}, actor: user)
@@ -80,13 +96,19 @@ defmodule FluxValeWeb.DashboardLive do
       |> Ash.Query.load(app_version: :app)
       |> Ash.read!()
 
+    # The mounted rows' ids are the known set: the create clause's
+    # guard and the count both derive from it (#996 — a duplicated
+    # create notification must not re-subscribe or double-count).
+    subscribed_ids = MapSet.new(instances, & &1.id)
+
     socket =
       socket
       |> stream(:instances, instances)
-      |> assign(:instance_count, length(instances))
+      |> assign(:subscribed_ids, subscribed_ids)
+      |> assign(:instance_count, MapSet.size(subscribed_ids))
       |> assign(:wallet, wallet_summary(user))
       |> assign(:agent_modal, nil)
-      |> subscribe(instances)
+      |> subscribe_instances(instances)
 
     {:ok, socket}
   end
@@ -335,18 +357,94 @@ defmodule FluxValeWeb.DashboardLive do
 
   @impl Phoenix.LiveView
   # Teardown's hard delete — the row leaves the stream, and the wallet
-  # follows: a stopped burn changes the runway (CodeRabbit #207).
+  # follows: a stopped burn changes the runway (CodeRabbit #207). The
+  # known-id set drops the row with it; the count derives from the set.
   def handle_info(
         %Ash.Notifier.Notification{action: %{name: :destroy}} = notification,
         socket
       ) do
+    ids = MapSet.delete(socket.assigns.subscribed_ids, notification.data.id)
+
     socket =
       socket
       |> stream_delete(:instances, notification.data)
-      |> assign(:instance_count, socket.assigns.instance_count - 1)
+      |> assign(:subscribed_ids, ids)
+      |> assign(:instance_count, MapSet.size(ids))
       |> refresh_wallet()
 
     {:noreply, socket}
+  end
+
+  # #996: a create in one of the actor's orgs — the org topic is the
+  # only way a list hears it (no session holds the new row's per-
+  # instance topic). The re-read under the actor is the tenant
+  # boundary: a foreign or forged event reads as a miss and renders
+  # nothing (unwinding the subscription it briefly took). On a hit the
+  # row joins the stream at the TOP (the mount query is newest-first),
+  # the count follows the MapSet, and the per-instance subscription
+  # taken BEFORE the read is what lets every later broadcast (deploy,
+  # status writes, teardown's destroy) keep flowing for this row — a
+  # write that commits inside the read's window is still delivered.
+  def handle_info(
+        %Ash.Notifier.Notification{resource: Instance, action: %{name: :create}} =
+          notification,
+        socket
+      ) do
+    id = notification.data.id
+
+    if MapSet.member?(socket.assigns.subscribed_ids, id) do
+      # The known-id arm: the row is already streamed (the mount
+      # race's other overlap — a create that landed in both the query
+      # and the notification). An in-place re-stream, never a second
+      # subscribe (Phoenix.PubSub.subscribe/2 is not idempotent) or a
+      # count bump.
+      case Instance.get_by_id(id, actor: socket.assigns.current_user) do
+        {:ok, instance} ->
+          instance =
+            Ash.load!(instance, [app_version: :app], actor: socket.assigns.current_user)
+
+          {:noreply, stream_insert(socket, :instances, instance)}
+
+        _error ->
+          {:noreply, socket}
+      end
+    else
+      # #996 (CodeRabbit round): subscribe BEFORE the authorized read —
+      # read-then-subscribe would silently miss any write that commits
+      # between them. A miss (foreign or forged id) unwinds the
+      # subscription again, leaving nothing behind.
+      Phoenix.PubSub.subscribe(FluxVale.PubSub, Events.instance_topic(id))
+
+      case Instance.get_by_id(id, actor: socket.assigns.current_user) do
+        {:ok, instance} ->
+          instance =
+            Ash.load!(instance, [app_version: :app], actor: socket.assigns.current_user)
+
+          ids = MapSet.put(socket.assigns.subscribed_ids, id)
+
+          socket =
+            socket
+            |> assign(:subscribed_ids, ids)
+            |> assign(:instance_count, MapSet.size(ids))
+            # The mount query sorts newest-first; a fresh row joins the
+            # TOP of the list, not the tail (an append would read as
+            # oldest-last until the next reload).
+            |> stream_insert(:instances, instance, at: 0)
+            # The wallet follows: the create may trail the row's own
+            # transitions (a delayed notification for a row that
+            # already reached :running burned before this handler
+            # subscribed to its per-instance topic — the generic clause
+            # never saw those writes, so this is the only refresh the
+            # runway card gets).
+            |> refresh_wallet()
+
+          {:noreply, socket}
+
+        _error ->
+          Phoenix.PubSub.unsubscribe(FluxVale.PubSub, Events.instance_topic(id))
+          {:noreply, socket}
+      end
+    end
   end
 
   # Re-read the row on broadcast (the DB is the one ordering that can't
@@ -409,9 +507,27 @@ defmodule FluxValeWeb.DashboardLive do
     |> String.upcase()
   end
 
-  defp subscribe(socket, instances) do
+  # #996: one org topic per org in actor_orgs — the create is the one
+  # change a list cannot see, and an org with zero instances has no
+  # per-instance topics to ride. The assign carries memberships with
+  # the org loaded (OrgNav's shape). Called BEFORE the mount's
+  # instance query (see mount) so a create committing inside the
+  # query-to-subscription window is still delivered.
+  defp subscribe_org_topics(socket) do
+    Enum.each(socket.assigns.actor_orgs, fn membership ->
+      org = membership.organization
+
+      Phoenix.PubSub.subscribe(
+        FluxVale.PubSub,
+        Events.instance_org_topic(org.id)
+      )
+    end)
+  end
+
+  # The per-instance loop over the mounted rows (the pre-#996 shape).
+  defp subscribe_instances(socket, instances) do
     Enum.reduce(instances, socket, fn instance, socket ->
-      Phoenix.PubSub.subscribe(FluxVale.PubSub, "instances:#{instance.id}")
+      Phoenix.PubSub.subscribe(FluxVale.PubSub, Events.instance_topic(instance.id))
       socket
     end)
   end

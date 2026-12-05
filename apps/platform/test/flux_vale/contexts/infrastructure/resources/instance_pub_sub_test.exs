@@ -9,6 +9,7 @@ defmodule FluxVale.Infrastructure.InstancePubSubTest do
   use FluxVale.DataCase, async: true
   use Mimic
 
+  alias FluxVale.Accounts
   alias FluxVale.Clients.K8s
   alias FluxVale.Identity.User
   alias FluxVale.Infrastructure.Instance
@@ -69,5 +70,39 @@ defmodule FluxVale.Infrastructure.InstancePubSubTest do
 
     assert_receive %Ash.Notifier.Notification{action: %{name: :destroy}, data: notified}
     assert notified.id == instance.id
+  end
+
+  # #996: the create is the one change a list cannot see — it rides the
+  # org's collection topic, not the new row's per-instance one. The
+  # subscription is a LITERAL string on purpose: the pinned literal is
+  # what proves the DSL output and FluxVale.Events' builders agree.
+  test "create publishes on the org topic", %{user: user, version: version} do
+    {:ok, org} = Accounts.personal_org_for_user(user.id, authorize?: false)
+
+    Phoenix.PubSub.subscribe(FluxVale.PubSub, "instances:org:#{org.id}")
+
+    created = Instance.create!(%{name: "Created", app_version_id: version.id}, actor: user)
+
+    assert_received %Ash.Notifier.Notification{data: notified, action: %{name: :create}}
+    assert notified.id == created.id
+    assert notified.organization_id == org.id
+  end
+
+  # #996's topic-scoping proof: delivery is org-scoped by topic, and
+  # local PubSub delivery is synchronous to the mailbox, so absence
+  # after the foreign org's create is a deterministic no-sleep refute.
+  test "a create in another org does not reach this org's topic", %{
+    user: user,
+    version: version
+  } do
+    {:ok, org} = Accounts.personal_org_for_user(user.id, authorize?: false)
+    Phoenix.PubSub.subscribe(FluxVale.PubSub, "instances:org:#{org.id}")
+
+    # A second user's org — built the same way the setup builds its user.
+    other = User.create!("pubsub-#{System.unique_integer()}@fluxvale.com", %{}, authorize?: false)
+
+    Instance.create!(%{name: "Foreign Org", app_version_id: version.id}, actor: other)
+
+    refute_received %Ash.Notifier.Notification{}
   end
 end

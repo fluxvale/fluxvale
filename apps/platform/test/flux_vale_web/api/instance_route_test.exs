@@ -266,6 +266,38 @@ defmodule FluxValeWeb.Api.InstanceRouteTest do
       refute Map.has_key?(row["attributes"], "status_message")
     end
 
+    # #996: the channel Terence used — a PAT create's broadcast must
+    # land on the org's collection topic, the one an open dashboard
+    # subscribes to (no session can know the new row's per-instance
+    # topic ahead of the create).
+    test "a create broadcasts on the org's collection topic", %{conn: conn} do
+      {user, _pat} = ApiPat.member!()
+      {:ok, org} = Accounts.personal_org_for_user(user.id, authorize?: false)
+      version = InstanceFixtures.app_version!()
+      InstanceFixtures.local_cluster!()
+      pat = ApiPat.mint!(user, ["instances:write"])
+
+      # LITERAL topic string — the pinned literal proves the DSL output.
+      Phoenix.PubSub.subscribe(FluxVale.PubSub, "instances:org:#{org.id}")
+
+      conn =
+        conn
+        |> auth(pat)
+        |> put_req_header("content-type", "application/vnd.api+json")
+        |> post("/api/v1/instances", %{
+          "data" => %{
+            "type" => "instance",
+            "attributes" => %{"name" => "Open Dashboard", "app_version_id" => version.id}
+          }
+        })
+
+      assert %{"data" => %{"id" => id}} = json_response(conn, 201)
+
+      assert_received %Ash.Notifier.Notification{data: notified, action: %{name: :create}}
+      assert notified.id == id
+      assert notified.organization_id == org.id
+    end
+
     test "naming the caller's own org lands the row there (#408)", %{conn: conn} do
       {user, _pat} = ApiPat.member!()
       {:ok, org} = Accounts.personal_org_for_user(user.id, authorize?: false)
