@@ -1,0 +1,45 @@
+<%!-- The /compare index (#992): the Umami index shape — the display
+heading over the page list (pair, title, description, verified date),
+each row linking its page. Rows, not cards: the list scales with the
+lane, and the docs index's row rhythm is the repo's idiom for it. --%>
+<Layouts.public flash={@flash} current_user={@current_user} return_to={@return_to}>
+  <div class="compare">
+    <div class="mx-auto w-full max-w-3xl px-6">
+      <p class="docs-crumb pt-6" data-testid="compare-index-crumb">
+        <a href={~p"/"}>{gettext("Home")}</a>
+        <span aria-hidden="true">/</span>
+        <span>{gettext("Comparisons")}</span>
+      </p>
+
+      <section class="pt-16 pb-12 text-center sm:pt-20" data-testid="compare-index-hero">
+        <p class="eyebrow justify-center">{gettext("App comparisons")}</p>
+        <h1 class="display mt-6">{gettext("How FluxVale compares")}</h1>
+        <p class="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-ink-muted">
+          {@page_description}
+        </p>
+      </section>
+
+      <section class="pb-16" data-testid="compare-index-list">
+        <div class="divide-y divide-line border-t border-line">
+          <.link
+            :for={page <- @pages}
+            navigate={~p"/compare/#{page.slug}"}
+            class="group block py-8 outline-offset-2 outline-focus focus-visible:outline-2"
+            data-testid={"compare-index-#{page.slug}"}
+          >
+            <p class="eyebrow">{pair_label(page)}</p>
+            <h2 class="mt-3 text-xl font-semibold text-ink transition-colors duration-(--motion-fast) [overflow-wrap:anywhere] group-hover:text-link">
+              {page.title}
+            </h2>
+            <p class="mt-2 max-w-2xl text-sm leading-relaxed text-ink-muted">
+              {page.description}
+            </p>
+            <p class="mt-3 text-xs text-ink-subtle">
+              {gettext("Last verified %{month}.", month: Compare.verified_month(page))}
+            </p>
+          </.link>
+        </div>
+      </section>
+    </div>
+  </div>
+</Layouts.public>

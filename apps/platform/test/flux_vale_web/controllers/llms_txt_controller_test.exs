@@ -146,6 +146,54 @@ defmodule FluxValeWeb.LlmsTxtControllerTest do
     assert body =~ "- [#{app.name}](#{origin}/catalog/#{app.slug}): #{app.tagline}"
   end
 
+  # #992: the comparison pages ride between Catalog and Docs, one line
+  # per page at its .md URL — the docs lane's rule (agents get the raw
+  # markdown), loader-derived so the file cannot drift from the lane.
+  test "the comparisons ride: one .md line per page, between Catalog and Docs", %{conn: conn} do
+    body = response(get(conn, ~p"/llms.txt"), 200)
+    origin = Seo.canonical_origin()
+
+    assert body =~ "## Comparisons"
+
+    # The catalog slice rides a seeded DB, so its presence branches on
+    # the body; Comparisons always sits before Docs.
+    if body =~ "## Catalog" do
+      assert at(body, "## Catalog") < at(body, "## Comparisons")
+    end
+
+    assert at(body, "## Comparisons") < at(body, "## Docs")
+
+    assert body =~
+             "- [Compare](#{origin}/compare): How FluxVale compares with other managed open-source app hosts, feature by feature, every page verified against their own pages."
+
+    for page <- FluxVale.Compare.all_pages() do
+      assert body =~ "- [#{page.title}](#{origin}/compare/#{page.slug}.md): #{page.description}"
+    end
+  end
+
+  test "an empty compare tree drops the Comparisons section", %{conn: conn} do
+    # The compare fixture dir starts empty (pages are written by the
+    # tests that need them); the real content set is restored on exit.
+    dir = TestSupport.CompareFixtures.page_dir("empty-compare-llms")
+    FluxVale.Compare.Loader.load!(dir)
+    on_exit(fn -> FluxVale.Compare.Loader.load!() end)
+
+    body = response(get(conn, ~p"/llms.txt"), 200)
+
+    refute body =~ "## Comparisons"
+    # The docs ride beside it, untouched.
+    assert body =~ "## Docs"
+  end
+
+  # The body length before a heading — the section's position, for the
+  # order asserts above.
+  defp at(body, heading) do
+    body
+    |> String.split(heading)
+    |> hd()
+    |> String.length()
+  end
+
   test "a multi-line tagline flattens to keep the one-line link shape", %{conn: conn} do
     version = InstanceFixtures.app_version!()
     app = Ash.load!(version, [app: :category], authorize?: false).app

@@ -73,6 +73,13 @@ defmodule FluxVale.Compare.LintTest do
       assert Enum.any?(errors, &(&1 =~ "title must be \"FluxVale vs <right name>"))
     end
 
+    test "a slug carrying a URL delimiter is rejected", %{dir: dir} do
+      broken(dir, "pikapods", "slug: pikapods", "slug: pika#pods")
+
+      assert {:error, errors} = Lint.check(dir)
+      assert Enum.any?(errors, &(&1 =~ "must be lowercase letters, digits and hyphens"))
+    end
+
     test "a network-path further_reading href is rejected", %{dir: dir} do
       broken(dir, "pikapods", "href: /pricing", "href: //example.com/catalog")
 

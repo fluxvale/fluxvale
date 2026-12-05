@@ -82,6 +82,9 @@ defmodule FluxValeWeb.Seo do
     og_image_alt = assigns[:og_image_alt] || description
     og_type = assigns[:og_type] || "website"
     article_published_time = assigns[:article_published_time]
+    # #992: the markdown alternate's absolute URL — the compare pages'
+    # raw-markdown arm (the docs serve theirs; llms.txt links both).
+    markdown_alternate_path = assigns[:markdown_alternate_path]
 
     assigns =
       assign(assigns,
@@ -91,6 +94,7 @@ defmodule FluxValeWeb.Seo do
         robots_noindex: robots_noindex,
         og_type: og_type,
         article_published_time: article_published_time,
+        markdown_alternate_path: markdown_alternate_path,
         site_name: @site_name,
         og_title: og_title(page_title),
         og_image_url: @canonical_origin <> og_image_path,
@@ -105,6 +109,14 @@ defmodule FluxValeWeb.Seo do
     <%!-- og:url is a canonical signal — emitted only with a canonical path,
     like the link tag above. --%>
     <link :if={@canonical_path} rel="canonical" href={canonical_origin() <> @canonical_path} />
+    <%!-- #992: the page's raw-markdown arm, when it has one (the
+    compare pages) — agents read the .md URL llms.txt links. --%>
+    <link
+      :if={@markdown_alternate_path}
+      rel="alternate"
+      type="text/markdown"
+      href={canonical_origin() <> @markdown_alternate_path}
+    />
     <meta property="og:title" content={@og_title} />
     <meta property="og:description" content={@description} />
     <meta property="og:type" content={@og_type} />

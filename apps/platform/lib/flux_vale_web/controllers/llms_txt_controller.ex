@@ -14,6 +14,7 @@ defmodule FluxValeWeb.LlmsTxtController do
   use FluxValeWeb, :controller
 
   alias FluxVale.Blog
+  alias FluxVale.Compare
   alias FluxVale.Docs
   alias FluxValeWeb.LlmsFullTxt
   alias FluxValeWeb.LlmsTxt
@@ -33,10 +34,11 @@ defmodule FluxValeWeb.LlmsTxtController do
   # Dev hot reload rides here too (the sitemap's own review finding,
   # #326): without it /llms.txt and /llms-full.txt serve stale docs and
   # blog content until another docs/blog route is hit. No-op in
-  # test/prod.
+  # test/prod. The compare tree rides beside them (#992).
   defp reload_loaders do
     Docs.maybe_hot_reload()
     Blog.maybe_hot_reload()
+    Compare.maybe_hot_reload()
   end
 
   defp text_resp(conn, body) do

@@ -38,6 +38,12 @@ defmodule FluxVale.Compare.Lint do
   @fluxvale_column "fluxvale"
   @faq_heading "Frequently asked questions"
 
+  # The slug is a URL path segment and a markdown link target: the
+  # blog lane's slug format is the one path-safe shape, so a slug
+  # carrying a delimiter (#, ?, |) fails here instead of breaking the
+  # route, the .md link, or the llms.txt line that points at it.
+  @slug_format ~r/^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
   @descriptor_min 20
   @descriptor_max 60
   @description_max 155
@@ -296,10 +302,20 @@ defmodule FluxVale.Compare.Lint do
   defp slug_errors(attrs, stem) do
     case attrs["slug"] do
       slug when is_binary(slug) ->
-        stem_errors(slug, stem) ++ derived_errors(slug, right_name(attrs))
+        stem_errors(slug, stem) ++
+          format_errors(slug) ++
+          derived_errors(slug, right_name(attrs))
 
       _other ->
         []
+    end
+  end
+
+  defp format_errors(slug) do
+    if slug =~ @slug_format do
+      []
+    else
+      ["\"slug\" (#{slug}) must be lowercase letters, digits and hyphens"]
     end
   end
 

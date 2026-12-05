@@ -17,6 +17,7 @@ defmodule FluxValeWeb.OgImagesTest do
   alias FluxValeWeb.AgentDocsController
   alias FluxValeWeb.BlogController
   alias FluxValeWeb.CatalogController
+  alias FluxValeWeb.CompareController
   alias FluxValeWeb.DocsController
   alias FluxValeWeb.OgImages
   alias FluxValeWeb.PageController
@@ -34,7 +35,8 @@ defmodule FluxValeWeb.OgImagesTest do
       CatalogController.og_image(),
       BlogController.og_image(),
       DocsController.og_image(),
-      AgentDocsController.og_image()
+      AgentDocsController.og_image(),
+      CompareController.og_image()
     ]
 
     policy_og_images = PolicyController.og_images()
@@ -48,7 +50,7 @@ defmodule FluxValeWeb.OgImagesTest do
   test "the declarations cover the full family exactly once" do
     paths = declared_paths()
 
-    assert length(paths) == 15
+    assert length(paths) == 16
     assert Enum.uniq(paths) == paths
   end
 
