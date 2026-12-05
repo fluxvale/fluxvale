@@ -147,13 +147,16 @@ defmodule FluxVale.Compare.LoaderTest do
       assert hd(page.faq).question == "What are the alternatives to PikaPods?"
     end
 
-    test "every frontmatter column of the shipped page is fluxvale and the competitor" do
+    test "every frontmatter column of every shipped page is fluxvale and the competitor" do
       :ok = Loader.load!()
-      [page] = Compare.all_pages()
 
-      for group <- page.feature_table,
+      # Column keys ride each page's own slug — the lint pins slug to
+      # the slugified right name and the table grammar to fluxvale plus
+      # that column, so the shipped set can grow without a new pin.
+      for page <- Compare.all_pages(),
+          group <- page.feature_table,
           row <- group["rows"] do
-        assert Map.keys(row) -- ["feature"] == ["fluxvale", "pikapods"]
+        assert Map.keys(row) -- ["feature"] == ["fluxvale", page.slug]
       end
     end
   end
