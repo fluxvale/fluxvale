@@ -55,6 +55,8 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
   alias FluxVale.TestSupport.InstanceFixtures
   alias FluxVale.TestSupport.SessionHelpers
 
+  alias Kubereq
+
   setup %{conn: conn} do
     {user, conn} = SessionHelpers.user_with_session(conn)
     version = InstanceFixtures.app_version!()
@@ -4282,6 +4284,244 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
                "[data-testid='instance-price']",
                "#{Pricing.format_usd(rates.stopped_monthly_cents)}/mo while stopped · billed hourly"
              )
+    end
+  end
+
+  describe "#998: the restart button" do
+    # The cluster half of the roll, stubbed at the boundary the
+    # operation tests stub. The found-Secret branch is the shape the
+    # stubs answer, so the roll rides Deployment.restart.
+    defp stub_restart_k8s do
+      stub(K8s, :kubeconfig, fn _ref -> {:ok, %{}} end)
+      stub(Kubereq, :attach, fn req, _opts -> req end)
+
+      stub(Secret, :get_data, fn _kc, _ns, "app-env" -> {:ok, %{"KEEP" => "1"}} end)
+
+      stub(Deployment, :restart, fn _kc, _ns, _n, _opts -> {:ok, %{}} end)
+    end
+
+    defp stub_restart_failure do
+      stub(K8s, :kubeconfig, fn _ref -> {:ok, %{}} end)
+      stub(Kubereq, :attach, fn req, _opts -> req end)
+
+      stub(Secret, :get_data, fn _kc, _ns, "app-env" -> {:ok, %{"KEEP" => "1"}} end)
+
+      stub(Deployment, :restart, fn _kc, _ns, _n, _opts ->
+        {:error, %Error{status_code: 500, reason: :unknown, message: "roll refused"}}
+      end)
+    end
+
+    # A running row the restart action accepts: the funnel's legal walk
+    # plus the pin, the namespace the operation's cluster half reads.
+    defp restartable!(version, user) do
+      created = create_instance!(version, user)
+
+      created
+      |> InstanceFixtures.walk_to!(:running)
+      |> InstanceFixtures.pin!(namespace: "ns-live")
+    end
+
+    # StatusTransition's legal chain, one update_status per step, so a
+    # row stages at any status the funnel reaches.
+    defp walk_path!(row, []), do: row
+
+    defp walk_path!(row, [status | rest]) do
+      {:ok, next} = InstanceK8s.update_status(row, status, nil)
+      walk_path!(next, rest)
+    end
+
+    test "a running row shows the Restart button", %{conn: conn, user: user, version: version} do
+      running = restartable!(version, user)
+      {:ok, view, _html} = live(conn, ~p"/instances/#{running.id}")
+
+      assert has_element?(view, "[data-testid='restart-button']", "Restart")
+    end
+
+    # The guard's map: every non-running status the funnel reaches, all
+    # ten of InstanceStatus's values besides :running.
+    @restart_absent_statuses %{
+      pending: [],
+      deploying: [:deploying],
+      starting: [:deploying, :starting],
+      no_capacity: [:deploying, :starting, :no_capacity],
+      stopped: [:deploying, :starting, :running, :stopped],
+      sleeping: [:deploying, :starting, :running, :sleeping],
+      restoring: [:deploying, :starting, :running, :restoring],
+      error: [:error],
+      deleting: [:deleting],
+      lost: [:deploying, :starting, :lost]
+    }
+
+    for {status, path} <- @restart_absent_statuses do
+      test "the button is absent on a #{status} row", %{
+        conn: conn,
+        user: user,
+        version: version
+      } do
+        created = create_instance!(version, user)
+        instance = walk_path!(created, unquote(path))
+        {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+        refute has_element?(view, "[data-testid='restart-button']")
+        refute has_element?(view, "[data-testid='restart-confirm-panel']")
+      end
+    end
+
+    test "the click opens the confirm panel and cancel closes it", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      running = restartable!(version, user)
+      {:ok, view, _html} = live(conn, ~p"/instances/#{running.id}")
+
+      refute has_element?(view, "[data-testid='restart-confirm-panel']")
+
+      view
+      |> element("[data-testid='restart-button']")
+      |> render_click()
+
+      assert has_element?(view, "[data-testid='restart-confirm-panel']")
+      assert has_element?(view, "[data-testid='restart-confirm']", "Restart")
+      assert has_element?(view, "[data-testid='restart-cancel']", "Cancel")
+
+      view
+      |> element("[data-testid='restart-cancel']")
+      |> render_click()
+
+      refute has_element?(view, "[data-testid='restart-confirm-panel']")
+    end
+
+    test "an open confirm closes when a stop broadcast lands the row :stopped", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      running = restartable!(version, user)
+      {:ok, view, _html} = live(conn, ~p"/instances/#{running.id}")
+
+      view
+      |> element("#restart-button")
+      |> render_click()
+
+      assert has_element?(view, "#restart-confirm-panel")
+
+      # Another session's stop rides the same broadcast path. The
+      # re-read keeps the confirm only while the fresh row is running,
+      # so the panel closes instead of offering a restart on a stopped
+      # row (a reconciler heartbeat, the row still running, keeps it).
+      InstanceK8s.update_status(running, :stopped, nil)
+      render(view)
+
+      assert has_element?(view, "[data-testid=status-badge]", "Stopped")
+      refute has_element?(view, "#restart-confirm-panel")
+    end
+
+    test "the confirm fires the action, the flash and the Details line land, the panel closes", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      stub_restart_k8s()
+      running = restartable!(version, user)
+      {:ok, view, _html} = live(conn, ~p"/instances/#{running.id}")
+
+      view
+      |> element("[data-testid='restart-button']")
+      |> render_click()
+
+      view
+      |> element("[data-testid='restart-confirm']")
+      |> render_click()
+
+      assert has_element?(
+               view,
+               "#flash-info",
+               "Restarting. The app is unavailable for a few seconds, then back on the same address."
+             )
+
+      assert has_element?(view, "[data-testid='restarted-at']", "Restarted")
+      refute has_element?(view, "[data-testid='restart-confirm-panel']")
+
+      assert Instance.get_by_id!(running.id, authorize?: false).restarted_at
+    end
+
+    test "a stubbed roll failure flashes the error, closes the panel, writes nothing", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      stub_restart_failure()
+      running = restartable!(version, user)
+      {:ok, view, _html} = live(conn, ~p"/instances/#{running.id}")
+
+      view
+      |> element("[data-testid='restart-button']")
+      |> render_click()
+
+      view
+      |> element("[data-testid='restart-confirm']")
+      |> render_click()
+
+      assert has_element?(view, "#flash-error", "Couldn't restart the app. Try again.")
+
+      refute has_element?(view, "[data-testid='restart-confirm-panel']")
+      refute has_element?(view, "[data-testid='restarted-at']")
+      assert Instance.get_by_id!(running.id, authorize?: false).restarted_at == nil
+    end
+
+    test "a restart from another session lands the Details line with no event", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      stub_restart_k8s()
+      running = restartable!(version, user)
+      {:ok, view, _html} = live(conn, ~p"/instances/#{running.id}")
+
+      refute has_element?(view, "[data-testid='restarted-at']")
+
+      # Another session's restart rides the same resource action and
+      # its publish: the open page re-reads the row, no event fired.
+      running
+      |> Ash.Changeset.for_update(:restart, %{}, actor: user)
+      |> Ash.update!()
+
+      render(view)
+
+      assert has_element?(view, "[data-testid='restarted-at']", "Restarted")
+      refute has_element?(view, "#flash-info", "Restarting. The app is unavailable")
+    end
+
+    test "a double click while the first is in flight flashes the error and closes the panel", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      stub_restart_k8s()
+      running = restartable!(version, user)
+      {:ok, view, _html} = live(conn, ~p"/instances/#{running.id}")
+
+      view
+      |> element("[data-testid='restart-button']")
+      |> render_click()
+
+      # The first click lands behind the view's back: the state the
+      # second click's confirm would act on is gone (the row walked to
+      # :stopped, its broadcasts settled). The stop broadcast closes
+      # the panel (the row is no longer running), and the stale confirm
+      # event rides the action's guards, the deploy handler's stance.
+      InstanceK8s.update_status(running, :stopped, nil)
+      render(view)
+
+      assert has_element?(view, "[data-testid=status-badge]", "Stopped")
+      refute has_element?(view, "[data-testid='restart-confirm-panel']")
+
+      render_click(view, "restart-confirm", %{})
+
+      assert has_element?(view, "#flash-error", "Couldn't restart the app. Try again.")
+      refute has_element?(view, "[data-testid='restart-confirm-panel']")
+      refute has_element?(view, "[data-testid='restarted-at']")
     end
   end
 end

@@ -1319,7 +1319,9 @@ defmodule FluxValeWeb.AdminLive.StorageRequests do
         )}
       </p>
       <p class="text-sm text-ink-muted">
-        {gettext("The instance keeps running; a restart may be needed to see the new space.")}
+        {gettext(
+          "The instance keeps running, a restart may be needed to see the new space. Use the Restart action on the instance's page."
+        )}
       </p>
       <.button
         size="sm"
