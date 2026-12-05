@@ -38,7 +38,7 @@ Four things matter at your DNS provider:
 
 If you manage DNS in Cloudflare with Terraform, see [Wire a Cloudflare domain end to end](/docs/automation/terraform#wire-a-cloudflare-domain-end-to-end) for the complete HCL configuration. Always set `proxied = false` on the `_acme-challenge` CNAME, because a proxied CNAME breaks the delegation.
 
-Verification runs on a regular pass with a cadence of about 15 minutes, so allow time after your records are in place. If issuance does not succeed within its window, about 72 hours, the registration is marked failed. Remove the failed registration, then register the domain again, because platform-wide uniqueness refuses a same-name re-register while the row stands.
+Verification runs on a regular pass with a cadence of about 15 minutes, so allow time after your records are in place. The instance page shows the record to create and the verification state, and an open page updates on its own, about a minute after the pass lands it. If issuance does not succeed within its window, about 72 hours, the registration is marked failed. Remove the failed registration with the Failed row's **Remove registration** button on the instance page, then register the domain again, because platform-wide uniqueness refuses a same-name re-register while the row stands.
 
 ## Verification is not resolution
 
@@ -46,9 +46,9 @@ Verification runs on a regular pass with a cadence of about 15 minutes, so allow
 
 ## Where the feature is today
 
-Registration is available through the API, the Terraform provider, and the MCP server (`custom_domain` tool). The [Terraform guide](/docs/automation/terraform) shows a working example with the `fluxvale_custom_domain` resource, the delegation data source, and the gateway token, including how to wait out verification.
+Registration is available on the instance page (the **Custom domains** card, including the one-time $5 top-up gate and the DNS record shown right on the pending row), and through the API, the Terraform provider, and the MCP server (`custom_domain` tool). The [Terraform guide](/docs/automation/terraform) shows a working example with the `fluxvale_custom_domain` resource, the delegation data source, and the gateway token, including how to wait out verification.
 
-The mint is live. Once a custom domain is verified, add an address on the instance page: **Custom addresses** takes a label such as `git` and mints `git.<your-domain>`. The member API carries the same three verbs, `POST`/`GET /api/v1/instances/:instance_id/hostnames` and `DELETE /api/v1/instance-hostnames/:id`. An address can also be declared in Terraform: the `fluxvale_instance_hostname` resource mints the same row beside its instance, and an address that already exists joins the stack with an import block — see [the Terraform guide](/docs/automation/terraform), section Declare an instance's custom address.
+The mint is live. Once a custom domain is verified, add an address on the instance page: below the register form, **Custom addresses** takes a label such as `git` and mints `git.<your-domain>`. The member API carries the same three verbs, `POST`/`GET /api/v1/instances/:instance_id/hostnames` and `DELETE /api/v1/instance-hostnames/:id`. An address can also be declared in Terraform: the `fluxvale_instance_hostname` resource mints the same row beside its instance, and an address that already exists joins the stack with an import block — see [the Terraform guide](/docs/automation/terraform), section Declare an instance's custom address.
 
 A custom address serves when its domain is verified and the app is **public** (it serves on the public internet through your host record), or the app is **private and attached** to your organization's gateway that has claimed the domain (it serves on your tailnet only). Until then the address is recorded and serves nothing yet.
 
