@@ -87,6 +87,7 @@ defmodule FluxVale.Infrastructure.Instance do
   alias FluxVale.Infrastructure.Operations.InstanceK8s
   alias FluxVale.Infrastructure.Operations.RenderAccessDNS
   alias FluxVale.Infrastructure.Operations.ResizeInstance
+  alias FluxVale.Infrastructure.Operations.RestartInstance
   alias FluxVale.Infrastructure.Operations.SetExposure
   alias FluxVale.Infrastructure.Operations.SleepInstance
   alias FluxVale.Infrastructure.Operations.StartInstance
@@ -437,6 +438,14 @@ defmodule FluxVale.Infrastructure.Instance do
       authorize_if(relates_to_actor_via([:organization, :members]))
     end
 
+    # #998: the stop posture. Membership only, no funded-wallet gate
+    # (the gate marks spend-creating verbs, and a restart spends
+    # nothing: no status, no anchor, no Size, no wallet write).
+    policy action(:restart) do
+      description("Members restart their org's running instances (#998)")
+      authorize_if(relates_to_actor_via([:organization, :members]))
+    end
+
     policy action(:start) do
       description("Resume needs membership AND a funded wallet (#124)")
       forbid_unless(relates_to_actor_via([:organization, :members]))
@@ -508,6 +517,9 @@ defmodule FluxVale.Infrastructure.Instance do
     # pricing — every open tab must re-read the instance, like the
     # resize's publish.
     publish(:grow_storage, ["instances", :id])
+    # #998: a restart moves no status, but every open tab must re-read
+    # the row for its restarted_at line (the resize publish's stance).
+    publish(:restart, ["instances", :id])
     publish(:mark_deploy_error, ["instances", :id])
     publish(:mark_teardown_error, ["instances", :id])
     publish(:destroy, ["instances", :id])
@@ -695,6 +707,15 @@ defmodule FluxVale.Infrastructure.Instance do
     end
 
     attribute :reconcile_parked_at, :utc_datetime_usec do
+      public?(false)
+    end
+
+    # #998: when a member last restarted the app through the `:restart`
+    # verb. nil = never (every pre-feature row stays nil). The other
+    # restart writers (the env action's post-commit roll, the
+    # reconciler's repair) never touch it, so this is the member verb's
+    # marker alone. Internal, like the timestamps it sits beside.
+    attribute :restarted_at, :utc_datetime_usec do
       public?(false)
     end
 
@@ -1285,6 +1306,48 @@ defmodule FluxVale.Infrastructure.Instance do
       change(UpdateEnv)
     end
 
+    # #998: the member restart verb. The row keeps :running through the
+    # rollout (the reconciler's no-op stance carries it) and no metering
+    # anchor moves (a restart is not a stop/start, the platform's own
+    # doc), so the write is exactly the `restarted_at` marker. The roll
+    # rides after_action INSIDE the row transaction (the set_exposure
+    # contract: the row may not claim a state the cluster hasn't
+    # reached), so a failed roll rolls the marker back and nothing
+    # partial exists. The optimistic lock refuses the slower of two
+    # racing restarts cleanly (the set_exposure precedent).
+    update :restart do
+      description("""
+      Rolls the app in place (#998): one pod at a time within the
+      existing quota, no stop/start, nothing charged. The row stays
+      running. Refuses unless the instance is running.
+      """)
+
+      require_atomic?(false)
+      accept([])
+
+      change(optimistic_lock(:version))
+
+      change(fn changeset, _context ->
+        instance = changeset.data
+
+        if instance.status == :running do
+          changeset
+          |> Ash.Changeset.force_change_attribute(:restarted_at, DateTime.utc_now())
+          |> Ash.Changeset.after_action(fn changeset, updated ->
+            case RestartInstance.call(updated, actor: changeset.context[:private][:actor]) do
+              :ok ->
+                {:ok, updated}
+
+              {:error, _reason} = error ->
+                error
+            end
+          end)
+        else
+          Ash.Changeset.add_error(changeset, restart_refusal(instance.status))
+        end
+      end)
+    end
+
     # #250: the online storage-only growth path (the operator approval's
     # apply). System-only — no policy arm, no JSON:API route — the
     # approval operation calls it with `authorize?: false` after the
@@ -1770,6 +1833,23 @@ defmodule FluxVale.Infrastructure.Instance do
   defp cluster_managed?(%{status: status}) when status in [:lost, :deleting], do: false
 
   defp cluster_managed?(_instance), do: true
+
+  # The restart guard's refusal copy (#998): name the state and the
+  # right verb, so the flash points at the affordance that works.
+  defp restart_refusal(:sleeping),
+    do: "cannot restart instance in sleeping state (the app is scaled to zero, wake it first)"
+
+  defp restart_refusal(:stopped),
+    do: "cannot restart instance in stopped state (starting it is the restart, start it first)"
+
+  defp restart_refusal(:deleting),
+    do: "cannot restart instance in deleting state (the instance is being torn down)"
+
+  defp restart_refusal(status) when status in [:pending, :error, :lost],
+    do: "cannot restart instance in #{status} state (deploy it first)"
+
+  defp restart_refusal(status),
+    do: "cannot restart instance in #{status} state (retry when it settles)"
 
   # The exposure flip's post-commit re-tell (the lane's ruling):
   # best-effort, warn-only — this hook runs after the toggle committed
