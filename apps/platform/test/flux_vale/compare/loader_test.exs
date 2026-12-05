@@ -158,6 +158,21 @@ defmodule FluxVale.Compare.LoaderTest do
     end
   end
 
+  describe "Compare.markdown/1" do
+    test "a pipe in a table cell rides the markdown escape", %{dir: dir} do
+      source = break(page_source("pikapods", "PikaPods"), "EU and US", "EU | US")
+      write_source!(dir, "pikapods.md", source)
+
+      :ok = Loader.load!(dir)
+      page = Compare.get("pikapods")
+      markdown = Compare.markdown(page)
+
+      # The GFM escape keeps the row one column per side.
+      assert markdown =~ "EU \\| US"
+      refute markdown =~ "EU | US"
+    end
+  end
+
   describe "FluxVale.Compare — the public seam" do
     test "all_pages/0 and get/1 read the loaded set", %{dir: dir} do
       write_page!(dir, "live-page", "Live Page")

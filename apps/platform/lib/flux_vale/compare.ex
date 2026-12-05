@@ -87,14 +87,17 @@ defmodule FluxVale.Compare do
   # One `###` group heading + a real markdown table per group — the
   # frontmatter data rendered back to the markdown the HTML page
   # renders visually. Cell mapping: `true` is "Yes", `false` is "No",
-  # a string rides verbatim (the lint caps it at 60 characters). The
-  # right column key is the slug (the lint pins slug = pair.right
-  # slugified, so the row keys and the slug cannot disagree).
+  # a string rides verbatim except the pipe escape below (the lint
+  # caps it at 60 characters). The right column key is the slug (the
+  # lint pins slug = pair.right slugified and the path-safe format, so
+  # the row keys, the slug and the header cannot disagree).
   defp tables_markdown(%Page{} = page) do
     Enum.map_intersperse(page.feature_table, "\n", fn group ->
       rows =
         Enum.map(group["rows"], fn row ->
-          "| #{row["feature"]} | #{cell(row["fluxvale"])} | #{cell(row[page.slug])} |\n"
+          feature = md_cell(row["feature"])
+
+          "| #{feature} | #{cell(row["fluxvale"])} | #{cell(row[page.slug])} |\n"
         end)
 
       [
@@ -109,5 +112,10 @@ defmodule FluxVale.Compare do
 
   defp cell(true), do: "Yes"
   defp cell(false), do: "No"
-  defp cell(value) when is_binary(value), do: value
+  defp cell(value) when is_binary(value), do: md_cell(value)
+
+  # A literal pipe would split the markdown table cell into columns:
+  # the GFM escape keeps the author's text one column, so a cell like
+  # "EU | US" renders as written and the row stays three wide.
+  defp md_cell(value), do: String.replace(value, "|", "\\|")
 end
