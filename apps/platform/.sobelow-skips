@@ -126,15 +126,6 @@ XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/index.html.heex:54,3A55B53
 XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/section.html.heex:33,1B177A4
 XSS.Raw: XSS,lib/flux_vale_web/controllers/docs_html/show.html.heex:30,7FA89F9
 XSS.Raw: XSS,lib/flux_vale_web/controllers/page_html/home.html.heex:521,2A135E9
-# Config.CSRF router.ex:547 - test_inbox_api is admin-gated JSON and its
-# scope is GET-only, no state change to forge (was :545)
-Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:547,383593B
-# Config.CSRF router.ex:557 - test_inbox_browser clear-mailbox form carries no
-# CSRF token by design, admin-gated non-prod (router comment; was :555)
-Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:557,525A427
-# Config.CSP router.ex:559 - test_inbox_browser is a config-gated non-prod
-# ops surface (404s unless TEST_INBOX_ENABLED; was :557)
-Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:559,163CD01
 # Traversal.FileModule loader.ex:84 - the path comes from Lint.file_paths()
 # enumerating the lint-validated content tree at boot, never from request
 # input (was :83 before the #962 faq alias and items landed above it)
@@ -183,3 +174,20 @@ XSS.Raw: XSS,lib/flux_vale_web/controllers/compare_html/show.html.heex:168,5F97F
 # interpolation via FluxValeWeb.XML.escape (was :46 before the compare
 # pages joined the build call)
 XSS.SendResp: XSS in `send_resp`,lib/flux_vale_web/controllers/sitemap_controller.ex:52,40C3211
+
+# Config.CSP router.ex:571 - test_inbox_browser is a config-gated non-prod
+# ops surface (404s unless TEST_INBOX_ENABLED; was :563 after the #993
+# guide retirement, shifted again by the #992 compare scopes)
+Config.CSP: Missing Content-Security-Policy,lib/flux_vale_web/router.ex:571,6C12B81
+# Config.CSRF router.ex:559 - test_inbox_api is admin-gated JSON and its
+# scope is GET-only, no state change to forge (was :551, the same #992
+# compare-scope shift)
+Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:559,666BB9
+# Config.CSRF router.ex:569 - test_inbox_browser clear-mailbox form carries no
+# CSRF token by design, admin-gated non-prod (router comment; was :561,
+# the same #992 compare-scope shift)
+Config.CSRF: Missing CSRF Protections,lib/flux_vale_web/router.ex:569,3D114D3
+# Traversal.FileModule loader.ex:152 - the path comes from Lint.file_paths()
+# enumerating the lint-validated content tree for the reload stamp, never
+# from request input (the docs loader's :84 entry, same class)
+Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/compare/loader.ex:152,68B09E9

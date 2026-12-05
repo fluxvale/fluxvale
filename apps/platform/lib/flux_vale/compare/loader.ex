@@ -150,7 +150,7 @@ defmodule FluxVale.Compare.Loader do
     for path <- Lint.file_paths(dir) do
       stat = File.stat!(path)
       contents = File.read!(path)
-      {Path.basename(path), stat.size, stat.mtime, :crypto.hash(:md5, contents)}
+      {Path.basename(path), stat.size, stat.mtime, :crypto.hash(:sha256, contents)}
     end
   end
 end
