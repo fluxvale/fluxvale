@@ -43,6 +43,9 @@ Versions follow semver.
   keys, never their values.
 - `instances status` and `instances deploy` show the instance's public
   URL.
+- `instances restart <id>` rolls a running app in place, so expect a
+  few seconds of unavailability and no stop or start. Nothing is
+  charged.
 
 ### Changed
 

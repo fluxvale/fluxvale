@@ -227,6 +227,11 @@ pub enum InstancesCommand {
         /// The instance ID
         instance: String,
     },
+    /// Restart a running instance, nothing is charged
+    Restart {
+        /// The instance ID
+        instance: String,
+    },
     /// Destroy an instance — ALL its data is deleted
     Destroy {
         /// The instance ID
@@ -590,6 +595,10 @@ pub fn run(cli: &Cli) -> anyhow::Result<()> {
             InstancesCommand::Start { instance } => {
                 let (client, _) = reads::read_client(&config)?;
                 print(writes::instances_start(&client, instance, cli.output))
+            }
+            InstancesCommand::Restart { instance } => {
+                let (client, _) = reads::read_client(&config)?;
+                print(writes::instances_restart(&client, instance, cli.output))
             }
             InstancesCommand::Destroy { instance, confirm } => {
                 let (client, _) = reads::read_client(&config)?;
@@ -1009,7 +1018,7 @@ mod tests {
             } => assert!(confirm),
             other => panic!("wrong: {other:?}"),
         }
-        for action in ["stop", "start"] {
+        for action in ["stop", "start", "restart"] {
             assert!(
                 matches!(
                     parse(&["instances", action, "01ABC"]).command,

@@ -70,6 +70,7 @@ The sign-in token never appears on screen; `fluxvale auth logout` removes it. A 
 | `fluxvale instances deploy --app <slug> [--env KEY=VALUE]` | Install an app — a new running instance, optionally with env vars |
 | `fluxvale instances configure <id> [--env KEY=VALUE] [--remove KEY]` | Merge env vars on a live instance (values are write-only) |
 | `fluxvale instances stop/start <id>` | Pause and resume an instance |
+| `fluxvale instances restart <id>` | Roll a running app in place, a few seconds of unavailability, nothing charged |
 | `fluxvale instances destroy <id> --confirm` | Delete an instance and ALL its data |
 | `fluxvale backups configure <id> --endpoint … --bucket … --access-key-id …` | Point an instance's backups at your S3 |
 | `fluxvale backups run <id>` | Run a backup now |
