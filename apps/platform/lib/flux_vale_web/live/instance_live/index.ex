@@ -265,8 +265,10 @@ defmodule FluxValeWeb.InstanceLive.Index do
             # a row already :deploying or :starting when the create
             # notification is processed is in_progress? — the #179 tick
             # must start for it, exactly like the generic clause's
-            # tracking. A fresh :pending row carries no friendly copy
-            # yet, so no tick is needed until its first status write.
+            # tracking. A fresh :pending row carries no taking-longer
+            # copy yet (the variant exists only for :deploying and
+            # :starting), so no tick is needed until its first status
+            # write.
             |> maybe_schedule_status_tick(in_flight)
 
           {:noreply, socket}
