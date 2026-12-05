@@ -205,6 +205,11 @@ defmodule FluxVale.Infrastructure.Instance do
       # response, and the action returns the standard detail document.
       patch(:update_env, route: "/instances/:id/env", default_fields: @detail_fields)
 
+      # instances:write, #998: the member restart roll. The row stays
+      # running through the rollout and restarted_at is non-public, so
+      # the answer is the standard detail document, unchanged in shape.
+      patch(:restart, route: "/instances/:id/restart", default_fields: @detail_fields)
+
       # instances:write — the generic :delete the UI calls (async
       # teardown), NOT destroy :destroy.
       route(:delete, "instances/:id", :delete)

@@ -53,7 +53,7 @@ defmodule FluxVale.Api.Scopes do
   @scope_descriptions %{
     "catalog:read" => "Browse the app catalog and its versions",
     "instances:read" => "See your instances and their status",
-    "instances:write" => "Deploy, start, stop, resize, and destroy your instances",
+    "instances:write" => "Deploy, start, stop, restart, resize, and destroy your instances",
     "backups:read" => "See backup settings and backup history",
     "backups:write" => "Configure backups, run them, and restore your instances",
     "gateways:read" => "See private-access gateways and custom domains",
@@ -136,6 +136,8 @@ defmodule FluxVale.Api.Scopes do
     {{"PATCH", ["instances", :_, "resize"]}, "instances:write"},
     # #731 T1: the in-place env merge.
     {{"PATCH", ["instances", :_, "env"]}, "instances:write"},
+    # #998: the member restart roll, the same write scope.
+    {{"PATCH", ["instances", :_, "restart"]}, "instances:write"},
     # #250 (ADR-0046): the member storage-request verbs ride the
     # instances domain — approve/reject/retry stay web-only (no admin
     # scope exists).
