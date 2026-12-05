@@ -93,7 +93,8 @@ defmodule FluxValeWeb.InstanceLive.Show do
             resize_form: to_form(%{}),
             # #998: the restart confirm lives in the action area (the
             # resize-panel idiom). refresh/2 and the cancel close it,
-            # broadcast re-reads keep an open confirm alone.
+            # a broadcast re-read keeps it only while the row is
+            # still running (assign_instance).
             restart_confirm: false
           )
           # #273 §4.2: the exposure card's reachability copy reads the
@@ -182,11 +183,20 @@ defmodule FluxValeWeb.InstanceLive.Show do
                   an in-page panel in the action area carrying the one
                   honest paragraph (a pod swap, seconds of
                   unavailability, nothing lost or charged). refresh/2
-                  closes it, broadcast re-reads keep an open confirm
-                  alone, so a reconciler heartbeat cannot wipe it. --%>
+                  closes it, a broadcast re-read keeps an open confirm
+                  only while the row is still running, so a reconciler
+                  heartbeat cannot wipe it and any transition away
+                  closes it. The a11y contract mirrors confirm_block:
+                  the announcement, entry focus, and the return focus
+                  when the panel is destroyed. --%>
                   <div
                     :if={@restart_confirm}
-                    class="mt-2 w-80 space-y-3 rounded-panel border border-line-strong bg-panel px-4 py-3 text-left shadow-sm"
+                    id="restart-confirm-panel"
+                    role="alert"
+                    tabindex="-1"
+                    phx-hook=".ConfirmFocus"
+                    data-return-focus="[data-testid='restart-button']"
+                    class="mt-2 w-80 space-y-3 rounded-panel border border-line-strong bg-panel px-4 py-3 text-left shadow-sm focus:outline-none"
                     data-testid="restart-confirm-panel"
                   >
                     <p class="text-sm text-ink">
@@ -196,6 +206,7 @@ defmodule FluxValeWeb.InstanceLive.Show do
                     </p>
                     <div class="flex flex-wrap justify-end gap-2">
                       <.button
+                        id="restart-confirm-button"
                         size="sm"
                         type="button"
                         phx-click="restart-confirm"
@@ -205,6 +216,7 @@ defmodule FluxValeWeb.InstanceLive.Show do
                         Restart
                       </.button>
                       <.button
+                        id="restart-cancel-button"
                         size="sm"
                         variant="ghost"
                         type="button"
@@ -1377,6 +1389,7 @@ defmodule FluxValeWeb.InstanceLive.Show do
     matches). The confirm opens in the header's action area. --%>
     <.button
       :if={@instance.status == :running}
+      id="restart-button"
       variant="ghost"
       size="sm"
       phx-click="restart"
@@ -2220,8 +2233,8 @@ defmodule FluxValeWeb.InstanceLive.Show do
   # Non-bang + case, the deploy handler's stance: an in-flight second
   # click (or any stale-view event) hits the action's guards and is
   # flashed, never a crash. The panel closes either way and the next
-  # render's buttons match the true state. The success arm's refresh
-  # closes the panel and re-reads the row with its fresh restarted_at.
+  # render's buttons match the true state. The success arm closes the
+  # panel before refresh re-reads the row with its fresh restarted_at.
   def handle_event("restart-confirm", _params, socket) do
     result =
       socket.assigns.instance
@@ -2236,6 +2249,14 @@ defmodule FluxValeWeb.InstanceLive.Show do
            :info,
            "Restarting. The app is unavailable for a few seconds, then back on the same address."
          )
+         # Teardown race: if the row is gone before refresh/2's
+         # re-read, refresh returns the socket untouched and the panel
+         # would ride the success response still open. Clear it here
+         # first, refresh keeps its own reset for the other events'
+         # paths. The race itself is not deterministically stageable
+         # through the public surface (a concurrent delete mid-event),
+         # so no test drives this reorder.
+         |> assign(:restart_confirm, false)
          |> refresh(socket.assigns.instance.id)}
 
       {:error, _error} ->
@@ -3601,7 +3622,8 @@ defmodule FluxValeWeb.InstanceLive.Show do
           |> reset_resize_panel()
           # #998: the restart confirm rides the same discipline, refresh
           # closes it. The broadcast re-read (assign_instance) keeps an
-          # open confirm alone, so a reconciler heartbeat cannot wipe it.
+          # open confirm only while the row is still running, so a
+          # reconciler heartbeat cannot wipe it.
           |> assign(restart_confirm: false)
           |> assign(
             open_resize_on_stop:
@@ -3627,8 +3649,9 @@ defmodule FluxValeWeb.InstanceLive.Show do
   # Every instance (re)assign re-derives the enable-confirm copy with
   # it (#261): the figures ride the row's own settlement rates, so a
   # broadcast refresh can't leave the confirm stale behind the row.
-  # Broadcasts keep an open panel open (a reconciler heartbeat must not
-  # wipe an edit mid-move); only refresh/2 resets (below).
+  # Broadcasts keep an open resize panel open (a reconciler heartbeat
+  # must not wipe an edit mid-move), only refresh/2 resets it (below).
+  # The restart confirm is the state-riding exception, see its assign.
   defp assign_instance(socket, instance) do
     socket =
       assign(socket,
@@ -3637,7 +3660,12 @@ defmodule FluxValeWeb.InstanceLive.Show do
         # The broadcast re-reads and the toggle re-derive the canonical
         # address with the row (the #929 staleness finding).
         canonical_url: instance_url(instance),
-        rates: rates_for(instance)
+        rates: rates_for(instance),
+        # #998: an open restart confirm rides the fresh row, a
+        # reconciler heartbeat (the row still running) keeps it, any
+        # transition away closes it. refresh/2 and the cancel run
+        # their own closes.
+        restart_confirm: socket.assigns.restart_confirm and instance.status == :running
       )
 
     socket

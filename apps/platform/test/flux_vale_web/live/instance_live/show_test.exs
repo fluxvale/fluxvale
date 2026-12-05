@@ -4392,6 +4392,31 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
       refute has_element?(view, "[data-testid='restart-confirm-panel']")
     end
 
+    test "an open confirm closes when a stop broadcast lands the row :stopped", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      running = restartable!(version, user)
+      {:ok, view, _html} = live(conn, ~p"/instances/#{running.id}")
+
+      view
+      |> element("#restart-button")
+      |> render_click()
+
+      assert has_element?(view, "#restart-confirm-panel")
+
+      # Another session's stop rides the same broadcast path. The
+      # re-read keeps the confirm only while the fresh row is running,
+      # so the panel closes instead of offering a restart on a stopped
+      # row (a reconciler heartbeat, the row still running, keeps it).
+      InstanceK8s.update_status(running, :stopped, nil)
+      render(view)
+
+      assert has_element?(view, "[data-testid=status-badge]", "Stopped")
+      refute has_element?(view, "#restart-confirm-panel")
+    end
+
     test "the confirm fires the action, the flash and the Details line land, the panel closes", %{
       conn: conn,
       user: user,
@@ -4409,10 +4434,11 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
       |> element("[data-testid='restart-confirm']")
       |> render_click()
 
-      html = render(view)
-
-      assert flatten(html) =~
+      assert has_element?(
+               view,
+               "#flash-info",
                "Restarting. The app is unavailable for a few seconds, then back on the same address."
+             )
 
       assert has_element?(view, "[data-testid='restarted-at']", "Restarted")
       refute has_element?(view, "[data-testid='restart-confirm-panel']")
@@ -4437,9 +4463,7 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
       |> element("[data-testid='restart-confirm']")
       |> render_click()
 
-      html = render(view)
-
-      assert flatten(html) =~ "Couldn&#39;t restart the app. Try again."
+      assert has_element?(view, "#flash-error", "Couldn't restart the app. Try again.")
 
       refute has_element?(view, "[data-testid='restart-confirm-panel']")
       refute has_element?(view, "[data-testid='restarted-at']")
@@ -4463,10 +4487,10 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
       |> Ash.Changeset.for_update(:restart, %{}, actor: user)
       |> Ash.update!()
 
-      html = render(view)
+      render(view)
 
       assert has_element?(view, "[data-testid='restarted-at']", "Restarted")
-      refute flatten(html) =~ "Restarting. The app is unavailable"
+      refute has_element?(view, "#flash-info", "Restarting. The app is unavailable")
     end
 
     test "a double click while the first is in flight flashes the error and closes the panel", %{
@@ -4484,17 +4508,18 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
 
       # The first click lands behind the view's back: the state the
       # second click's confirm would act on is gone (the row walked to
-      # :stopped, its broadcasts settled). The confirm now rides the
-      # action's own guards, the deploy handler's stance.
+      # :stopped, its broadcasts settled). The stop broadcast closes
+      # the panel (the row is no longer running), and the stale confirm
+      # event rides the action's guards, the deploy handler's stance.
       InstanceK8s.update_status(running, :stopped, nil)
       render(view)
 
       assert has_element?(view, "[data-testid=status-badge]", "Stopped")
-      assert has_element?(view, "[data-testid='restart-confirm-panel']")
+      refute has_element?(view, "[data-testid='restart-confirm-panel']")
 
-      html = render_click(view, "restart-confirm", %{})
+      render_click(view, "restart-confirm", %{})
 
-      assert flatten(html) =~ "Couldn&#39;t restart the app. Try again."
+      assert has_element?(view, "#flash-error", "Couldn't restart the app. Try again.")
       refute has_element?(view, "[data-testid='restart-confirm-panel']")
       refute has_element?(view, "[data-testid='restarted-at']")
     end
