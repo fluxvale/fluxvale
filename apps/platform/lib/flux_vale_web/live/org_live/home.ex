@@ -498,11 +498,12 @@ defmodule FluxValeWeb.OrganizationLive.Home do
       {:ok, balance} ->
         assign(socket, :balance_cents, balance)
 
-      # coveralls-ignore-start - the revocation must land between two
-      # reads in one handler run — not sequenceable in a test
+      # The stale-page arm, covered by the revoked-member posting test:
+      # the LedgerEntry notification reaches this handler with no
+      # instance read before it, so mount → revoke → post sequences the
+      # denial in a test.
       {:error, _denied} ->
         socket
-        # coveralls-ignore-stop
     end
   end
 

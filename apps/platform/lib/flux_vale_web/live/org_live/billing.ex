@@ -95,40 +95,57 @@ defmodule FluxValeWeb.OrganizationLive.Billing do
   end
 
   @impl Phoenix.LiveView
-  # #996: a posting on the URL org's wallet's own topic. The band facts
-  # and the ledger's FIRST page re-read under the actor (the tenant
-  # boundary — never render from the notification payload): the mount's
-  # own reads, re-run. A fresh first-page read is cheap and correct over
-  # keyset cursors, and the "Load more" paging state resets with it.
+  # #996: a posting on the URL org's wallet's own topic. The refresh
+  # gates on an ACTOR-AUTHORIZED read first — Billing.balance re-gets the
+  # wallet under the current user (the org home's refresh_facts shape) —
+  # because compute_runway reads authorize?: false: without the gate a
+  # member whose membership was revoked kept receiving NEW balance
+  # figures for an org they no longer belong to, live, on the still-open
+  # page. On denial the handler assigns NOTHING — the page keeps the
+  # member's own last-rendered figures (the family's stale-page posture;
+  # never a fresh figure past the revocation). On the authorized read the
+  # full refresh runs: the runway projection plus the ledger's FIRST page
+  # re-read under the actor (the tenant boundary — never render from the
+  # notification payload): the mount's own reads, re-run. A fresh
+  # first-page read is cheap and correct over keyset cursors, and the
+  # "Load more" paging state resets with it.
   def handle_info(%Ash.Notifier.Notification{resource: LedgerEntry}, socket) do
     wallet = socket.assigns.wallet
-    {:ok, runway} = Billing.compute_runway(wallet)
 
-    socket =
-      case ledger_page(wallet.id, socket.assigns.current_user) do
-        {:ok, page} ->
-          socket
-          |> assign(page: page, history_empty?: page.results == [])
-          |> stream(:entries, page.results, reset: true)
+    case Billing.balance(wallet, actor: socket.assigns.current_user) do
+      {:ok, _balance} ->
+        {:ok, runway} = Billing.compute_runway(wallet)
 
-        # The ledger read can deny mid-handler: a membership revoked
-        # between the mount and this posting turns a bare read! into a
-        # crash. The family's stale-page posture — keep the last page,
-        # never crash (refresh_facts' identical hardening, org home).
-        # The ledger read can error mid-handler: keep the last page,
-        # never crash (the family's stale-page posture). Defensive-only:
-        # the ledger read policy SCOPES rather than denies
-        # (relates_to_actor_via is filter-expressible — a revoked member
-        # reads their own empty scope, the revoked-member test below),
-        # so this arm is a DB-failure class arm, not simulatable under
-        # the sandbox.
-        # coveralls-ignore-start
-        {:error, _denied} ->
-          socket
-          # coveralls-ignore-stop
-      end
+        socket =
+          case ledger_page(wallet.id, socket.assigns.current_user) do
+            {:ok, page} ->
+              socket
+              |> assign(page: page, history_empty?: page.results == [])
+              |> stream(:entries, page.results, reset: true)
 
-    {:noreply, assign(socket, :runway, runway)}
+            # The ledger read can deny mid-handler: a membership revoked
+            # between the mount and this posting turns a bare read! into a
+            # crash. The family's stale-page posture — keep the last page,
+            # never crash (refresh_facts' identical hardening, org home).
+            # Defensive-only: the ledger read policy SCOPES rather than
+            # denies (relates_to_actor_via is filter-expressible — an
+            # authorized caller reads their own scope), and the balance
+            # gate above already held the same fence, so this arm is a
+            # DB-failure class arm, not simulatable under the sandbox.
+            # coveralls-ignore-start
+            {:error, _denied} ->
+              socket
+              # coveralls-ignore-stop
+          end
+
+        {:noreply, assign(socket, :runway, runway)}
+
+      # The gate's denial: a revoked member gets nothing new — no runway
+      # assign, no ledger re-read; the socket returns unchanged. Covered
+      # by the revoked-member stale-page test below.
+      {:error, _denied} ->
+        {:noreply, socket}
+    end
   end
 
   # The auto-recharge card's assigns (#829 L3, extended by S5): the row
