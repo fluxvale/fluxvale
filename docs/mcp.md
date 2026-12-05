@@ -197,7 +197,7 @@ panel is the fallback.
 
 ## The tool catalog
 
-Twenty-six tools at the current surface. Scope-filtered per token: a
+Twenty-seven tools at the current surface. Scope-filtered per token: a
 tool the token's scopes don't cover never appears in `tools/list`
 (and a direct call still refuses — the platform's own 403s are the
 enforcement). The scope column is the FULL set the tool needs — a
@@ -220,6 +220,7 @@ the enforcement, so mint the union):
 | `instances_configure` | Merge env vars on a live instance: `set` adds/replaces, `remove` deletes (values are write-only) | `instances:write` | — |
 | `instances_stop` | Scale to zero — the pause (storage keeps accruing) | `instances:write` | — |
 | `instances_start` | Start a stopped/sleeping instance back up | `instances:write` | — |
+| `instances_restart` | Roll a running app in place, the old pod replaced one at a time within the existing quota, so a few seconds of unavailability and no stop or start. Nothing is charged. Refuses unless the instance is running | `instances:write` | — |
 | `instances_resize` | Stopped-first re-allocation: stop (when running), resize, start; previous/new allocation and the platform's price quote in the response | `instances:write` | — |
 | `instances_destroy` | Destroy an instance and all its data | `instances:write` | confirm-gated |
 | `gateway` | The org's access gateway: `status`, `attach`, `detach`; attach returns the pairing row, detach the result, both with the re-read status (`status_error` if that read failed) | `gateways:read` + `gateways:write` for attach/detach, `organizations:read` for the org resolve | — |
