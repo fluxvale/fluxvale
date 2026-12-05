@@ -521,16 +521,13 @@ defmodule FluxValeWeb.InstanceLive.Show do
               </.button>
             </.card>
 
-            <%!-- #997 S1: the org's custom domains, read-only — the
-            register form is slice 2, the failed-row remove is slice 4.
-            The list is the org's (any state), so every instance of the
-            org shows it. Renders only when there is something to show;
-            the empty state arrives with slice 2. --%>
-            <.card
-              :if={@domains != []}
-              class="card space-y-3"
-              data-testid="custom-domains-card"
-            >
+            <%!-- #997: the org's custom domains — slice 2 adds the
+            register write. The list is the org's (any state), so every
+            instance of the org shows it. The card renders for EVERY
+            instance now: the form is the empty state's affordance (the
+            register form is the way in, not the member API). The
+            failed-row remove is slice 4. --%>
+            <.card class="card space-y-3" data-testid="custom-domains-card">
               <div class="flex items-center justify-between gap-3">
                 <h2 class="text-sm font-semibold text-ink">Custom domains</h2>
               </div>
@@ -615,6 +612,65 @@ defmodule FluxValeWeb.InstanceLive.Show do
                   Read the custom-domains guide
                 </.link>
               </div>
+
+              <%!-- D3: the wallet gate speaks only while it blocks — paid
+              AND funded is silence, not a banner. The two sentences are
+              the module attributes, the same strings a refused submit
+              flashes (the one-owner rule; the mapper picks by the same
+              assigns this line reads). --%>
+              <div
+                :if={not @domains_paid? or not @domains_funded?}
+                class="space-y-1"
+                data-testid="domain-register-gate"
+              >
+                <p :if={not @domains_paid?} class="text-sm text-ink-subtle">
+                  {@domain_gate_topup}
+                </p>
+                <p :if={@domains_paid? and not @domains_funded?} class="text-sm text-ink-subtle">
+                  {@domain_gate_empty_wallet}
+                </p>
+                <.link
+                  :if={@billing_href}
+                  navigate={@billing_href}
+                  class="text-sm underline underline-offset-2 hover:text-ink"
+                  data-testid="domain-billing-link"
+                >
+                  Top up your wallet
+                </.link>
+              </div>
+
+              <%!-- The register write (S2): the hostname card's input
+              grammar, the register policy's fence behind it. The
+              disable-with covers the synchronous Certificate mint —
+              the same cluster wait the add-address submit performs. --%>
+              <.form
+                for={@domain_register_form}
+                id="domain-register-form"
+                phx-submit="register-domain"
+                data-testid="domain-register-form"
+              >
+                <div class="flex flex-wrap items-end gap-3">
+                  <div class="min-w-0 flex-1">
+                    <.input
+                      field={@domain_register_form[:domain]}
+                      type="text"
+                      label="Domain"
+                      placeholder="apps.example.com"
+                      maxlength={251}
+                      required
+                      data-testid="domain-register-input"
+                    />
+                  </div>
+                  <.button
+                    type="submit"
+                    size="sm"
+                    phx-disable-with="Registering…"
+                    data-testid="domain-register-submit"
+                  >
+                    Register domain
+                  </.button>
+                </div>
+              </.form>
             </.card>
 
             <%!-- S6 (#751): the custom-address mint — one row per
@@ -651,9 +707,8 @@ defmodule FluxValeWeb.InstanceLive.Show do
               <%= if @hostnames == [] and @hostname_domains == [] do %>
                 <div class="space-y-2" data-testid="hostname-empty">
                   <p class="text-sm text-ink-subtle">
-                    No verified custom domain yet. Register one through the member API or
-                    the Terraform provider and wait for its certificate; its addresses
-                    appear here.
+                    No verified custom domain yet. Register one above and wait for its
+                    certificate.
                   </p>
                   <.link
                     navigate={~p"/docs/guides/custom-domains"}
@@ -2380,6 +2435,40 @@ defmodule FluxValeWeb.InstanceLive.Show do
 
   def handle_event("remove-hostname", _unmatched, socket), do: {:noreply, socket}
 
+  # #997 S2: the domains card's register verb — the mint-hostname
+  # handler's shape. The org is the instance's (the register policy
+  # owns the member fence AND the wallet gates); the button's
+  # disable-with covers the synchronous Certificate mint, the same
+  # class of cluster wait the add-address submit performs. A failed
+  # mint rolls the row back, so the card just stays as it was.
+  def handle_event(
+        "register-domain",
+        %{"domain_register" => %{"domain" => domain}},
+        socket
+      ) do
+    case Infrastructure.register_access_domain(
+           %{
+             "domain" => domain,
+             "organization_id" => socket.assigns.instance.organization_id
+           },
+           actor: socket.assigns.current_user
+         ) do
+      {:ok, _domain} ->
+        {:noreply,
+         socket
+         |> put_flash(
+           :info,
+           "Domain registered. Create the record shown above at your DNS provider."
+         )
+         |> refresh_hostnames()}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, domain_register_refusal(reason, socket.assigns))}
+    end
+  end
+
+  def handle_event("register-domain", _unmatched, socket), do: {:noreply, socket}
+
   # #493: the resize panel. The entry buttons are presentation — the
   # action's own guards stay the fence for every state question.
 
@@ -2508,6 +2597,61 @@ defmodule FluxValeWeb.InstanceLive.Show do
       reason,
       "That didn't work (#{inspect(reason)}). Try again, or check the Pocket ID's page."
     )
+  end
+
+  # The D3 gate copy: module attributes so the card's gate line and the
+  # refused submit's flash are the same strings — the one-owner rule,
+  # stated once. (Above the mapper that reads them: attributes resolve
+  # positionally.)
+  @domain_register_gate_topup "Registering a domain needs a one-time top-up of at least $5 in your organization's wallet. The domain itself is free."
+  @domain_register_gate_empty_wallet "Your organization's wallet is empty. Top it up to register a domain."
+
+  # The register refusals (#997 S2), keyed to honest copy (the
+  # pocketid_key_error rule: one mapper, so the card and the action can
+  # never disagree). Forbidden is the wallet gates' verdict: the flash
+  # is the gate sentence the card already shows, picked from the same
+  # assigns the gate line read.
+  defp domain_register_refusal(%Ash.Error.Invalid{errors: errors}, _assigns) do
+    case domain_field_message(errors) do
+      "is already registered" ->
+        "That domain is already registered. If it is yours, it may already be in this list."
+
+      "FluxVale's own domain cannot be registered" ->
+        "FluxVale's own domain cannot be registered"
+
+      # The attribute's shape constraints (the match regex, the length).
+      _not_a_domain ->
+        "That doesn't look like a domain name. Use something like apps.example.com."
+    end
+  end
+
+  defp domain_register_refusal(%Ash.Error.Forbidden{}, %{domains_paid?: false}),
+    do: @domain_register_gate_topup
+
+  # Paid but drained — or drained under this page between mount and
+  # submit: the empty-wallet sentence answers. The assigns are the
+  # mount's snapshot, so a verdict that moved since (a revocation, a
+  # mid-session membership loss) reads through whatever the snapshot
+  # last said — the page's honest-staleness posture, never a crash.
+  defp domain_register_refusal(%Ash.Error.Forbidden{}, _paid_but_drained),
+    do: @domain_register_gate_empty_wallet
+
+  # Anything else is the cluster or transport leg (the Certificate mint
+  # is a synchronous call): the row rolled back, the owner retries.
+  defp domain_register_refusal(_cluster_or_transport, _assigns),
+    do: "Couldn't register that domain right now. Try again."
+
+  # The domain field's own message, when the create refused on it (the
+  # registration boundaries all speak through field :domain).
+  defp domain_field_message(errors) do
+    Enum.find_value(errors, fn
+      %{field: :domain, message: message} when is_binary(message) -> message
+      # Defensive: the register action's only form-fed field IS the
+      # domain — no reachable create carries a different field error,
+      # and a message-less one must fall through to the shape copy.
+      # coveralls-ignore-next-line
+      _other -> nil
+    end)
   end
 
   # Post-action ground truth: the wiring, the choices, the state — the
@@ -2778,7 +2922,11 @@ defmodule FluxValeWeb.InstanceLive.Show do
     assign(socket,
       route: route,
       gateway: gateway,
-      access_href: access_href(org, socket.assigns[:personal_org_id])
+      access_href: access_href(org, socket.assigns[:personal_org_id]),
+      # #997 S2: the wallet gate's link — the billing surface for the
+      # instance's org (the access_href two-clause shape; the gate line
+      # and its "Top up your wallet" link render only while it blocks).
+      billing_href: billing_href(org, socket.assigns[:personal_org_id])
     )
   end
 
@@ -2841,7 +2989,14 @@ defmodule FluxValeWeb.InstanceLive.Show do
       hostname_form: hostname_form(domains),
       domains: card_domains,
       domains_paid?: ActorOrgHasPaid.org_paid?(org_id),
-      domains_funded?: ActorOrgWalletFunded.org_funded?(org_id)
+      domains_funded?: ActorOrgWalletFunded.org_funded?(org_id),
+      # The register form's static shape (the to_form grammar; the
+      # submit handler reads the payload, never this assign) and the
+      # gate copy — the module attributes, so the card and the refusal
+      # flash are the same strings.
+      domain_register_form: to_form(%{"domain" => ""}, as: :domain_register),
+      domain_gate_topup: @domain_register_gate_topup,
+      domain_gate_empty_wallet: @domain_register_gate_empty_wallet
     )
   end
 
@@ -3163,6 +3318,21 @@ defmodule FluxValeWeb.InstanceLive.Show do
   # so a future shape's bare nil drops the link instead of crashing.
   # coveralls-ignore-next-line
   defp access_href(nil, _personal_org_id), do: nil
+
+  # The billing surface for the same org (#997 S2's gate link): the
+  # user-settings wallet for a personal-org instance, the org's own for
+  # a real one — the access_href shape mirrored.
+  defp billing_href(%{id: org_id}, personal_org_id) when org_id == personal_org_id do
+    ~p"/billing"
+  end
+
+  defp billing_href(%{slug: slug}, _personal_org_id) do
+    ~p"/organizations/#{slug}/billing"
+  end
+
+  # Unreachable for the same reason as access_href's error arm above.
+  # coveralls-ignore-next-line
+  defp billing_href(nil, _personal_org_id), do: nil
 
   # §4.2's shape: hostname + route_key (the provider-opaque port).
   defp tailnet_address(route) do
