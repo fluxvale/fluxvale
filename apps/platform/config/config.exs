@@ -258,7 +258,11 @@ config :flux_vale,
     # own `fluxvale.app` Cloudflare zone). A name, not a separate zone —
     # the solver finds the parent zone. Treat the scheme as contract:
     # customers' CNAMEs are static.
-    delegation_zone: "acme.fluxvale.app"
+    delegation_zone: "acme.fluxvale.app",
+    # The public plane's origin every public custom address points its
+    # proxied host record at (docs/public/guides/custom-domains.md is the
+    # twin to update when this moves).
+    public_origin_ip: "159.195.151.119"
   ],
   # Custom domains are free (ADR-0040 Amendment 2): no rate, no accrual,
   # no env override. Registration still needs a paid, topped-up account

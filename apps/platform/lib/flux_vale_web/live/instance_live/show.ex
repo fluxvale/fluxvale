@@ -14,6 +14,8 @@ defmodule FluxValeWeb.InstanceLive.Show do
   alias FluxVale.Accounts.Organization
   alias FluxVale.Checks.ActorIsOrganizationOwner
   alias FluxVale.Checks.ActorIsPlatformAdmin
+  alias FluxVale.Checks.ActorOrgHasPaid
+  alias FluxVale.Checks.ActorOrgWalletFunded
   alias FluxVale.Infrastructure
   alias FluxVale.Infrastructure.AccessDomain
   alias FluxVale.Infrastructure.AccessGateway
@@ -519,6 +521,102 @@ defmodule FluxValeWeb.InstanceLive.Show do
               </.button>
             </.card>
 
+            <%!-- #997 S1: the org's custom domains, read-only — the
+            register form is slice 2, the failed-row remove is slice 4.
+            The list is the org's (any state), so every instance of the
+            org shows it. Renders only when there is something to show;
+            the empty state arrives with slice 2. --%>
+            <.card
+              :if={@domains != []}
+              class="card space-y-3"
+              data-testid="custom-domains-card"
+            >
+              <div class="flex items-center justify-between gap-3">
+                <h2 class="text-sm font-semibold text-ink">Custom domains</h2>
+              </div>
+
+              <p class="text-sm text-ink-subtle">
+                A domain your organization verifies once. Every custom address under it
+                serves on it.
+              </p>
+
+              <div class="divide-y divide-line text-sm">
+                <div :for={domain <- @domains} class="space-y-2 py-2.5" data-testid="domain-row">
+                  <div class="flex min-w-0 items-center justify-between gap-3">
+                    <code class="min-w-0 font-mono text-xs text-ink [overflow-wrap:anywhere]">
+                      {domain.domain}
+                    </code>
+                    <.badge tone={domain_badge_tone(domain.state)} data-testid="domain-state-badge">
+                      {domain_badge_label(domain.state)}
+                    </.badge>
+                  </div>
+
+                  <div :if={domain.state == :pending} class="space-y-1.5">
+                    <p class="text-ink-subtle">Create this record at your DNS provider</p>
+                    <div class="flex min-w-0 items-start gap-2">
+                      <code
+                        class="min-w-0 flex-1 overflow-x-auto rounded-control border border-line-strong bg-panel-raised px-2 py-1 font-mono text-xs whitespace-nowrap text-ink"
+                        data-testid="domain-record"
+                      >
+                        {domain_record(domain)}
+                      </code>
+                      <.copy_button
+                        id={"copy-domain-record-#{domain.id}"}
+                        value={domain_record(domain)}
+                        label="Copy"
+                        testid="domain-record-copy"
+                      />
+                    </div>
+                    <p class="text-ink-subtle">
+                      Verification runs about every 15 minutes. This page updates on its own.
+                    </p>
+                    <p class="text-xs text-ink-subtle">
+                      Registered {Calendar.strftime(domain.registered_at, "%b %d, %Y %H:%M UTC")}
+                    </p>
+                  </div>
+
+                  <p :if={domain.state == :verified} class="text-ink-subtle">
+                    The wildcard certificate covers every address under it.
+                  </p>
+
+                  <p :if={domain.state == :failed} class="text-ink-subtle">
+                    Verification didn't succeed within its window. Remove this registration,
+                    then register the domain again.
+                  </p>
+
+                  <p :if={domain.state == :needs_attention} class="text-ink-subtle">
+                    Its certificate is being renewed. Addresses under it keep serving.
+                  </p>
+
+                  <p :if={domain.state == :suspended} class="text-ink-subtle">
+                    This domain is paused. It can be resumed through the member API.
+                  </p>
+                </div>
+              </div>
+
+              <%!-- Once per card, while any row still waits on issuance:
+              the window, the DNS-only rule, the guide. --%>
+              <div
+                :if={Enum.any?(@domains, &(&1.state == :pending))}
+                class="space-y-1"
+                data-testid="domains-pending-note"
+              >
+                <p class="text-ink-subtle">
+                  If issuance does not succeed within 72 hours, the registration is marked
+                  failed.
+                </p>
+                <p class="text-ink-subtle">
+                  Keep the record DNS-only. A proxied CNAME breaks the delegation.
+                </p>
+                <.link
+                  navigate={~p"/docs/guides/custom-domains"}
+                  class="text-sm underline underline-offset-2 hover:text-ink"
+                >
+                  Read the custom-domains guide
+                </.link>
+              </div>
+            </.card>
+
             <%!-- S6 (#751): the custom-address mint — one row per
             custom hostname, the add form under a verified custom
             domain. The default platform address lives in the page
@@ -573,35 +671,75 @@ defmodule FluxValeWeb.InstanceLive.Show do
                 <div :if={@hostnames != []} class="divide-y divide-line text-sm">
                   <div
                     :for={hostname <- @hostnames}
-                    class="flex min-w-0 items-center justify-between gap-3 py-2.5"
+                    class="space-y-2 py-2.5"
                     data-testid="hostname-row"
                   >
-                    <code
-                      class="min-w-0 font-mono text-xs text-ink [overflow-wrap:anywhere]"
-                      data-testid="hostname-value"
-                    >
-                      {hostname.label}.{hostname.access_domain.domain}
-                    </code>
-                    <div class="flex shrink-0 items-center gap-2">
-                      <.copy_button
-                        id={"copy-hostname-#{hostname.id}"}
-                        value={"#{hostname.label}.#{hostname.access_domain.domain}"}
-                        label="Copy"
-                        testid="hostname-copy"
-                      />
-                      <.button
-                        size="sm"
-                        variant="ghost"
-                        phx-click="remove-hostname"
-                        phx-value-id={hostname.id}
-                        phx-disable-with="Removing…"
-                        data-testid="hostname-remove"
+                    <div class="flex min-w-0 items-center justify-between gap-3">
+                      <code
+                        class="min-w-0 font-mono text-xs text-ink [overflow-wrap:anywhere]"
+                        data-testid="hostname-value"
                       >
-                        Remove
-                      </.button>
+                        {hostname.label}.{hostname.access_domain.domain}
+                      </code>
+                      <div class="flex shrink-0 items-center gap-2">
+                        <.copy_button
+                          id={"copy-hostname-#{hostname.id}"}
+                          value={"#{hostname.label}.#{hostname.access_domain.domain}"}
+                          label="Copy"
+                          testid="hostname-copy"
+                        />
+                        <.button
+                          size="sm"
+                          variant="ghost"
+                          phx-click="remove-hostname"
+                          phx-value-id={hostname.id}
+                          phx-disable-with="Removing…"
+                          data-testid="hostname-remove"
+                        >
+                          Remove
+                        </.button>
+                      </div>
+                    </div>
+
+                    <%!-- #997 S1: the host record a public app still
+                    needs — the proxied Cloudflare A record at the
+                    origin (config is the one owner of the IP; the docs
+                    guide is its twin). A private instance has none. --%>
+                    <div
+                      :if={@instance.exposure == :public}
+                      class="space-y-1"
+                      data-testid="hostname-host-record"
+                    >
+                      <div class="flex min-w-0 items-start gap-2">
+                        <code
+                          class="min-w-0 flex-1 overflow-x-auto rounded-control border border-line-strong bg-panel-raised px-2 py-1 font-mono text-xs whitespace-nowrap text-ink"
+                          data-testid="hostname-host-record-value"
+                        >
+                          {hostname.label}.{hostname.access_domain.domain} A {public_origin_ip()}
+                        </code>
+                        <.copy_button
+                          id={"copy-host-record-#{hostname.id}"}
+                          value={"#{hostname.label}.#{hostname.access_domain.domain} A #{public_origin_ip()}"}
+                          label="Copy"
+                          testid="hostname-host-record-copy"
+                        />
+                      </div>
+                      <p class="text-xs text-ink-subtle">
+                        proxied on Cloudflare. The origin serves web traffic only through
+                        Cloudflare, so a DNS-only record will not serve. The zone's SSL mode
+                        must be Full (strict).
+                      </p>
                     </div>
                   </div>
                 </div>
+
+                <p
+                  :if={@instance.exposure == :private and @hostnames != []}
+                  class="text-sm text-ink-subtle"
+                  data-testid="hostname-private-record-note"
+                >
+                  No host record needed. This address serves on your tailnet only.
+                </p>
 
                 <.form
                   :if={@hostname_domains != []}
@@ -2662,9 +2800,20 @@ defmodule FluxValeWeb.InstanceLive.Show do
     rows = Ash.read!(loaded_query, actor: user)
     hostnames = Enum.filter(rows, &(&1.access_domain.kind == :custom))
 
-    org_domains = AccessDomain.list_for_org!(instance.organization_id, actor: user)
+    # One read pass feeds both cards: the verified filter below (the add
+    # form's choices) and the #997 S1 domains card's list — the org's
+    # custom rows in ANY state, the delegation record loaded on the same
+    # read (a platform row is the fleet's wildcard, never this card's).
+    org_domains =
+      AccessDomain.list_for_org!(instance.organization_id, actor: user, load: [:dns_records])
+
     verified = Enum.filter(org_domains, &(&1.kind == :custom and &1.state == :verified))
     domains = Enum.sort_by(verified, & &1.domain)
+
+    card_domains =
+      org_domains
+      |> Enum.filter(&(&1.kind == :custom))
+      |> Enum.sort_by(& &1.domain)
 
     gateway =
       case AccessGateway.get_for_organization(instance.organization_id, actor: user) do
@@ -2681,11 +2830,18 @@ defmodule FluxValeWeb.InstanceLive.Show do
     unclaimed =
       Enum.filter(domains, &(&1.domain in minted and &1.domain not in claimed))
 
+    # The register verb's two wallet gates (slice 2's form reads these;
+    # a paid, funded org is the silence case).
+    org_id = instance.organization_id
+
     assign(socket,
       hostnames: hostnames,
       hostname_domains: domains,
       hostname_unclaimed_domains: unclaimed,
-      hostname_form: hostname_form(domains)
+      hostname_form: hostname_form(domains),
+      domains: card_domains,
+      domains_paid?: ActorOrgHasPaid.org_paid?(org_id),
+      domains_funded?: ActorOrgWalletFunded.org_funded?(org_id)
     )
   end
 
@@ -2721,6 +2877,40 @@ defmodule FluxValeWeb.InstanceLive.Show do
 
   defp hostname_domain_options(domains) do
     Enum.map(domains, &{&1.domain, &1.id})
+  end
+
+  # ------------------------------------------------------------------
+  # The Custom domains card (#997 S1, read-only)
+  # ------------------------------------------------------------------
+
+  # The delegation record a :pending custom domain waits on — exactly
+  # one map from the row's dns_records calculation (derived from the
+  # name, so any custom row answers one; the platform kind answers []
+  # and is never listed). One line for the code element and its copy
+  # button to share.
+  defp domain_record(%{dns_records: [record]}) do
+    "#{record.name} #{record.type} #{record.value}"
+  end
+
+  # The badge arc vocabulary, not the state atom (the #179 stance).
+  defp domain_badge_label(:pending), do: "Verifying"
+  defp domain_badge_label(:verified), do: "Verified"
+  defp domain_badge_label(:failed), do: "Failed"
+  defp domain_badge_label(:needs_attention), do: "Renewing"
+  defp domain_badge_label(:suspended), do: "Paused"
+
+  # The availability card's badge tones: waiting/healing is warning,
+  # dead is danger, legacy-parked is plain.
+  defp domain_badge_tone(:verified), do: "success"
+  defp domain_badge_tone(state) when state in [:pending, :needs_attention], do: "warning"
+  defp domain_badge_tone(:failed), do: "danger"
+  defp domain_badge_tone(:suspended), do: "neutral"
+
+  # The public plane's origin (the access_domains config block — the
+  # same read `AccessDomain.certificate_spec/1` does for its keys):
+  # every public custom address points its proxied host record here.
+  defp public_origin_ip do
+    Application.fetch_env!(:flux_vale, :access_domains)[:public_origin_ip]
   end
 
   # ------------------------------------------------------------------
