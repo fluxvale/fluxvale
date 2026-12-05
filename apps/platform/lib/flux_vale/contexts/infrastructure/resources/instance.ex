@@ -529,6 +529,15 @@ defmodule FluxVale.Infrastructure.Instance do
     publish(:mark_teardown_error, ["instances", :id])
     publish(:destroy, ["instances", :id])
 
+    # #996: the member toggles write the row without touching the status
+    # funnel — without these a second open page on the instance (another
+    # tab, or the API's caller) keeps its toggle state until a reload. The
+    # show page's generic clause re-reads on any instance notification, so
+    # the per-instance topic is the whole fix.
+    publish(:set_always_on, ["instances", :id])
+    publish(:set_exposure, ["instances", :id])
+    publish(:update_env, ["instances", :id])
+
     # #996: the create is the one change a list cannot see — no open
     # session holds the new row's instances:<id> topic, so it rides the
     # org's collection topic instead (the org id is on the record before

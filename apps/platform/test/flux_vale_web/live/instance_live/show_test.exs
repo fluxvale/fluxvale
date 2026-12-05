@@ -1208,6 +1208,54 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
     end
   end
 
+  # #996 slice 3: the member toggles now publish on instances:<id>, so a
+  # write from ANOTHER session (another tab, or the API) re-renders this
+  # open page live through its generic handle_info clause — no remount.
+  # The fixture row is :pending with no namespace: both actions skip
+  # their cluster legs (cluster_managed? is false), so no K8s stub is
+  # needed.
+  describe "cross-session member toggles (#996)" do
+    test "another session's always-on toggle lands live on the open page", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      instance = create_instance!(version, user)
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      assert has_element?(view, "[data-testid=availability-mode]", "Sleeps when idle")
+
+      # The exact action another session or the JSON:API route runs.
+      {:ok, _updated} =
+        Instance.set_always_on(instance, %{always_on: not instance.always_on}, actor: user)
+
+      render(view)
+
+      assert has_element?(view, "[data-testid=availability-mode]", "Always on")
+      assert has_element?(view, "[data-testid=always-on-toggle]", "Let it sleep when idle")
+    end
+
+    test "another session's exposure flip lands live on the open page", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      instance = create_instance!(version, user)
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      assert has_element?(view, "[data-testid=exposure-mode]", "Public")
+
+      # The exact action another session or the JSON:API route runs.
+      {:ok, _updated} = Instance.set_exposure(instance, %{exposure: :private}, actor: user)
+
+      render(view)
+
+      assert has_element?(view, "[data-testid=exposure-mode]", "Private")
+      assert has_element?(view, "[data-testid=exposure-toggle]", "Make public")
+      assert Instance.get_by_id!(instance.id, authorize?: false).exposure == :private
+    end
+  end
+
   # #273 §4.2: the exposure card's state-aware copy — the access layer
   # is live, so "upcoming" is gone. Three states, keyed on the pairing
   # row and the org's gateway; the reachability line shows whenever a
