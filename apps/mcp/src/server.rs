@@ -145,7 +145,7 @@ pub(crate) struct OnboardingParams {
 }
 
 /// The one-id tools' input (`instances_stop`, `instances_start`,
-/// `instances_destroy`).
+/// `instances_restart`, `instances_destroy`).
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub(crate) struct InstanceIdParams {
     /// The instance's id (from `instances_list`).
@@ -721,6 +721,24 @@ once running.",
         let token = self.token(&context)?;
         tool_result(
             upstream::instances_lifecycle(self.api_base_url.clone(), token, id, "start").await,
+        )
+    }
+
+    #[tool(
+        description = "Restart an instance's app in place. The old pod is replaced one at \
+a time within the existing quota, so expect a few seconds of \
+unavailability and no stop or start. Nothing is charged. \
+Refuses unless the instance is running.",
+        annotations(destructive_hint = false)
+    )]
+    async fn instances_restart(
+        &self,
+        Parameters(InstanceIdParams { id }): Parameters<InstanceIdParams>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let token = self.token(&context)?;
+        tool_result(
+            upstream::instances_lifecycle(self.api_base_url.clone(), token, id, "restart").await,
         )
     }
 
@@ -1825,7 +1843,7 @@ mod tests {
         // The full-scope list, same as the handshake rev's — and one
         // upstream read either way (the driver asserts the count in
         // the filter matrix tests above).
-        assert_eq!(tool_names(&body).len(), 26);
+        assert_eq!(tool_names(&body).len(), 27);
         assert!(tool_names(&body).contains(&"instances_deploy"));
         assert!(tool_names(&body).contains(&"instances_resize"));
         assert!(tool_names(&body).contains(&"gateway"));
@@ -1836,7 +1854,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_full_scope_token_sees_all_twenty_six_tools() {
+    async fn a_full_scope_token_sees_all_twenty_seven_tools() {
         let server = full_scope_upstream();
         assert_eq!(
             listed_tools(&server, PAT_FULL).await,
@@ -1854,6 +1872,7 @@ mod tests {
                 "instances_destroy",
                 "instances_list",
                 "instances_resize",
+                "instances_restart",
                 "instances_start",
                 "instances_status",
                 "instances_stop",
@@ -1901,6 +1920,7 @@ mod tests {
                 "instances_destroy",
                 "instances_list",
                 "instances_resize",
+                "instances_restart",
                 "instances_start",
                 "instances_status",
                 "instances_stop",
@@ -2553,6 +2573,34 @@ mod tests {
         )
         .await;
         assert_eq!(result(&body)["structuredContent"]["status"], "starting");
+    }
+
+    #[tokio::test]
+    async fn instances_restart_restarts_the_instance() {
+        let running = json!({"data": {"type": "instance", "id": "i1",
+            "attributes": {"id": "i1", "name": "web", "slug": "web-a1b2", "status": "running"}}});
+        let server = testapi::serve(&[(
+            "PATCH /api/v1/instances/i1/restart",
+            200,
+            running.to_string(),
+        )]);
+        let (_, body) = tools_call(
+            &app(&server),
+            PAT_FULL,
+            "instances_restart",
+            json!({"id": "i1"}),
+        )
+        .await;
+        assert_eq!(result(&body)["isError"], false);
+        assert_eq!(result(&body)["structuredContent"]["status"], "running");
+        assert!(
+            server
+                .head(0)
+                .to_lowercase()
+                .starts_with("patch /api/v1/instances/i1/restart"),
+            "head: {}",
+            server.head(0)
+        );
     }
 
     fn resize_running_doc() -> String {
