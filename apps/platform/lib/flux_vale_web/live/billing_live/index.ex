@@ -51,7 +51,8 @@ defmodule FluxValeWeb.BillingLive.Index do
 
         {:ok, runway} = Billing.compute_runway(wallet)
 
-        page = ledger_page(wallet.id, user)
+        # The mount's own posture: a denial here has no page to render.
+        {:ok, page} = ledger_page(wallet.id, user)
 
         socket =
           socket
@@ -86,12 +87,27 @@ defmodule FluxValeWeb.BillingLive.Index do
   def handle_info(%Ash.Notifier.Notification{resource: LedgerEntry}, socket) do
     wallet = socket.assigns.wallet
     {:ok, runway} = Billing.compute_runway(wallet)
-    page = ledger_page(wallet.id, socket.assigns.current_user)
 
-    {:noreply,
-     socket
-     |> assign(runway: runway, page: page, history_empty?: page.results == [])
-     |> stream(:entries, page.results, reset: true)}
+    socket =
+      case ledger_page(wallet.id, socket.assigns.current_user) do
+        {:ok, page} ->
+          socket
+          |> assign(page: page, history_empty?: page.results == [])
+          |> stream(:entries, page.results, reset: true)
+
+        # The ledger read can error mid-handler: keep the last page,
+        # never crash (the family's stale-page posture). Unreachable HERE
+        # and defensive-only: the ledger read policy SCOPES rather than
+        # denies (relates_to_actor_via is filter-expressible), so no
+        # actor's read raises — this arm is a DB-failure class arm (the
+        # org page's mirror; the pages stay line-for-line).
+        # coveralls-ignore-start
+        {:error, _denied} ->
+          socket
+          # coveralls-ignore-stop
+      end
+
+    {:noreply, assign(socket, :runway, runway)}
   end
 
   @impl Phoenix.LiveView
@@ -816,10 +832,13 @@ defmodule FluxValeWeb.BillingLive.Index do
     """
   end
 
+  # The ledger's first page, non-raising: mount demands the match
+  # (nothing to render on a denial); the notification handler cases on it
+  # so a revoked member's stale page degrades instead of dying.
   defp ledger_page(wallet_id, user) do
     LedgerEntry
     |> Ash.Query.for_read(:list_for_wallet, %{wallet_id: wallet_id}, actor: user)
     |> Ash.Query.sort(created_at: :desc, id: :desc)
-    |> Ash.read!(page: [limit: @page_size])
+    |> Ash.read(page: [limit: @page_size])
   end
 end

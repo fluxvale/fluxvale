@@ -55,14 +55,14 @@ defmodule FluxVale.Billing.Operations.ReverseEntry do
       end)
 
     case outcome do
-      # Post-commit emission (#996): the posting's notifications ride the
-      # transaction fn's result out; they broadcast here — AFTER the
-      # commit they name, never inside it (Ash cannot see this commit).
-      # A keyed replay (or DebitWallet's replay arm) carries the empty
-      # list — nothing was created, nothing to notify.
-      {:ok, {entry, notifications}} ->
-        Ash.Notifier.notify(notifications)
-
+      # No wrapper emission — the posting's wallets:<wallet_id> broadcast
+      # rides Ash's native emission (#996 review round): driven through
+      # the admin :reverse action, its transaction queues the
+      # notification and flushes at that commit; this wrapper's own Ecto
+      # lock transaction is emission-invisible. A wrapper-level notify
+      # call here would be DROPPED inside that outer transaction
+      # (Ash.Notifier.notify refuses in-transaction sends).
+      {:ok, entry} ->
         {:ok, entry}
 
       {:error, _reason} = error ->
@@ -72,10 +72,9 @@ defmodule FluxVale.Billing.Operations.ReverseEntry do
 
   # A keyed caller replaying THEIR reversal gets it back; a second
   # reversal attempt (unkeyed, or a different key) is a double refund.
-  # The replay pairs with an empty notification list — nothing created.
   defp replayed_or_conflict(reversal, opts) do
     case Keyword.get(opts, :idempotency_key) do
-      keyed when is_binary(keyed) and keyed == reversal.idempotency_key -> {reversal, []}
+      keyed when is_binary(keyed) and keyed == reversal.idempotency_key -> reversal
       _other -> FluxVale.Repo.rollback(:already_reversed)
     end
   end
@@ -90,14 +89,13 @@ defmodule FluxVale.Billing.Operations.ReverseEntry do
       |> Keyword.put(:fields, tax_fields(original))
 
     case PostEntry.call(wallet, opposite(original.type), abs(original.amount), reason, post_opts) do
-      {:ok, %{reverses_id: reverses_id} = entry, notifications}
-      when reverses_id == expected_reverses_id ->
-        {entry, notifications}
+      {:ok, %{reverses_id: reverses_id} = entry} when reverses_id == expected_reverses_id ->
+        entry
 
       # The idempotency key belonged to a different post on this wallet —
       # acknowledging a refund with nothing behind it would be worse than
       # failing it.
-      {:ok, _foreign, _notifications} ->
+      {:ok, _foreign} ->
         FluxVale.Repo.rollback(:idempotency_key_mismatch)
 
       # defensive: the posting only fails on a DB failure (the reversal

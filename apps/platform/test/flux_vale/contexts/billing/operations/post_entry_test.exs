@@ -17,10 +17,10 @@ defmodule FluxVale.Billing.Operations.PostEntryTest do
   end
 
   test "applies the sign from type — a caller cannot invert a posting", %{wallet: wallet} do
-    assert {:ok, credit, [_notification]} = PostEntry.call(wallet, :credit, 100, :adjustment)
+    assert {:ok, credit} = PostEntry.call(wallet, :credit, 100, :adjustment)
     assert credit.amount == 100
 
-    assert {:ok, debit, [_notification]} = PostEntry.call(wallet, :debit, 100, :adjustment)
+    assert {:ok, debit} = PostEntry.call(wallet, :debit, 100, :adjustment)
     assert debit.amount == -100
   end
 
@@ -43,7 +43,7 @@ defmodule FluxVale.Billing.Operations.PostEntryTest do
   test "carries the fields map onto the created row; keyless posts keep null tax facts", %{
     wallet: wallet
   } do
-    assert {:ok, charged, _notifications} =
+    assert {:ok, charged} =
              PostEntry.call(wallet, :credit, 500, :purchase,
                fields: %{
                  billing_country: "US",
@@ -60,7 +60,7 @@ defmodule FluxVale.Billing.Operations.PostEntryTest do
     assert charged.tax_cents == 100
     assert charged.reverse_charge? == false
 
-    assert {:ok, bare, _notifications} = PostEntry.call(wallet, :credit, 100, :adjustment)
+    assert {:ok, bare} = PostEntry.call(wallet, :credit, 100, :adjustment)
     assert bare.billing_country == nil
     assert bare.billing_state == nil
     assert bare.applied_rate == nil
@@ -72,15 +72,15 @@ defmodule FluxVale.Billing.Operations.PostEntryTest do
   test "a replayed keyed post returns the original row, fields untouched", %{wallet: wallet} do
     fields = %{billing_country: "DE", applied_rate: 1900}
 
-    assert {:ok, first, [_notification]} =
+    assert {:ok, first} =
              PostEntry.call(wallet, :credit, 500, :purchase,
                idempotency_key: "hitpay_pay_1",
                fields: fields
              )
 
-    # #996: the replay created no row — no notification rides out, so a
-    # replaying caller cannot emit a phantom posting event.
-    assert {:ok, replay, []} =
+    # A replay hit created no row — no notification exists to deliver
+    # (the wrapper-level non-emission pin lives in the pub-sub suite).
+    assert {:ok, replay} =
              PostEntry.call(wallet, :credit, 500, :purchase,
                idempotency_key: "hitpay_pay_1",
                fields: %{billing_country: "FR", applied_rate: 0}

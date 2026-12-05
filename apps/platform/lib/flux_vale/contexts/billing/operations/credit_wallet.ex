@@ -21,22 +21,20 @@ defmodule FluxVale.Billing.Operations.CreditWallet do
   defguard is_positive(amount) when is_integer(amount) and amount > 0
 
   def call(target, amount_cents, opts \\ []) when is_positive(amount_cents) do
-    with {:ok, wallet} <- ResolveWallet.call(target),
-         {:ok, entry, notifications} <-
-           PostEntry.call(
-             wallet,
-             :credit,
-             amount_cents,
-             Keyword.get(opts, :reason, @reason_default),
-             opts
-           ) do
-      # Bare call — no caller transaction: Ash's own create transaction
-      # committed inside PostEntry, so this is the post-commit emission
-      # point (#996). The ledger's topic carries the posting to every
-      # open wallet surface.
-      Ash.Notifier.notify(notifications)
-
-      {:ok, entry}
+    with {:ok, wallet} <- ResolveWallet.call(target) do
+      # The wallets:<wallet_id> broadcast rides Ash's native emission
+      # (#996 review round): no transaction is open on this bare path, so
+      # the create's notification emits immediately inside PostEntry.
+      # Wrapper-level notify calls were wrong — inside an outer
+      # transaction (the goodwill grant's action) Ash.Notifier.notify
+      # refuses the send and DROPS it.
+      PostEntry.call(
+        wallet,
+        :credit,
+        amount_cents,
+        Keyword.get(opts, :reason, @reason_default),
+        opts
+      )
     end
   end
 end

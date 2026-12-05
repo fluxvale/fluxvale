@@ -3,6 +3,19 @@ config :flux_vale, token_signing_secret: "fQ9tibmTqr1r2HdqiKrkOofKnY6OQDNK"
 config :bcrypt_elixir, log_rounds: 1
 config :ash, disable_async?: true
 
+# #996: the wallet events ride Ash's native emission — queued when an
+# Ash-started transaction is open, flushed at the outermost commit,
+# emitted immediately otherwise. The one shape where a posting's
+# notification is NOT delivered — a bare caller-managed Ecto transaction
+# with no Ash transaction anywhere (DebitWallet/ReverseEntry's own lock
+# transactions) — is test-only: every production caller is bare or inside
+# an Ash action's transaction. The settle/reverse suites drive that
+# test-only shape directly, so the default :warn would bury the suite
+# output. The delivery contract stays positively pinned
+# (assert_received in ledger_entry_pub_sub_test) — this only silences
+# the documented non-delivery's warning.
+config :ash, :missed_notifications, :ignore
+
 # #765: the agent handoff's auth copy is pinned to the PAT shape so the
 # PAT fixture stays meaningful; the OAuth cases set the mode explicitly
 # and restore. A stray MCP_AUTH_MODE in the shell must not flip the suite.

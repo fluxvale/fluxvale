@@ -93,6 +93,40 @@ defmodule FluxValeWeb.OrganizationLive.BillingTest do
     assert has_element?(view, "[data-testid='org-switcher-button']", org.name)
   end
 
+  # The hardened notification handler, pinned against the REAL revocation
+  # behavior: the ledger read policy scopes rather than denies, so a
+  # revoked member's re-read is their own empty scope — the ledger
+  # empties, nothing leaks, the runway still moves, the view lives.
+  test "a posting after a membership revocation empties the ledger and keeps the page alive", %{
+    org: org,
+    wallet: wallet
+  } do
+    member = AccountsFixtures.user!()
+
+    membership =
+      Membership.create!(%{organization_id: org.id, user_id: member.id, role: :member},
+        authorize?: false
+      )
+
+    member_conn = SessionHelpers.sign_in(Phoenix.ConnTest.build_conn(), member)
+
+    {:ok, view, _html} = live(member_conn, ~p"/organizations/#{org.slug}/billing")
+    assert has_element?(view, "[data-testid='wallet-balance']", "$0.00")
+
+    Membership.destroy!(membership, authorize?: false)
+
+    # The webhook-shaped posting lands on the stale member's page: the
+    # ledger read policy SCOPES rather than denies, so the re-read comes
+    # back as the member's own (now empty) scope — the ledger empties,
+    # nothing of the org's rows leaks; the runway stays system-side and
+    # moves; the view lives (a notification handler's re-read never
+    # crashes the page — the family's stale-page posture).
+    {:ok, _entry} = Billing.credit_wallet(wallet, 2_500)
+
+    assert has_element?(view, "[data-testid='wallet-balance']", "$25.00")
+    refute has_element?(view, "[data-testid='ledger-row']")
+  end
+
   test "the Top up wallet CTA opens the org-scoped wizard", %{conn: conn, org: org} do
     {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}/billing")
 

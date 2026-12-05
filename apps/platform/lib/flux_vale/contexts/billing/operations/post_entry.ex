@@ -18,12 +18,20 @@ defmodule FluxVale.Billing.Operations.PostEntry do
   credits get them from CompleteTopup, refund debits copy the original's
   from ReverseEntry. Every other posting stays null.
 
-  Success returns `{:ok, entry, notifications}` (#996): LedgerEntry
-  publishes its creates on `wallets:<wallet_id>`, and postings often run
-  inside a caller-managed transaction Ash cannot see the commit of — so
-  the notifications ride out unemitted and each caller broadcasts with
-  `Ash.Notifier.notify/1` after ITS commit point. A replay hit returns
-  `{:ok, entry, []}` — nothing was created, nothing to notify.
+  The `wallets:<wallet_id>` broadcast (#996) rides ASH'S NATIVE emission —
+  PostEntry takes no `return_notifications?` and no caller notifies. Ash's
+  decision tree (`Ash.Actions.Helpers.notify/3`): with an Ash-started
+  transaction open the notification queues in the process dict and flushes
+  at the OUTERMOST Ash-started commit (the settle/reverse/goodwill action
+  transactions wrap their nested postings); with none open it emits
+  immediately (the bare webhook credits). The one shape where the event is
+  NOT delivered: a bare caller-managed Ecto transaction with no Ash
+  transaction anywhere — `Ash.Notifier.notify/1` then refuses the
+  in-transaction send. That shape is test-only (production callers are
+  either bare or inside an Ash action's transaction); the test suites
+  driving it ignore the warning (`config :ash, :missed_notifications,
+  :ignore` in config/test.exs) and production keeps the default `:warn`.
+  A replay hit creates no row, so no notification exists to deliver.
 
   System operation — runs with `authorize?: false` (the posting machinery;
   actors read the ledger, they never post to it).
@@ -37,7 +45,7 @@ defmodule FluxVale.Billing.Operations.PostEntry do
   require Ash.Query
 
   @spec call(Wallet.t(), EntryType.t(), pos_integer(), EntryReason.t(), keyword()) ::
-          {:ok, LedgerEntry.t(), list(Ash.Notifier.Notification.t())} | {:error, term()}
+          {:ok, LedgerEntry.t()} | {:error, term()}
   def call(%Wallet{} = wallet, type, amount, reason, opts \\ [])
       when type in [:credit, :debit] and is_integer(amount) and amount > 0 do
     idempotency_key = Keyword.get(opts, :idempotency_key)
@@ -56,10 +64,9 @@ defmodule FluxVale.Billing.Operations.PostEntry do
           fields
         )
 
-      # A replay hit created no row — nothing to notify; the empty list
-      # is what keeps the wrappers from emitting on a replay (#996).
+      # A replay hit created no row — no notification exists to deliver.
       {:ok, entry} ->
-        {:ok, entry, []}
+        {:ok, entry}
 
       # defensive: DB read failure from existing_for_key — propagates
       # rather than risking a double-post; not simulatable under the
@@ -119,17 +126,18 @@ defmodule FluxVale.Billing.Operations.PostEntry do
     result =
       LedgerEntry
       |> Ash.Changeset.for_create(:create, params)
-      # return_notifications? — the notifications ARE the payload the
-      # transaction owner emits (#996): postings often run inside a
-      # caller-managed transaction (settle, reverse), where Ash cannot
-      # see the commit, so PostEntry returns them unemitted and every
-      # wrapper broadcasts after ITS commit point (the bare wrappers
-      # right after Ash's own transaction commits).
-      |> Ash.create(authorize?: false, return_notifications?: true)
+      # No return_notifications? — the wallets:<wallet_id> broadcast rides
+      # Ash's native emission (#996 review round): queued when an
+      # Ash-started transaction is open (the settle/reverse/goodwill
+      # action transactions wrap their nested postings) and flushed at the
+      # outermost commit; emitted immediately otherwise. Wrapper-level
+      # notify calls were wrong — inside an outer transaction
+      # Ash.Notifier.notify refuses the send and DROPS it.
+      |> Ash.create(authorize?: false)
 
     case result do
-      {:ok, entry, notifications} ->
-        {:ok, entry, notifications}
+      {:ok, entry} ->
+        {:ok, entry}
 
       # defensive: an insert failure here is a DB failure or the
       # idempotency-identity backstop for an UNLOCKED caller (grant and

@@ -76,7 +76,8 @@ defmodule FluxValeWeb.OrganizationLive.Billing do
 
     {:ok, runway} = Billing.compute_runway(wallet)
 
-    page = ledger_page(wallet.id, user)
+    # The mount's own posture: a denial here has no page to render.
+    {:ok, page} = ledger_page(wallet.id, user)
 
     socket =
       socket
@@ -102,12 +103,32 @@ defmodule FluxValeWeb.OrganizationLive.Billing do
   def handle_info(%Ash.Notifier.Notification{resource: LedgerEntry}, socket) do
     wallet = socket.assigns.wallet
     {:ok, runway} = Billing.compute_runway(wallet)
-    page = ledger_page(wallet.id, socket.assigns.current_user)
 
-    {:noreply,
-     socket
-     |> assign(runway: runway, page: page, history_empty?: page.results == [])
-     |> stream(:entries, page.results, reset: true)}
+    socket =
+      case ledger_page(wallet.id, socket.assigns.current_user) do
+        {:ok, page} ->
+          socket
+          |> assign(page: page, history_empty?: page.results == [])
+          |> stream(:entries, page.results, reset: true)
+
+        # The ledger read can deny mid-handler: a membership revoked
+        # between the mount and this posting turns a bare read! into a
+        # crash. The family's stale-page posture — keep the last page,
+        # never crash (refresh_facts' identical hardening, org home).
+        # The ledger read can error mid-handler: keep the last page,
+        # never crash (the family's stale-page posture). Defensive-only:
+        # the ledger read policy SCOPES rather than denies
+        # (relates_to_actor_via is filter-expressible — a revoked member
+        # reads their own empty scope, the revoked-member test below),
+        # so this arm is a DB-failure class arm, not simulatable under
+        # the sandbox.
+        # coveralls-ignore-start
+        {:error, _denied} ->
+          socket
+          # coveralls-ignore-stop
+      end
+
+    {:noreply, assign(socket, :runway, runway)}
   end
 
   # The auto-recharge card's assigns (#829 L3, extended by S5): the row
@@ -817,10 +838,13 @@ defmodule FluxValeWeb.OrganizationLive.Billing do
     """
   end
 
+  # The ledger's first page, non-raising: mount demands the match
+  # (nothing to render on a denial); the notification handler cases on it
+  # so a revoked member's stale page degrades instead of dying.
   defp ledger_page(wallet_id, user) do
     LedgerEntry
     |> Ash.Query.for_read(:list_for_wallet, %{wallet_id: wallet_id}, actor: user)
     |> Ash.Query.sort(created_at: :desc, id: :desc)
-    |> Ash.read!(page: [limit: @page_size])
+    |> Ash.read(page: [limit: @page_size])
   end
 end

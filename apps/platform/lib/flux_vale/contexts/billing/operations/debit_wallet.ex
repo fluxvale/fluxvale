@@ -74,12 +74,14 @@ defmodule FluxVale.Billing.Operations.DebitWallet do
       end)
 
     case outcome do
-      # Post-commit emission (#996): the posting's notifications ride the
-      # transaction fn's result out; they broadcast here — AFTER the
-      # commit they name, never inside it (Ash cannot see this commit).
-      {:ok, {result, notifications}} ->
-        Ash.Notifier.notify(notifications)
-
+      # No wrapper emission — the posting's wallets:<wallet_id> broadcast
+      # rides Ash's native emission (#996 review round): inside the
+      # settle's :perform_settle action transaction it queues and flushes
+      # at that commit; this wrapper's own Ecto lock transaction is
+      # emission-invisible. A wrapper-level notify call here would be
+      # DROPPED inside that outer transaction (Ash.Notifier.notify
+      # refuses in-transaction sends).
+      {:ok, result} ->
         {:ok, result}
 
       # defensive: rollback only fires from the DB-failure arms below —
@@ -92,9 +94,7 @@ defmodule FluxVale.Billing.Operations.DebitWallet do
   end
 
   # A keyed replay returns the original entry (unwrapped — the
-  # transaction must not double-wrap it); anything else settles. The
-  # value always pairs with the notifications to emit after the commit
-  # (a replay hit created nothing — the empty list keeps it silent).
+  # transaction must not double-wrap it); anything else settles.
   defp settle_fresh(fresh, micro_cents, opts) do
     result =
       with :none <- already_settled?(fresh, opts) do
@@ -104,18 +104,8 @@ defmodule FluxVale.Billing.Operations.DebitWallet do
       end
 
     case result do
-      # A keyed replay hit (already_settled?) short-circuits the with
-      # with {:ok, entry} — nothing was created, the empty list keeps
-      # the emission silent. This arm MUST stay first: the bare pair
-      # below would otherwise bind :ok as the value and the entry as
-      # the notifications.
-      {:ok, value} ->
-        {value, []}
-
-      # A fresh post: post_and_store's {value, notifications} pair —
-      # the notifications ride out for settle/3's post-commit emission.
-      {value, notifications} ->
-        {value, notifications}
+      {:ok, entry} -> entry
+      posted -> posted
     end
   end
 
@@ -154,9 +144,9 @@ defmodule FluxVale.Billing.Operations.DebitWallet do
   end
 
   defp post_and_store(%Wallet{} = wallet, cents, remainder, opts) do
-    with {:ok, posted, notifications} <- post(wallet, cents, opts),
+    with {:ok, posted} <- post(wallet, cents, opts),
          :ok <- write_carryover(wallet, remainder) do
-      {posted, notifications}
+      posted
     else
       # defensive: the posting/carryover writes only fail on a DB
       # failure — not simulatable under the sandbox
@@ -168,8 +158,7 @@ defmodule FluxVale.Billing.Operations.DebitWallet do
   end
 
   # Zero whole cents: no ledger row — the fraction pools in carryover.
-  # Nothing was created, so there is nothing to notify (#996).
-  defp post(_wallet, 0, _opts), do: {:ok, :accrued, []}
+  defp post(_wallet, 0, _opts), do: {:ok, :accrued}
 
   defp post(wallet, cents, opts) do
     PostEntry.call(

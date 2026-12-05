@@ -4,14 +4,17 @@ defmodule FluxVale.Billing.LedgerEntryPubSubTest do
   # The #996 slice 4 broadcast contract: every committed posting lands on
   # the wallet's own topic (`wallets:<wallet_id>`) — the balance is the
   # live sum over these rows, so a posting IS the wallet-changed event.
-  # Both transaction arms pinned: the bare wrapper (Ash's own transaction
-  # commits inside PostEntry; the wrapper emits right after) and the
-  # caller-managed transaction (DebitWallet emits after ITS commit). Plus
-  # the replay non-emission and the topic scoping.
+  # The emission is Ash's native one (review round): emitted immediately
+  # when no Ash transaction is open (the bare webhook credits), queued
+  # and flushed at the outermost Ash-started commit when one is (the
+  # settle/reverse/goodwill action transactions wrapping their nested
+  # postings). Both arms pinned, plus the replay non-emission and the
+  # topic scoping.
 
   use FluxVale.DataCase, async: true
 
   alias FluxVale.Billing
+  alias FluxVale.Billing.LedgerEntry
   alias FluxVale.TestSupport.BillingFixtures
 
   setup do
@@ -35,24 +38,60 @@ defmodule FluxVale.Billing.LedgerEntryPubSubTest do
     refute_received %Ash.Notifier.Notification{}
   end
 
-  # The in-transaction arm: DebitWallet owns the Repo.transaction (the
-  # settle's serialization lock) and emits only after it returns — the
-  # notification is post-commit by construction if THIS process's fresh
-  # balance read already sees the debit (the subscriber's re-read
-  # correctness; local PubSub delivery is synchronous to the mailbox, so
-  # the notification cannot precede the emission in the same process).
-  test "debit_wallet publishes after its own transaction commits", %{wallet: wallet} do
+  # The nested path (the production shape — the settle/reverse/goodwill
+  # action transactions wrap their postings): inside an ASH-started
+  # transaction the create's notification queues in the process dict and
+  # flushes at the OUTERMOST commit, so it arrives only after the block
+  # returns. The wrapper's own Ecto lock transaction is emission-
+  # invisible; a bare caller-managed Ecto transaction with no Ash
+  # transaction anywhere is a test-only shape where Ash refuses the
+  # in-transaction send (nothing is delivered there).
+  test "a debit inside an Ash transaction publishes at that transaction's commit", %{
+    wallet: wallet
+  } do
     Phoenix.PubSub.subscribe(FluxVale.PubSub, "wallets:#{wallet.id}")
 
-    {:ok, entry} = Billing.debit_wallet(wallet, 10_000, authorize?: false)
+    assert {:ok, {:ok, entry}} =
+             Ash.transaction([LedgerEntry, Billing.Wallet], fn ->
+               Billing.debit_wallet(wallet, 10_000, authorize?: false)
+             end)
 
+    # Post-commit by construction: the flush runs after the block
+    # returns, and this process's fresh read already sees the debit (the
+    # 1¢ debit landed against the zero wallet).
     assert_received %Ash.Notifier.Notification{data: notified, action: %{name: :create}}
     assert notified.id == entry.id
     assert notified.wallet_id == wallet.id
 
-    # The re-read sees the committed posting: the balance is the live sum
-    # over the ledger, and the 1¢ debit landed against the zero wallet.
     assert {:ok, -1} = Billing.balance(wallet, authorize?: false)
+
+    # Exactly one broadcast per posting — the double-emission guard.
+    refute_received %Ash.Notifier.Notification{}
+  end
+
+  # The real nested path once: the admin :reverse manual action's own
+  # transaction wraps the compensating posting (the settle's action
+  # transaction's class), and the notification flushes at that action's
+  # commit. authorize?: false — the pin is the action-transaction queue
+  # flush, not the policy (the policy suite lives in
+  # ledger_entry_test.exs; driving with an admin actor would add another
+  # concurrent creator of the shared admin row).
+  test "the admin :reverse action publishes its posting post-action", %{wallet: wallet} do
+    {:ok, original} = Billing.credit_wallet(wallet, 2_500)
+
+    # Subscribe AFTER the original posts: only the reversal's
+    # notification can land in this mailbox.
+    Phoenix.PubSub.subscribe(FluxVale.PubSub, "wallets:#{wallet.id}")
+
+    assert {:ok, reversal} = LedgerEntry.reverse(original.id, authorize?: false)
+
+    assert_received %Ash.Notifier.Notification{data: notified, action: %{name: :create}}
+    assert notified.id == reversal.id
+    assert notified.reverses_id == original.id
+    assert notified.wallet_id == wallet.id
+
+    # Exactly one broadcast for the action's posting.
+    refute_received %Ash.Notifier.Notification{}
   end
 
   # The idempotent-replay non-emission: a retried webhook replays to the
