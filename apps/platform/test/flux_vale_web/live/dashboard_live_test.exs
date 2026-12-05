@@ -441,6 +441,62 @@ defmodule FluxValeWeb.DashboardLiveTest do
     assert has_element?(view, "#instances-#{instance.id}", "Starting")
   end
 
+  # CodeRabbit round: the mount query is newest-first, so a fresh row
+  # joins the TOP of the list — an append would read as oldest-last
+  # until the next reload.
+  test "a create joins the top of the newest-first list", %{
+    conn: conn,
+    user: user,
+    version: version
+  } do
+    older = InstanceFixtures.instance!(version, user)
+    {:ok, view, _html} = dashboard(conn)
+
+    assert has_element?(view, "#instances-#{older.id}", older.name)
+
+    newer = InstanceFixtures.instance!(version, user)
+
+    html = render(view)
+
+    rows =
+      html
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("[data-testid='instance-row']")
+
+    first_row = Enum.at(rows, 0)
+    second_row = Enum.at(rows, 1)
+
+    assert LazyHTML.text(first_row) =~ newer.name
+    assert LazyHTML.text(second_row) =~ older.name
+  end
+
+  # CodeRabbit round: the create notification may trail the row's own
+  # transitions (mailbox backlog). The view was never subscribed to the
+  # row's per-instance topic when :running landed, so the create
+  # handler's re-read is the only place the runway card can catch up —
+  # its wallet refresh moves the burn with the row.
+  test "a delayed create notification still refreshes the wallet", %{
+    conn: conn,
+    user: user,
+    version: version
+  } do
+    {:ok, view, html} = dashboard(conn)
+    assert html =~ "No instances yet"
+
+    instance = InstanceFixtures.instance!(version, user)
+    InstanceFixtures.walk_to!(instance, :running)
+
+    # No view interaction between the writes: the org-topic create is
+    # the only notification this view ever received for the row.
+    assert has_element?(view, "#instances-#{instance.id}", "Running")
+
+    assert has_element?(
+             view,
+             "[data-testid='dashboard-runway']",
+             ~r/at \$[\d.]+\/mo current burn/
+           )
+  end
+
   # Duplicate creates absorb: the known-id guard skips the second
   # per-instance subscribe (Phoenix.PubSub.subscribe is not idempotent —
   # a second one would double-deliver every later broadcast) and the
@@ -478,6 +534,57 @@ defmodule FluxValeWeb.DashboardLiveTest do
       |> LazyHTML.query("[data-testid='instance-row']")
 
     assert Enum.count(rows) == 1
+
+    # The known-id arm's miss: a third duplicate queues AHEAD of the
+    # destroy broadcast, so when the view processes it the row is
+    # already gone — a no-op, never a resurrection. The destroy clause
+    # then drops the row and the count follows.
+    Phoenix.PubSub.broadcast(FluxVale.PubSub, topic, notification)
+    Instance.delete(instance.id, actor: user)
+
+    refute has_element?(view, "#instances-#{instance.id}")
+    assert render(view) =~ "No instances yet"
+  end
+
+  # The known-id arm's miss: the row is already streamed when the
+  # actor's read of it starts refusing (the membership lapses while the
+  # page stays open), and a trailing duplicate create reads back
+  # denied — a no-op that keeps the last rendered state (the
+  # stale-page posture, never a re-render from the notification).
+  test "a duplicate create for a row the actor can no longer read keeps the last state", %{
+    conn: conn,
+    user: user,
+    version: version
+  } do
+    instance = InstanceFixtures.instance!(version, user)
+    {:ok, view, html} = dashboard(conn)
+    assert html =~ instance.name
+
+    # Test precondition (mirroring seeds): the membership lapses while
+    # the page stays open, so the re-read under the actor denies.
+    {:ok, org} = Accounts.personal_org_for_user(user.id, authorize?: false)
+
+    [membership] =
+      Membership
+      |> Ash.Query.filter(user_id == ^user.id and organization_id == ^org.id)
+      |> Ash.read!(authorize?: false)
+
+    Membership.destroy!(membership, authorize?: false)
+
+    notification = %Ash.Notifier.Notification{
+      resource: Instance,
+      action: %{name: :create},
+      data: %{id: instance.id}
+    }
+
+    Phoenix.PubSub.broadcast(
+      FluxVale.PubSub,
+      Events.instance_org_topic(org.id),
+      notification
+    )
+
+    assert render(view) =~ instance.name
+    assert has_element?(view, "#instances-#{instance.id}")
   end
 
   # The tenant boundary's forged-delivery arm: a create notification
