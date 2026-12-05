@@ -707,7 +707,14 @@ while IFS= read -r path; do
         */*) ;;
         *)
           verified_line="$(grep -i -m1 'last verified' "$body" || true)"
-          month_year="$(printf '%s\n' "$verified_line" \
+          # Isolate the field's own text: everything before the
+          # marker is cut, so a publication date riding the same HTML
+          # line (a single-line serialization) cannot stand in for
+          # the verified date - the match sees only what follows
+          # "Last verified", and an invalid tail fails closed.
+          verified_tail="$(printf '%s\n' "$verified_line" \
+            | sed 's/^.*[Ll]ast[[:space:]]\{1,\}[Vv]erified//')"
+          month_year="$(printf '%s\n' "$verified_tail" \
             | grep -oiE "$MONTH_YEAR_RE" \
             | head -n1 || true)"
           verified_date=""

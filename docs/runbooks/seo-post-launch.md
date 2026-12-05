@@ -54,7 +54,7 @@ lives:
 | `og-image` | the page's controller, the og-image map in `scripts/seo-audit.sh` |
 | `jsonld` | the controllers |
 | `noindex` | the noindex plugs (`SeoNoindex` for non-canonical hosts, `RouteNoindex` for routes) |
-| `compare` | the page's `last verified` line under `docs/compare/`, the compare check in `scripts/seo-audit.sh` |
+| `compare` | the page's `verified` frontmatter field in `docs/compare/`, rendered as the "Last verified" line by the compare show template (`compare_html/show.html.heex`), and the compare check in `scripts/seo-audit.sh` |
 
 ## 2. Search Console, first two weeks
 
@@ -137,7 +137,10 @@ Umami views sit above Search Console clicks because they also count
 direct and AI referrals. AI referral visits in Umami against
 impressions in Search Console's AI report is the AEO readout.
 
-**The weekly review.** Twenty minutes, six numbers, one action:
+**The weekly review.** Twenty minutes, six numbers, one action. Run the
+production audit first (`bash scripts/seo-audit.sh`, from any checkout):
+its table is where the sixth number lives, and a week without a deploy
+leaves the last table's ages stale:
 
 1. Search Console clicks and impressions (7 days).
 2. Umami visitors and the top five pages, docs against catalog.
