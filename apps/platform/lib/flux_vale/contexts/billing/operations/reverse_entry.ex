@@ -55,16 +55,27 @@ defmodule FluxVale.Billing.Operations.ReverseEntry do
       end)
 
     case outcome do
-      {:ok, entry} -> {:ok, entry}
-      {:error, _reason} = error -> error
+      # Post-commit emission (#996): the posting's notifications ride the
+      # transaction fn's result out; they broadcast here — AFTER the
+      # commit they name, never inside it (Ash cannot see this commit).
+      # A keyed replay (or DebitWallet's replay arm) carries the empty
+      # list — nothing was created, nothing to notify.
+      {:ok, {entry, notifications}} ->
+        Ash.Notifier.notify(notifications)
+
+        {:ok, entry}
+
+      {:error, _reason} = error ->
+        error
     end
   end
 
   # A keyed caller replaying THEIR reversal gets it back; a second
   # reversal attempt (unkeyed, or a different key) is a double refund.
+  # The replay pairs with an empty notification list — nothing created.
   defp replayed_or_conflict(reversal, opts) do
     case Keyword.get(opts, :idempotency_key) do
-      keyed when is_binary(keyed) and keyed == reversal.idempotency_key -> reversal
+      keyed when is_binary(keyed) and keyed == reversal.idempotency_key -> {reversal, []}
       _other -> FluxVale.Repo.rollback(:already_reversed)
     end
   end
@@ -79,13 +90,14 @@ defmodule FluxVale.Billing.Operations.ReverseEntry do
       |> Keyword.put(:fields, tax_fields(original))
 
     case PostEntry.call(wallet, opposite(original.type), abs(original.amount), reason, post_opts) do
-      {:ok, %{reverses_id: reverses_id} = entry} when reverses_id == expected_reverses_id ->
-        entry
+      {:ok, %{reverses_id: reverses_id} = entry, notifications}
+      when reverses_id == expected_reverses_id ->
+        {entry, notifications}
 
       # The idempotency key belonged to a different post on this wallet —
       # acknowledging a refund with nothing behind it would be worse than
       # failing it.
-      {:ok, _foreign} ->
+      {:ok, _foreign, _notifications} ->
         FluxVale.Repo.rollback(:idempotency_key_mismatch)
 
       # defensive: the posting only fails on a DB failure (the reversal

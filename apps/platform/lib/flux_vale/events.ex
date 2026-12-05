@@ -10,8 +10,11 @@ defmodule FluxVale.Events do
   Grammar: `instances:<id>` is the per-row topic (status writers,
   backup runs — unchanged, #74/#222); `instances:org:<org_id>` is
   the org's collection topic (instance creates — the one change a
-  list cannot see); `access_gateways:<org_id>` and
-  `storage_requests:queue` predate this module and stay raw.
+  list cannot see); `wallets:<wallet_id>` is the wallet's own topic
+  (every ledger posting — the balance is the live sum over those
+  rows, so a posting IS the wallet-changed event, #996);
+  `access_gateways:<org_id>` and `storage_requests:queue` predate
+  this module and stay raw.
   """
 
   @spec instance_topic(String.t()) :: String.t()
@@ -19,4 +22,7 @@ defmodule FluxVale.Events do
 
   @spec instance_org_topic(String.t()) :: String.t()
   def instance_org_topic(org_id), do: "instances:org:#{org_id}"
+
+  @spec wallet_topic(String.t()) :: String.t()
+  def wallet_topic(wallet_id), do: "wallets:#{wallet_id}"
 end

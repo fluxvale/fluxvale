@@ -70,6 +70,23 @@ defmodule FluxValeWeb.OrganizationLive.BillingTest do
     assert has_element?(view, "[data-testid='wallet-runway']", "Nothing burning right now.")
   end
 
+  # #996 slice 4: the wallet's own topic carries postings to the open
+  # org page — the band re-reads and the ledger's first page re-streams,
+  # no reload (the personal page's shape over the URL org).
+  test "a top-up landing after mount moves the balance and the ledger head", %{
+    conn: conn,
+    org: org,
+    wallet: wallet
+  } do
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}/billing")
+    assert has_element?(view, "[data-testid='wallet-balance']", "$0.00")
+
+    {:ok, _entry} = Billing.credit_wallet(wallet, 2_500)
+
+    assert has_element?(view, "[data-testid='wallet-balance']", "$25.00")
+    assert has_element?(view, "[data-testid='ledger-row']", "+$25.00")
+  end
+
   test "the switcher names the viewed org as the active context", %{conn: conn, org: org} do
     {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}/billing")
 

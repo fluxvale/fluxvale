@@ -18,6 +18,13 @@ defmodule FluxVale.Billing.Operations.PostEntry do
   credits get them from CompleteTopup, refund debits copy the original's
   from ReverseEntry. Every other posting stays null.
 
+  Success returns `{:ok, entry, notifications}` (#996): LedgerEntry
+  publishes its creates on `wallets:<wallet_id>`, and postings often run
+  inside a caller-managed transaction Ash cannot see the commit of — so
+  the notifications ride out unemitted and each caller broadcasts with
+  `Ash.Notifier.notify/1` after ITS commit point. A replay hit returns
+  `{:ok, entry, []}` — nothing was created, nothing to notify.
+
   System operation — runs with `authorize?: false` (the posting machinery;
   actors read the ledger, they never post to it).
   """
@@ -30,23 +37,37 @@ defmodule FluxVale.Billing.Operations.PostEntry do
   require Ash.Query
 
   @spec call(Wallet.t(), EntryType.t(), pos_integer(), EntryReason.t(), keyword()) ::
-          {:ok, LedgerEntry.t()} | {:error, term()}
+          {:ok, LedgerEntry.t(), list(Ash.Notifier.Notification.t())} | {:error, term()}
   def call(%Wallet{} = wallet, type, amount, reason, opts \\ [])
       when type in [:credit, :debit] and is_integer(amount) and amount > 0 do
     idempotency_key = Keyword.get(opts, :idempotency_key)
     reverses_id = Keyword.get(opts, :reverses_id)
     fields = Keyword.get(opts, :fields) || %{}
 
-    with :none <- existing_for_key(wallet, idempotency_key) do
-      create_entry(
-        wallet,
-        signed_amount(type, amount),
-        type,
-        reason,
-        idempotency_key,
-        reverses_id,
-        fields
-      )
+    case existing_for_key(wallet, idempotency_key) do
+      :none ->
+        create_entry(
+          wallet,
+          signed_amount(type, amount),
+          type,
+          reason,
+          idempotency_key,
+          reverses_id,
+          fields
+        )
+
+      # A replay hit created no row — nothing to notify; the empty list
+      # is what keeps the wrappers from emitting on a replay (#996).
+      {:ok, entry} ->
+        {:ok, entry, []}
+
+      # defensive: DB read failure from existing_for_key — propagates
+      # rather than risking a double-post; not simulatable under the
+      # sandbox (the same arm existing_for_key excludes)
+      # coveralls-ignore-start
+      {:error, _reason} = error ->
+        error
+        # coveralls-ignore-stop
     end
   end
 
@@ -98,16 +119,17 @@ defmodule FluxVale.Billing.Operations.PostEntry do
     result =
       LedgerEntry
       |> Ash.Changeset.for_create(:create, params)
-      # return_notifications? — LedgerEntry has no notifiers, and postings
-      # often run inside a caller-managed transaction (settle, reverse);
-      # taking the (empty) notification list keeps those transactions from
-      # warning about undelivered notifications. Revisit trigger: the
-      # first notifier on the ledger.
+      # return_notifications? — the notifications ARE the payload the
+      # transaction owner emits (#996): postings often run inside a
+      # caller-managed transaction (settle, reverse), where Ash cannot
+      # see the commit, so PostEntry returns them unemitted and every
+      # wrapper broadcasts after ITS commit point (the bare wrappers
+      # right after Ash's own transaction commits).
       |> Ash.create(authorize?: false, return_notifications?: true)
 
     case result do
-      {:ok, entry, _notifications} ->
-        {:ok, entry}
+      {:ok, entry, notifications} ->
+        {:ok, entry, notifications}
 
       # defensive: an insert failure here is a DB failure or the
       # idempotency-identity backstop for an UNLOCKED caller (grant and

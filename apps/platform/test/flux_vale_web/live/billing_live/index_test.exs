@@ -13,10 +13,12 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
 
   alias FluxVale.Billing
   alias FluxVale.Billing.AutoRechargeSetting
+  alias FluxVale.Billing.LedgerEntry
   alias FluxVale.Billing.Providers.Polar
   alias FluxVale.Billing.Topup
   alias FluxVale.Identity.User
   alias FluxVale.TestSupport.AccountsFixtures
+  alias FluxVale.TestSupport.BillingFixtures
   alias FluxVale.TestSupport.InstanceFixtures
   alias FluxVale.TestSupport.SessionHelpers
 
@@ -200,6 +202,89 @@ defmodule FluxValeWeb.BillingLive.IndexTest do
     # exhausted-page click (double-click race) is a no-op, not a crash
     render_click(view, "load-more", %{})
     assert has_element?(view, "[data-testid='ledger-row']", "+$0.01")
+  end
+
+  # ── #996 slice 4: the wallet's topic carries postings to the open
+  # page — no reload, no remount. ──
+
+  # The payment webhook's posting surface, after mount: the band re-reads
+  # the runway facts and the ledger's first page re-streams — the entry
+  # joins without a remount (the moduledoc's retired "no live updates").
+  test "a top-up landing after mount moves the balance and the ledger head", %{
+    conn: conn,
+    wallet: wallet
+  } do
+    {:ok, view, _html} = live(conn, ~p"/billing")
+    assert has_element?(view, "[data-testid='wallet-balance']", "$0.00")
+
+    {:ok, _entry} = Billing.credit_wallet(wallet, 2_500)
+
+    assert has_element?(view, "[data-testid='wallet-balance']", "$25.00")
+    assert has_element?(view, "[data-testid='ledger-row']", "+$25.00")
+  end
+
+  # The notification re-streams page ONE (reset: true): rows appended by
+  # "Load more" retire with the reset, and the paging state resets with
+  # them — the fresh first-page read is the correctness shape over
+  # keyset cursors.
+  test "a posting resets the ledger paging to the first page", %{conn: conn, wallet: wallet} do
+    for i <- 1..30 do
+      {:ok, _entry} = Billing.grant_credits(wallet, i)
+    end
+
+    {:ok, view, _html} = live(conn, ~p"/billing")
+    refute has_element?(view, "[data-testid='ledger-row']", "+$0.05")
+
+    view
+    |> element("#load-more")
+    |> render_click()
+
+    assert has_element?(view, "[data-testid='ledger-row']", "+$0.05")
+
+    {:ok, _entry} = Billing.grant_credits(wallet, 10_000)
+
+    refute has_element?(view, "[data-testid='ledger-row']", "+$0.05")
+    assert has_element?(view, "[data-testid='ledger-row']", "+$100.00")
+  end
+
+  # The tenant boundary, forged-delivery shape (the family's binding
+  # test): a hand-built notification for a wallet this page never
+  # resolved, broadcast on the page's OWN topic. The handler ignores the
+  # payload and re-reads under the actor for ITS wallet — nothing new
+  # renders, the card never moves.
+  test "a forged wallet notification on the page's topic changes no card", %{
+    conn: conn,
+    wallet: wallet
+  } do
+    {:ok, _grant} = Billing.grant_credits(wallet, 10_000)
+    {:ok, view, _html} = live(conn, ~p"/billing")
+
+    assert has_element?(view, "[data-testid='wallet-balance']", "$100.00")
+
+    forged = %Ash.Notifier.Notification{
+      resource: LedgerEntry,
+      action: %{name: :create},
+      data: %{wallet_id: Ash.UUID.generate()}
+    }
+
+    Phoenix.PubSub.broadcast(FluxVale.PubSub, "wallets:#{wallet.id}", forged)
+
+    assert has_element?(view, "[data-testid='wallet-balance']", "$100.00")
+  end
+
+  # The tenant boundary, cross-org shape: another org's real posting is
+  # delivered on ITS wallet's topic — this page never hears it, so the
+  # balance stays exactly where mount left it.
+  test "a posting on another org's wallet never reaches this page", %{conn: conn, wallet: wallet} do
+    {:ok, _grant} = Billing.grant_credits(wallet, 10_000)
+    {:ok, view, _html} = live(conn, ~p"/billing")
+
+    assert has_element?(view, "[data-testid='wallet-balance']", "$100.00")
+
+    {_other_org, other_wallet} = BillingFixtures.funded_wallet!(balance_cents: 0)
+    {:ok, _posting} = Billing.credit_wallet(other_wallet, 99_00)
+
+    assert has_element?(view, "[data-testid='wallet-balance']", "$100.00")
   end
 
   test "a user without an org is turned away", %{conn: conn} do

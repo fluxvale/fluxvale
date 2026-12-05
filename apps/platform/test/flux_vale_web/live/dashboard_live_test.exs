@@ -379,6 +379,29 @@ defmodule FluxValeWeb.DashboardLiveTest do
            )
   end
 
+  # #996 slice 4: the wallet card is live — a posting landing after
+  # mount (the webhook's own surface, another tab, the sweep) re-reads
+  # the runway projection without a reload.
+  test "a posting after mount moves the wallet card without a reload", %{
+    conn: conn,
+    user: user
+  } do
+    {:ok, org} = Accounts.personal_org_for_user(user.id, authorize?: false)
+    {:ok, wallet} = Billing.ensure_wallet(org)
+
+    # Pin the start at exactly zero (the billing page's setup posture —
+    # the signup grants vary; the tests below own their arithmetic).
+    {:ok, balance} = Billing.balance(wallet, authorize?: false)
+    {:ok, _drain} = Billing.debit_wallet(wallet, balance * @micro_per_cent)
+
+    {:ok, view, _html} = dashboard(conn)
+    assert has_element?(view, "[data-testid='dashboard-balance']", "$0.00")
+
+    {:ok, _entry} = Billing.credit_wallet(wallet, 5_000)
+
+    assert has_element?(view, "[data-testid='dashboard-balance']", "$50.00")
+  end
+
   test "a destroy broadcast drops the row and the count follows", %{
     conn: conn,
     user: user,

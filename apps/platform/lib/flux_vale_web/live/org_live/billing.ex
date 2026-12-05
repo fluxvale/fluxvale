@@ -7,8 +7,12 @@ defmodule FluxValeWeb.OrganizationLive.Billing do
   non-member's probe is indistinguishable from a typo (no enumeration).
 
   The band's Top up wallet CTA opens the org-scoped top-up wizard
-  (#408): a top-up credits the URL org's wallet. The auto-recharge
-  card (#829 L3 launch shape, S5 staged charge presentation) mounts
+  (#408): a top-up credits the URL org's wallet. The wallet's own
+  topic (`wallets:<wallet_id>`, #996) is subscribed at mount, the
+  personal page's shape: a posting that lands after mount re-reads
+  the runway facts and re-streams the ledger's first page without a
+  reload. The auto-recharge card (#829 L3 launch shape, S5 staged
+  charge presentation) mounts
   between the band and the ledger, the personal page's shape over this
   URL-resolved org; owners set it, members read it. Everything chargey
   renders only gate-on (`Billing.auto_recharge_charge_mode?/0`): the
@@ -25,6 +29,7 @@ defmodule FluxValeWeb.OrganizationLive.Billing do
   alias FluxVale.Billing.LedgerEntry
   alias FluxVale.Billing.Topup
   alias FluxVale.Checks.ActorIsOrganizationOwner
+  alias FluxVale.Events
   alias FluxValeWeb.BillingComponents
   alias FluxValeWeb.PersonalOrg
 
@@ -63,6 +68,12 @@ defmodule FluxValeWeb.OrganizationLive.Billing do
     # runway projection (balance included — the dashboard's source, the
     # personal page's posture), the org resolved from the URL.
     {:ok, wallet} = Billing.ensure_wallet(org)
+
+    # #996: the wallet's topic goes up BEFORE the reads — the org
+    # topics' landed rationale. A posting committing inside the
+    # resolve-to-read window is otherwise invisible to both.
+    Phoenix.PubSub.subscribe(FluxVale.PubSub, Events.wallet_topic(wallet.id))
+
     {:ok, runway} = Billing.compute_runway(wallet)
 
     page = ledger_page(wallet.id, user)
@@ -80,6 +91,23 @@ defmodule FluxValeWeb.OrganizationLive.Billing do
       |> assign_auto_recharge(org, user)
 
     {:ok, socket}
+  end
+
+  @impl Phoenix.LiveView
+  # #996: a posting on the URL org's wallet's own topic. The band facts
+  # and the ledger's FIRST page re-read under the actor (the tenant
+  # boundary — never render from the notification payload): the mount's
+  # own reads, re-run. A fresh first-page read is cheap and correct over
+  # keyset cursors, and the "Load more" paging state resets with it.
+  def handle_info(%Ash.Notifier.Notification{resource: LedgerEntry}, socket) do
+    wallet = socket.assigns.wallet
+    {:ok, runway} = Billing.compute_runway(wallet)
+    page = ledger_page(wallet.id, socket.assigns.current_user)
+
+    {:noreply,
+     socket
+     |> assign(runway: runway, page: page, history_empty?: page.results == [])
+     |> stream(:entries, page.results, reset: true)}
   end
 
   # The auto-recharge card's assigns (#829 L3, extended by S5): the row

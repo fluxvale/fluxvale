@@ -207,6 +207,24 @@ defmodule FluxValeWeb.OrganizationLive.HomeTest do
     assert has_element?(view, "[data-testid='wallet-balance']", "$50.00")
   end
 
+  # #996 slice 4: the balance band is live on the wallet's own topic —
+  # a posting landing after mount (top-up, grant) moves the band
+  # without a reload.
+  test "a posting after mount moves the balance band without a reload", %{
+    conn: conn,
+    org: org
+  } do
+    # The fixture org has no JIT grant — the band starts at exactly zero.
+    {:ok, wallet} = Billing.ensure_wallet(org)
+
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}")
+    assert has_element?(view, "[data-testid='wallet-balance']", "$0.00")
+
+    {:ok, _grant} = Billing.grant_credits(wallet, 5_000)
+
+    assert has_element?(view, "[data-testid='wallet-balance']", "$50.00")
+  end
+
   # A destroy broadcast removes the row and swaps in the empty state —
   # the phantom-row bug the pre-S6 page had (hostile-339 F4).
   test "a destroy broadcast removes the row and shows the empty state", %{

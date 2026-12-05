@@ -7,12 +7,15 @@ defmodule FluxValeWeb.BillingLive.Index do
   newest-first, appended into the stream by "Load more" — cursors
   survive rows landing between pages, offset windows wouldn't.
 
-  "Top up wallet" opens the top-up wizard (#137). No live updates:
-  facts read at mount; the wizard's confirmation refreshes on its
-  own navigation. The band facts, the ledger history, and the
-  auto-recharge card (#829 L3 launch shape, S5 staged charge
-  presentation — gate-on only) render through BillingComponents —
-  shared with the org billing view (#276).
+  "Top up wallet" opens the top-up wizard (#137). The wallet's own
+  topic (`wallets:<wallet_id>`, #996) is subscribed at mount: a
+  posting that lands after mount — top-up webhook, grant, settle,
+  reversal — re-reads the runway facts and re-streams the ledger's
+  first page without a reload. The wizard's confirmation still
+  refreshes on its own navigation. The band facts, the ledger
+  history, and the auto-recharge card (#829 L3 launch shape, S5
+  staged charge presentation — gate-on only) render through
+  BillingComponents — shared with the org billing view (#276).
   """
 
   use FluxValeWeb, :live_view
@@ -22,6 +25,7 @@ defmodule FluxValeWeb.BillingLive.Index do
   alias FluxVale.Billing.LedgerEntry
   alias FluxVale.Billing.Topup
   alias FluxVale.Checks.ActorIsOrganizationOwner
+  alias FluxVale.Events
   alias FluxValeWeb.BillingComponents
 
   require Ash.Query
@@ -39,6 +43,12 @@ defmodule FluxValeWeb.BillingLive.Index do
         # source), the ledger read runs against the actor through the
         # wallet policies.
         {:ok, wallet} = Billing.ensure_wallet(org)
+
+        # #996: the wallet's topic goes up BEFORE the reads — the org
+        # topics' landed rationale. A posting committing inside the
+        # resolve-to-read window is otherwise invisible to both.
+        Phoenix.PubSub.subscribe(FluxVale.PubSub, Events.wallet_topic(wallet.id))
+
         {:ok, runway} = Billing.compute_runway(wallet)
 
         page = ledger_page(wallet.id, user)
@@ -65,6 +75,23 @@ defmodule FluxValeWeb.BillingLive.Index do
          |> put_flash(:error, "No organization found for this account.")
          |> push_navigate(to: ~p"/apps")}
     end
+  end
+
+  @impl Phoenix.LiveView
+  # #996: a posting on the wallet's own topic. The band facts and the
+  # ledger's FIRST page re-read under the actor (the tenant boundary —
+  # never render from the notification payload): the mount's own reads,
+  # re-run. A fresh first-page read is cheap and correct over keyset
+  # cursors, and the "Load more" paging state resets with it.
+  def handle_info(%Ash.Notifier.Notification{resource: LedgerEntry}, socket) do
+    wallet = socket.assigns.wallet
+    {:ok, runway} = Billing.compute_runway(wallet)
+    page = ledger_page(wallet.id, socket.assigns.current_user)
+
+    {:noreply,
+     socket
+     |> assign(runway: runway, page: page, history_empty?: page.results == [])
+     |> stream(:entries, page.results, reset: true)}
   end
 
   @impl Phoenix.LiveView

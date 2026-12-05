@@ -21,14 +21,22 @@ defmodule FluxVale.Billing.Operations.CreditWallet do
   defguard is_positive(amount) when is_integer(amount) and amount > 0
 
   def call(target, amount_cents, opts \\ []) when is_positive(amount_cents) do
-    with {:ok, wallet} <- ResolveWallet.call(target) do
-      PostEntry.call(
-        wallet,
-        :credit,
-        amount_cents,
-        Keyword.get(opts, :reason, @reason_default),
-        opts
-      )
+    with {:ok, wallet} <- ResolveWallet.call(target),
+         {:ok, entry, notifications} <-
+           PostEntry.call(
+             wallet,
+             :credit,
+             amount_cents,
+             Keyword.get(opts, :reason, @reason_default),
+             opts
+           ) do
+      # Bare call — no caller transaction: Ash's own create transaction
+      # committed inside PostEntry, so this is the post-commit emission
+      # point (#996). The ledger's topic carries the posting to every
+      # open wallet surface.
+      Ash.Notifier.notify(notifications)
+
+      {:ok, entry}
     end
   end
 end
