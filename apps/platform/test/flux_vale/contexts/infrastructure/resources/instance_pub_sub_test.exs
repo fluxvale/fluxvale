@@ -105,4 +105,47 @@ defmodule FluxVale.Infrastructure.InstancePubSubTest do
 
     refute_received %Ash.Notifier.Notification{}
   end
+
+  # #996 slice 3: the member toggles publish on the per-instance topic —
+  # the show page's generic clause re-reads on any instance notification,
+  # so these three lines are the whole fix. The setup instance is
+  # :pending with no namespace: set_exposure's cluster apply is
+  # conditional on cluster_managed? and update_env's row-only statuses
+  # reach no cluster, so no K8s stub is needed here.
+  test "set_always_on publishes on the instance topic", %{instance: instance, user: user} do
+    Phoenix.PubSub.subscribe(FluxVale.PubSub, "instances:#{instance.id}")
+
+    {:ok, updated} = Instance.set_always_on(instance, %{always_on: true}, actor: user)
+
+    assert_received %Ash.Notifier.Notification{data: notified, action: %{name: :set_always_on}}
+    assert notified.id == updated.id
+    assert notified.always_on == true
+  end
+
+  test "set_exposure publishes on the instance topic", %{instance: instance, user: user} do
+    Phoenix.PubSub.subscribe(FluxVale.PubSub, "instances:#{instance.id}")
+
+    {:ok, updated} = Instance.set_exposure(instance, %{exposure: :private}, actor: user)
+
+    assert_received %Ash.Notifier.Notification{data: notified, action: %{name: :set_exposure}}
+    assert notified.id == updated.id
+    assert notified.exposure == :private
+  end
+
+  test "update_env publishes on the instance topic", %{instance: instance, user: user} do
+    Phoenix.PubSub.subscribe(FluxVale.PubSub, "instances:#{instance.id}")
+
+    # :update_env has no code-interface define (the JSON:API route
+    # reaches the action directly) — the update_env behavior suite's
+    # invocation shape.
+    {:ok, _updated} =
+      instance
+      |> Ash.Changeset.for_update(:update_env, %{set: %{"KEY" => "value"}, remove: []},
+        actor: user
+      )
+      |> Ash.update()
+
+    assert_received %Ash.Notifier.Notification{data: notified, action: %{name: :update_env}}
+    assert notified.id == instance.id
+  end
 end
