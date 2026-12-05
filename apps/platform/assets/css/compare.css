@@ -1,0 +1,51 @@
+/* Comparison pages (#992, ADR-0044 Am. 3) — the /compare lane's
+ * display type block, scoped under .compare. Mirrors the per-lane
+ * pattern of blog.css/docs.css/catalog.css (mono eyebrow, Instrument
+ * Serif display headings). Layout rides Tailwind utilities, so this
+ * file carries type plus the one prose-fragment rule the FAQ answers
+ * need.
+ *
+ * The eyebrow drops the landing's amber dash: the reference page's
+ * eyebrow is a centered plain line (the dash breaks a centered hero),
+ * and the group caption rows in the feature table reuse the same
+ * plain register.
+ */
+
+.compare .eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--link);
+}
+
+.compare .display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(40px, 6vw, 64px);
+  letter-spacing: -0.01em;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+/* Section headings: the table's, the FAQ's, Ready-to-switch's. */
+.compare .display-h2 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(30px, 4vw, 44px);
+  letter-spacing: -0.01em;
+  line-height: 1.08;
+}
+
+/* The FAQ answers are compiled HTML fragments (mdex output), so they
+ * sit outside .md-body — the inline links need the prose link
+ * treatment stated here. */
+.compare .faq-answer a {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.compare .faq-answer a:hover {
+  text-decoration: none;
+}

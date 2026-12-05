@@ -8,6 +8,8 @@ defmodule FluxValeWeb.SitemapController do
   /docs/agents, one URL per section, one per page — bare locs, no
   lastmod (ADR-0044's deferred follow-up: evergreen pages have no
   honest lastmod, so the static slice's shape settles the semantics).
+  The comparison pages (#992) ride one URL per page with `<lastmod>` =
+  the page's `verified` date.
   The board's URLs left with the board (#980: retired, redirects
   answer the addresses). The document itself is built by
   `FluxValeWeb.SitemapXML` (why not HEEx: see that module — LiveView's
@@ -18,6 +20,7 @@ defmodule FluxValeWeb.SitemapController do
 
   alias FluxVale.Blog
   alias FluxVale.Catalog.App
+  alias FluxVale.Compare
   alias FluxVale.Docs
   alias FluxVale.Roadmap
   alias FluxValeWeb.SitemapXML
@@ -34,6 +37,9 @@ defmodule FluxValeWeb.SitemapController do
     # And for the roadmap file (#980): a freshly edited page's new
     # last_updated missed the sitemap the same way.
     Roadmap.maybe_hot_reload()
+    # And for the compare tree (#992): a freshly authored page missed
+    # the sitemap the same way.
+    Compare.maybe_hot_reload()
 
     apps =
       App
@@ -45,7 +51,13 @@ defmodule FluxValeWeb.SitemapController do
     |> put_resp_content_type("application/xml")
     |> send_resp(
       200,
-      SitemapXML.build(apps, Blog.published(), Docs.sections_with_pages(), Roadmap.last_updated())
+      SitemapXML.build(
+        apps,
+        Blog.published(),
+        Docs.sections_with_pages(),
+        Roadmap.last_updated(),
+        Compare.all_pages()
+      )
     )
   end
 end

@@ -193,6 +193,8 @@ msgstr ""
 msgid "Cost calculator"
 msgstr ""
 
+#: lib/flux_vale_web/components/compare_page_components.ex:178
+#: lib/flux_vale_web/controllers/compare_html/show.html.heex:45
 #: lib/flux_vale_web/controllers/page_html/home.html.heex:118
 #: lib/flux_vale_web/controllers/page_html/home.html.heex:365
 #: lib/flux_vale_web/controllers/pricing_html/show.html.heex:74
@@ -2071,6 +2073,7 @@ msgid "Next"
 msgstr ""
 
 #: lib/flux_vale_web/components/admin_resource.ex:195
+#: lib/flux_vale_web/components/compare_page_components.ex:97
 #, elixir-autogen, elixir-format
 msgid "No"
 msgstr ""
@@ -2126,6 +2129,7 @@ msgid "View"
 msgstr ""
 
 #: lib/flux_vale_web/components/admin_resource.ex:195
+#: lib/flux_vale_web/components/compare_page_components.ex:91
 #, elixir-autogen, elixir-format
 msgid "Yes"
 msgstr ""
@@ -2796,6 +2800,7 @@ msgstr ""
 
 #: lib/flux_vale_web/components/catalog_page_components.ex:742
 #: lib/flux_vale_web/components/catalog_page_content.ex:158
+#: lib/flux_vale_web/controllers/compare_html/show.html.heex:53
 #: lib/flux_vale_web/controllers/page_html/home.html.heex:124
 #: lib/flux_vale_web/controllers/page_html/home.html.heex:452
 #, elixir-autogen, elixir-format
@@ -2854,6 +2859,7 @@ msgid "Free HTTPS, your own domain"
 msgstr ""
 
 #: lib/flux_vale_web/components/catalog_page_components.ex:537
+#: lib/flux_vale_web/controllers/compare_html/show.html.heex:102
 #, elixir-autogen, elixir-format
 msgid "Frequently asked questions"
 msgstr ""
@@ -4205,4 +4211,99 @@ msgstr ""
 #: lib/flux_vale_web/controllers/feedback_redirect_controller.ex:41
 #, elixir-autogen, elixir-format
 msgid "This feedback board has closed. Feedback now lives on"
+msgstr ""
+
+#: lib/flux_vale_web/controllers/compare_controller.ex:160
+#: lib/flux_vale_web/controllers/compare_html.ex:21
+#, elixir-autogen, elixir-format
+msgid "%{left} vs %{right}"
+msgstr ""
+
+#: lib/flux_vale_web/controllers/compare_html/show.html.heex:28
+#, elixir-autogen, elixir-format
+msgid "%{left} vs. %{right}"
+msgstr ""
+
+#: lib/flux_vale_web/controllers/compare_html/show.html.heex:141
+#, elixir-autogen, elixir-format
+msgid "Also compare"
+msgstr ""
+
+#: lib/flux_vale_web/controllers/compare_html/index.html.heex:15
+#, elixir-autogen, elixir-format
+msgid "App comparisons"
+msgstr ""
+
+#: lib/flux_vale_web/controllers/compare_html/index.html.heex:11
+#: lib/flux_vale_web/controllers/compare_html/show.html.heex:17
+#, elixir-autogen, elixir-format
+msgid "Comparisons"
+msgstr ""
+
+#: lib/flux_vale_web/components/compare_page_components.ex:43
+#, elixir-autogen, elixir-format
+msgid "Feature"
+msgstr ""
+
+#: lib/flux_vale_web/components/compare_page_components.ex:34
+#: lib/flux_vale_web/controllers/compare_html/show.html.heex:60
+#, elixir-autogen, elixir-format
+msgid "Feature comparison"
+msgstr ""
+
+#: lib/flux_vale_web/components/compare_page_components.ex:46
+#, elixir-autogen, elixir-format
+msgid "FluxVale"
+msgstr ""
+
+#: lib/flux_vale_web/controllers/compare_html/index.html.heex:9
+#: lib/flux_vale_web/controllers/compare_html/show.html.heex:15
+#, elixir-autogen, elixir-format
+msgid "Home"
+msgstr ""
+
+#: lib/flux_vale_web/controllers/compare_html/index.html.heex:16
+#, elixir-autogen, elixir-format
+msgid "How FluxVale compares"
+msgstr ""
+
+#: lib/flux_vale_web/controllers/compare_html/index.html.heex:38
+#: lib/flux_vale_web/controllers/compare_html/show.html.heex:74
+#, elixir-autogen, elixir-format
+msgid "Last verified %{month}."
+msgstr ""
+
+#: lib/flux_vale_web/controllers/compare_controller.ex:165
+#, elixir-autogen, elixir-format
+msgid "Managed hosting for open-source apps, compared"
+msgstr ""
+
+#: lib/flux_vale_web/controllers/compare_html/show.html.heex:126
+#, elixir-autogen, elixir-format
+msgid "Read more"
+msgstr ""
+
+#: lib/flux_vale_web/controllers/compare_html/show.html.heex:111
+#, elixir-autogen, elixir-format
+msgid "Ready to switch?"
+msgstr ""
+
+#: lib/flux_vale_web/controllers/compare_html/show.html.heex:155
+#, elixir-autogen, elixir-format
+msgid "Run your apps on FluxVale."
+msgstr ""
+
+#: lib/flux_vale_web/controllers/compare_html/show.html.heex:75
+#, elixir-autogen, elixir-format
+msgid "Spot something out of date?"
+msgstr ""
+
+#: lib/flux_vale_web/controllers/compare_html.ex:34
+#, elixir-autogen, elixir-format
+msgid "vs %{name}"
+msgstr ""
+
+#: lib/flux_vale_web/controllers/compare_html/show.html.heex:83
+#, elixir-autogen, elixir-format
+msgid "Let us know."
 msgstr ""

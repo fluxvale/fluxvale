@@ -1,0 +1,170 @@
+<%!-- The comparison page (#992, ADR-0044 Am. 3), built after the
+Umami reference, top to bottom: the visible crumb, the centered hero
+(eyebrow pair / thesis H1 / summary / button pair), the feature
+comparison table with its verified line, the prose sections, the FAQ
+accordion, the further-reading cards, the Also-compare pills, and the
+full-width closing band. The reference captures are the visual
+authority; the written spec is the section order. --%>
+<Layouts.public flash={@flash} current_user={@current_user} return_to={@return_to}>
+  <div class="compare">
+    <div class="mx-auto w-full max-w-3xl px-6">
+      <%!-- 1. The visible crumb — the docs-crumb idiom; grounds the
+      BreadcrumbList below. The pair is the current page, so it is
+      text, not a link. --%>
+      <p class="docs-crumb pt-6" data-testid="compare-crumb">
+        <a href={~p"/"}>{gettext("Home")}</a>
+        <span aria-hidden="true">/</span>
+        <a href={~p"/compare"}>{gettext("Comparisons")}</a>
+        <span aria-hidden="true">/</span>
+        <span>{pair_label(@page)}</span>
+      </p>
+
+      <%!-- 2. The centered hero: the pair on the eyebrow, the thesis
+      as the H1 (the pair is NOT the H1 — the reference's shape), the
+      muted summary, the landing's own button pair. The Get started
+      click is measurable from day one (the launch pass's event). --%>
+      <section class="pt-16 pb-16 text-center sm:pt-20 sm:pb-20" data-testid="compare-hero">
+        <p class="eyebrow justify-center">
+          {gettext("%{left} vs. %{right}",
+            left: @page.left_name,
+            right: @page.right_name
+          )}
+        </p>
+        <h1 class="display mt-6">{@thesis}</h1>
+        <p class="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-ink-muted">
+          {@page.description}
+        </p>
+
+        <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <.button
+            href="/sign-in"
+            size="lg"
+            data-testid="hero-get-started"
+            data-umami-event="compare get started clicked"
+          >
+            {gettext("Get started")}
+          </.button>
+          <.button
+            variant="secondary"
+            size="lg"
+            href="/catalog"
+            data-testid="hero-browse-catalog"
+          >
+            {gettext("Browse the catalog")}
+          </.button>
+        </div>
+      </section>
+
+      <%!-- 3. The feature comparison, over the table component. --%>
+      <section class="pb-4" data-testid="compare-table-section">
+        <h2 class="display-h2 text-center">{gettext("Feature comparison")}</h2>
+        <div class="mt-10">
+          <ComparePageComponents.feature_table
+            groups={@page.feature_table}
+            right_name={@page.right_name}
+            right_slug={@page.slug}
+          />
+        </div>
+
+        <%!-- 4. The verified line: centered, small, the last words the
+        feedback seam (GitHub Discussions, one seam for every surface).
+        The date format rides Compare.verified_month — the same
+        formatter the .md shaper uses, so page and markdown agree. --%>
+        <p class="mt-6 text-center text-sm text-ink-muted" data-testid="compare-verified">
+          {gettext("Last verified %{month}.", month: Compare.verified_month(@page))}
+          {gettext("Spot something out of date?")}
+          <a
+            href={FluxValeWeb.Discussions.url()}
+            target="_blank"
+            rel="noopener"
+            class="font-medium text-link underline underline-offset-2 hover:no-underline"
+            data-testid="compare-let-us-know"
+          >
+            {gettext("Let us know.")}
+          </a>
+        </p>
+      </section>
+
+      <%!-- 5. The prose sections (body_html, rendered once by the
+      loader): the docs-prose measure, left-aligned H2s, the bold
+      lead-ins riding the markdown's strong. --%>
+      <section class="py-14 sm:py-16" data-testid="compare-prose">
+        <div class="md-body mx-auto">
+          {raw(@page.body_html)}
+        </div>
+      </section>
+
+      <%!-- 6. The FAQ: the template renders the section heading (the
+      loader split the body's own H2 away), over the accordion of the
+      page's faq items. The whole set stays in the DOM closed —
+      crawlable, and the FAQPage JSON-LD below mirrors these items. --%>
+      <section class="py-14 sm:py-16" data-testid="compare-faq-section">
+        <h2 class="display-h2 text-center">{gettext("Frequently asked questions")}</h2>
+        <div class="mt-10 divide-y divide-line rounded-panel border border-line bg-panel text-left">
+          <ComparePageComponents.faq_row :for={item <- @page.faq} item={item} />
+        </div>
+      </section>
+
+      <%!-- 7. Ready to switch? — two cards from further_reading
+      (lint-pinned at exactly two, internal paths only). --%>
+      <section class="py-14 sm:py-16" data-testid="compare-further-section">
+        <h2 class="display-h2 text-center">{gettext("Ready to switch?")}</h2>
+        <div class="mt-10 grid gap-4 sm:grid-cols-2">
+          <div
+            :for={card <- @page.further_reading}
+            class="rounded-panel border border-line bg-panel p-6"
+            data-testid={"further-#{String.trim_leading(card["href"], "/")}"}
+          >
+            <h3 class="text-base font-semibold text-ink">{card["title"]}</h3>
+            <p class="mt-2 text-sm leading-relaxed text-ink-muted">
+              {card["description"]}
+            </p>
+            <.link
+              navigate={card["href"]}
+              class="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-link hover:underline"
+            >
+              {gettext("Read more")}
+              <.icon name="hero-arrow-right" class="size-4" />
+            </.link>
+          </div>
+        </div>
+      </section>
+
+      <%!-- 8. Also compare: pill links to the other comparison pages
+      (while the lane is young, the pills link this index — the
+      loader-derived rule in CompareHTML.pill_links/2). --%>
+      <section
+        :if={pill_links(@page, @pages) != []}
+        class="py-14 sm:py-16"
+        data-testid="compare-pills-section"
+      >
+        <h2 class="text-center text-base font-semibold text-ink">{gettext("Also compare")}</h2>
+        <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <ComparePageComponents.link_pill
+            :for={{label, href} <- pill_links(@page, @pages)}
+            href={href}
+          >
+            {label}
+          </ComparePageComponents.link_pill>
+        </div>
+      </section>
+    </div>
+
+    <%!-- 9. The closing band: full-width surface, the display line
+    beside the same measurable Get started button. --%>
+    <ComparePageComponents.closing_band heading={gettext("Run your apps on FluxVale.")} />
+  </div>
+
+  <%!-- Structured data for crawlers: the FAQPage over the exact items
+  the accordion renders, and the BreadcrumbList over the visible
+  crumb — both built in the controller with Jason's :html_safe mode,
+  so raw/1 cannot break out of the script block. HEEx does not
+  interpolate curly expressions inside script bodies —
+  percent-bracket it is. --%>
+  <script type="application/ld+json" id="ld-json-compare-faq">
+    <%= raw(@faq_json_ld) %>
+  </script>
+  <script type="application/ld+json" id="ld-json-compare-breadcrumb">
+    <%= raw(@breadcrumb_json_ld) %>
+  </script>
+</Layouts.public>

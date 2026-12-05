@@ -141,6 +141,24 @@ defmodule FluxValeWeb.SitemapControllerTest do
     assert xml =~ "<loc>https://fluxvale.com/roadmap</loc><lastmod>#{lastmod}</lastmod>"
   end
 
+  # #992: the comparison index joins the static slice and every page
+  # carries its `verified` date as the lastmod — an honest lastmod,
+  # the roadmap's precedent.
+  test "the compare index is static and pages carry their verified lastmod (#992)", %{
+    conn: conn
+  } do
+    xml = response(get(conn, ~p"/sitemap.xml"), 200)
+
+    assert xml =~ "<loc>https://fluxvale.com/compare</loc>"
+
+    for page <- FluxVale.Compare.all_pages() do
+      lastmod = Date.to_iso8601(page.verified)
+
+      assert xml =~
+               "<loc>https://fluxvale.com/compare/#{page.slug}</loc><lastmod>#{lastmod}</lastmod>"
+    end
+  end
+
   # #962: the whole-surface contract — the served urlset equals the
   # expected set exactly, both directions. The static list is
   # duplicated deliberately: the duplication IS the drift check — a
@@ -158,6 +176,7 @@ defmodule FluxValeWeb.SitemapControllerTest do
     static_paths = [
       "/",
       "/catalog",
+      "/compare",
       "/pricing",
       "/blog",
       "/roadmap",
@@ -173,13 +192,18 @@ defmodule FluxValeWeb.SitemapControllerTest do
           ["/docs/#{section.key}" | Enum.map(pages, &"/docs/#{section.key}/#{&1.slug}")]
         end)
 
+    # #992: one URL per comparison page, loader-derived like the docs
+    # rows above.
+    compare_paths =
+      Enum.map(FluxVale.Compare.all_pages(), &"/compare/#{&1.slug}")
+
     fixture_paths = [
       "/catalog/#{app.slug}",
       # The setup's published fixture post; the draft must not serve.
       "/blog/sitemap-post"
     ]
 
-    paths = static_paths ++ docs_paths ++ fixture_paths
+    paths = static_paths ++ docs_paths ++ compare_paths ++ fixture_paths
     urls = Enum.map(paths, &(origin <> &1))
     expected = MapSet.new(urls)
 

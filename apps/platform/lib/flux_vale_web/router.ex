@@ -291,6 +291,14 @@ defmodule FluxValeWeb.Router do
     get("/catalog", CatalogController, :index)
     get("/catalog/:slug", CatalogController, :show)
 
+    # #992 (ADR-0044 Am. 3): the comparison pages — the public vehicle
+    # for the boot-compiled compare lane. The :slug segment may end in
+    # .md (dots are legal in a segment): the controller serves the
+    # page-shaped markdown there, the docs' arm. Unknown slugs 404 as
+    # real unknowns, the catalog's rule.
+    get("/compare", CompareController, :index)
+    get("/compare/:slug", CompareController, :show)
+
     # #396: the published pricing — the cost-truth surface, public and
     # anonymous-OK like the catalog above.
     get("/pricing", PricingController, :show)

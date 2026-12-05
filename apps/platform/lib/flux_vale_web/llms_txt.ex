@@ -24,10 +24,12 @@ defmodule FluxValeWeb.LlmsTxt do
 
   alias FluxVale.Blog
   alias FluxVale.Catalog.App
+  alias FluxVale.Compare
   alias FluxVale.Docs
   alias FluxValeWeb.AgentPrompt
   alias FluxValeWeb.BlogController
   alias FluxValeWeb.CatalogController
+  alias FluxValeWeb.CompareController
   alias FluxValeWeb.PolicyController
   alias FluxValeWeb.PricingController
   alias FluxValeWeb.Seo
@@ -45,6 +47,7 @@ defmodule FluxValeWeb.LlmsTxt do
           setup_section(),
           product_section(origin),
           catalog_section(origin),
+          comparisons_section(origin),
           docs_section(origin),
           api_section(origin),
           policies_section(origin),
@@ -101,6 +104,31 @@ defmodule FluxValeWeb.LlmsTxt do
 
       "## Catalog\n\n" <> Enum.join([index | app_lines], "\n")
     end
+  end
+
+  # The lane's index line rides the controller's own meta description
+  # (#992: description/0 is the pattern every public controller
+  # carries, read here), then every page at its .md URL (the docs
+  # lane's rule: agents get the raw markdown). The link text is the
+  # page's title, the summary its description. An empty compare tree
+  # drops the section, the same shape as the docs arm.
+  defp comparisons_section(origin) do
+    pages = Compare.all_pages()
+
+    if pages == [] do
+      nil
+    else
+      lines = [
+        link_line("Compare", "#{origin}/compare", CompareController.description())
+        | Enum.map(pages, fn page -> compare_page_line(origin, page) end)
+      ]
+
+      "## Comparisons\n\n" <> Enum.join(lines, "\n")
+    end
+  end
+
+  defp compare_page_line(origin, page) do
+    link_line(page.title, "#{origin}/compare/#{page.slug}.md", page.description)
   end
 
   # Every page at its .md URL (DocsController serves the source there),

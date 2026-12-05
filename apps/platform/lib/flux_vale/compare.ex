@@ -9,6 +9,7 @@ defmodule FluxVale.Compare do
 
   alias FluxVale.Compare.Loader
   alias FluxVale.Compare.Page
+  alias FluxVale.Markdown
 
   @doc "Every loaded comparison page, slug order."
   @spec all_pages() :: [Page.t()]
@@ -33,4 +34,80 @@ defmodule FluxVale.Compare do
       :ok
     end
   end
+
+  @doc """
+  One page's markdown as served at `/compare/<slug>.md` — the whole
+  page as agents read it (Umami's own `.md` shape): the `#` title,
+  the `> ` description blockquote, the verified line, the sources, the
+  feature table as real markdown tables (`###` group heading per
+  group, the `Feature | FluxVale | <competitor>` header, `Yes`/`No`
+  for the boolean cells), then the body verbatim — FAQ section
+  included, the way the HTML page renders it end to end.
+
+  The single shaper for the `.md` route; llms.txt links the page
+  there, so the raw markdown cannot drift from what the page renders.
+  """
+  @spec markdown(Page.t()) :: String.t()
+  def markdown(%Page{} = page) do
+    # The source passed lint and parse at load — the body cannot fail
+    # to parse here.
+    {:ok, _attrs, body} = Markdown.parse_file(page.source_path)
+
+    header = [
+      "# #{page.title}\n\n",
+      "> #{page.description}\n\n",
+      "Feature table last verified: #{verified_month(page)}\n\n",
+      sources_markdown(page),
+      "\n",
+      tables_markdown(page)
+    ]
+
+    IO.iodata_to_binary([header, String.trim_trailing(body), "\n"])
+  end
+
+  @doc """
+  The page's `verified` date as "Month YYYY" ("December 2026") — the
+  one formatter for the verified line: the templates' visible line and
+  the markdown shaper's cannot drift.
+  """
+  @spec verified_month(Page.t()) :: String.t()
+  def verified_month(%Page{verified: date}), do: Calendar.strftime(date, "%B %Y")
+
+  # The sources as a `- label: url` list, one per line, then a blank
+  # line before the tables.
+  defp sources_markdown(%Page{sources: sources}) do
+    lines =
+      Enum.map(sources, fn source ->
+        "- #{source["label"]}: #{source["url"]}\n"
+      end)
+
+    [lines, "\n"]
+  end
+
+  # One `###` group heading + a real markdown table per group — the
+  # frontmatter data rendered back to the markdown the HTML page
+  # renders visually. Cell mapping: `true` is "Yes", `false` is "No",
+  # a string rides verbatim (the lint caps it at 60 characters). The
+  # right column key is the slug (the lint pins slug = pair.right
+  # slugified, so the row keys and the slug cannot disagree).
+  defp tables_markdown(%Page{} = page) do
+    Enum.map_intersperse(page.feature_table, "\n", fn group ->
+      rows =
+        Enum.map(group["rows"], fn row ->
+          "| #{row["feature"]} | #{cell(row["fluxvale"])} | #{cell(row[page.slug])} |\n"
+        end)
+
+      [
+        "### #{group["name"]}\n\n",
+        "| Feature | FluxVale | #{page.right_name} |\n",
+        "| --- | --- | --- |\n",
+        rows,
+        "\n"
+      ]
+    end)
+  end
+
+  defp cell(true), do: "Yes"
+  defp cell(false), do: "No"
+  defp cell(value) when is_binary(value), do: value
 end
