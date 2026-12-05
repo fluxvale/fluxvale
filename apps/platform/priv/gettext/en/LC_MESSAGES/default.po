@@ -3091,13 +3091,13 @@ msgstr ""
 msgid "Apply failed: %{error}"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/storage_requests.ex:1350
+#: lib/flux_vale_web/live/admin_live/storage_requests.ex:1352
 #, elixir-autogen, elixir-format
 msgid "Apply the approved growth"
 msgstr ""
 
 #: lib/flux_vale_web/live/admin_live/storage_requests.ex:1313
-#: lib/flux_vale_web/live/admin_live/storage_requests.ex:1332
+#: lib/flux_vale_web/live/admin_live/storage_requests.ex:1334
 #, elixir-autogen, elixir-format
 msgid "Approve and apply"
 msgstr ""
@@ -3107,7 +3107,7 @@ msgstr ""
 msgid "Approved"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/storage_requests.ex:1329
+#: lib/flux_vale_web/live/admin_live/storage_requests.ex:1331
 #, elixir-autogen, elixir-format
 msgid "Approving..."
 msgstr ""
@@ -3152,7 +3152,7 @@ msgstr ""
 msgid "Feedback is required — it goes to the customer verbatim."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/storage_requests.ex:1380
+#: lib/flux_vale_web/live/admin_live/storage_requests.ex:1382
 #, elixir-autogen, elixir-format
 msgid "Feedback shown to the customer"
 msgstr ""
@@ -3263,12 +3263,12 @@ msgstr ""
 msgid "Requests above the self-service boundary. Order and attach the capacity first, then approve; the volume grows online and the decision stands even when the patch has to be retried."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/storage_requests.ex:1368
+#: lib/flux_vale_web/live/admin_live/storage_requests.ex:1370
 #, elixir-autogen, elixir-format
 msgid "Retry apply"
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/storage_requests.ex:1365
+#: lib/flux_vale_web/live/admin_live/storage_requests.ex:1367
 #, elixir-autogen, elixir-format
 msgid "Retrying..."
 msgstr ""
@@ -3315,7 +3315,7 @@ msgstr ""
 msgid "The decision is recorded, but the volume patch failed: %{error}. Retry apply below."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/storage_requests.ex:1359
+#: lib/flux_vale_web/live/admin_live/storage_requests.ex:1361
 #, elixir-autogen, elixir-format
 msgid "The decision is recorded; the volume patch has not run yet."
 msgstr ""
@@ -3330,17 +3330,12 @@ msgstr ""
 msgid "The instance is %{status}; storage can't be approved in that state."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/storage_requests.ex:1322
-#, elixir-autogen, elixir-format
-msgid "The instance keeps running; a restart may be needed to see the new space."
-msgstr ""
-
 #: lib/flux_vale_web/live/admin_live/storage_requests.ex:647
 #, elixir-autogen, elixir-format
 msgid "The instance no longer exists. Reject this request with feedback."
 msgstr ""
 
-#: lib/flux_vale_web/live/admin_live/storage_requests.ex:1356
+#: lib/flux_vale_web/live/admin_live/storage_requests.ex:1358
 #, elixir-autogen, elixir-format
 msgid "The last apply failed: %{error}"
 msgstr ""
@@ -4311,4 +4306,9 @@ msgstr ""
 #: lib/flux_vale_web/components/layouts.ex:225
 #, elixir-autogen, elixir-format
 msgid "Compare"
+msgstr ""
+
+#: lib/flux_vale_web/live/admin_live/storage_requests.ex:1322
+#, elixir-autogen, elixir-format, fuzzy
+msgid "The instance keeps running, a restart may be needed to see the new space. Use the Restart action on the instance's page."
 msgstr ""

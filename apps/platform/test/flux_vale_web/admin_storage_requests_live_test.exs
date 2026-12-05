@@ -539,7 +539,7 @@ defmodule FluxValeWeb.AdminStorageRequestsLiveTest do
 
       assert text_of(view, "[data-testid='admin-storage-request-wallet']") == "Wallet funded"
       assert text_of(view, "[data-testid='admin-storage-request-preview']") =~ "/mo"
-      assert render(view) =~ "The instance keeps running; a restart may be needed"
+      assert render(view) =~ "The instance keeps running, a restart may be needed"
 
       # The reject form states the member-visible contract.
       assert render(view) =~ "This goes to the customer verbatim."

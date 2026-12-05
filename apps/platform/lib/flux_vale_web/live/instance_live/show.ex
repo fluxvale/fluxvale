@@ -90,7 +90,11 @@ defmodule FluxValeWeb.InstanceLive.Show do
             open_resize_on_stop: false,
             resize_seed: nil,
             resize_no_op: false,
-            resize_form: to_form(%{})
+            resize_form: to_form(%{}),
+            # #998: the restart confirm lives in the action area (the
+            # resize-panel idiom). refresh/2 and the cancel close it,
+            # broadcast re-reads keep an open confirm alone.
+            restart_confirm: false
           )
           # #273 §4.2: the exposure card's reachability copy reads the
           # pairing (route), the org's gateway, and the org's slug (the
@@ -173,6 +177,45 @@ defmodule FluxValeWeb.InstanceLive.Show do
                       panel_open={@resize_open}
                     />
                   </div>
+
+                  <%!-- #998: the restart confirm, the resize-panel idiom:
+                  an in-page panel in the action area carrying the one
+                  honest paragraph (a pod swap, seconds of
+                  unavailability, nothing lost or charged). refresh/2
+                  closes it, broadcast re-reads keep an open confirm
+                  alone, so a reconciler heartbeat cannot wipe it. --%>
+                  <div
+                    :if={@restart_confirm}
+                    class="mt-2 w-80 space-y-3 rounded-panel border border-line-strong bg-panel px-4 py-3 text-left shadow-sm"
+                    data-testid="restart-confirm-panel"
+                  >
+                    <p class="text-sm text-ink">
+                      Restarting replaces the app's pod. It is unavailable for a few seconds,
+                      then comes back on the same address with its current settings. Nothing
+                      is lost and nothing is charged.
+                    </p>
+                    <div class="flex flex-wrap justify-end gap-2">
+                      <.button
+                        size="sm"
+                        type="button"
+                        phx-click="restart-confirm"
+                        phx-disable-with="Restarting…"
+                        data-testid="restart-confirm"
+                      >
+                        Restart
+                      </.button>
+                      <.button
+                        size="sm"
+                        variant="ghost"
+                        type="button"
+                        phx-click="restart-cancel"
+                        data-testid="restart-cancel"
+                      >
+                        Cancel
+                      </.button>
+                    </div>
+                  </div>
+
                   <%!-- #493: the guided stop→resize start — the button
                   stops now; the panel opens when the row lands :stopped
                   (open_resize_on_stop). --%>
@@ -350,6 +393,18 @@ defmodule FluxValeWeb.InstanceLive.Show do
                     {Calendar.strftime(@instance.created_at, "%b %d, %Y %H:%M UTC")}
                   </span>
                 </div>
+                <%!-- #998: the restart's durable outcome, the applied
+                line's style. No status-card motion exists and none is
+                faked: the row stays running through a restart (the
+                reconciler's no-op stance), the page's truth is this
+                line plus the flash. --%>
+                <p
+                  :if={@instance.restarted_at}
+                  class="text-xs text-ink-subtle"
+                  data-testid="restarted-at"
+                >
+                  Restarted {Calendar.strftime(@instance.restarted_at, "%b %d, %Y %H:%M UTC")}
+                </p>
               </div>
             </.card>
           </div>
@@ -688,7 +743,8 @@ defmodule FluxValeWeb.InstanceLive.Show do
                 Public addresses serve on the public internet (you add one proxied
                 Cloudflare record); private ones serve only on your tailnet. Until then the
                 address is recorded here and serves nothing yet. When an address serves,
-                the app is told it, and a running app restarts to pick it up.
+                the app is told it, and a running app restarts to pick it up. Use Restart
+                in the header to roll the app on demand.
               </p>
 
               <p
@@ -1317,6 +1373,18 @@ defmodule FluxValeWeb.InstanceLive.Show do
       Stop
     </.button>
 
+    <%!-- #998: the restart verb, running only (the action's guard
+    matches). The confirm opens in the header's action area. --%>
+    <.button
+      :if={@instance.status == :running}
+      variant="ghost"
+      size="sm"
+      phx-click="restart"
+      data-testid="restart-button"
+    >
+      Restart
+    </.button>
+
     <%!-- #493: the resize entry — stopped opens the panel directly;
     running (or #776's no_capacity) must stop first (the guided
     stop→resize start). No entry from the states that can't reach
@@ -1608,7 +1676,9 @@ defmodule FluxValeWeb.InstanceLive.Show do
         >
           Adding the space hit a snag — we're retrying.
         </p>
-        <p class="text-xs text-ink-subtle">A restart may be needed to see it.</p>
+        <p class="text-xs text-ink-subtle">
+          A restart may be needed. Use Restart in the header to see it.
+        </p>
       <% end %>
 
       <p class="text-xs text-ink-subtle" data-testid="storage-request-submitted">
@@ -1671,7 +1741,9 @@ defmodule FluxValeWeb.InstanceLive.Show do
         Applied {Calendar.strftime(@request.applied_at, "%b %d, %Y %H:%M UTC")}
       </p>
 
-      <p class="text-xs text-ink-subtle">A restart may be needed to see the new space.</p>
+      <p class="text-xs text-ink-subtle">
+        A restart may be needed. Use Restart in the header to see the new space.
+      </p>
     </div>
     """
   end
@@ -2133,6 +2205,49 @@ defmodule FluxValeWeb.InstanceLive.Show do
   # "start"), the action identical.
   def handle_event("wake", _params, socket) do
     handle_lifecycle(socket, &Instance.start/2)
+  end
+
+  # #998: the restart verb. The click flips the confirm open, the
+  # confirm fires the action, the cancel closes the panel.
+  def handle_event("restart", _params, socket) do
+    {:noreply, assign(socket, :restart_confirm, true)}
+  end
+
+  # The action has no code interface yet (the resource's code_interface
+  # block is outside this slice's files), so the generic Ash seam drives
+  # it, the onboarding_live stance.
+  #
+  # Non-bang + case, the deploy handler's stance: an in-flight second
+  # click (or any stale-view event) hits the action's guards and is
+  # flashed, never a crash. The panel closes either way and the next
+  # render's buttons match the true state. The success arm's refresh
+  # closes the panel and re-reads the row with its fresh restarted_at.
+  def handle_event("restart-confirm", _params, socket) do
+    result =
+      socket.assigns.instance
+      |> Ash.Changeset.for_update(:restart, %{}, actor: socket.assigns.current_user)
+      |> Ash.update()
+
+    case result do
+      {:ok, _restarted} ->
+        {:noreply,
+         socket
+         |> put_flash(
+           :info,
+           "Restarting. The app is unavailable for a few seconds, then back on the same address."
+         )
+         |> refresh(socket.assigns.instance.id)}
+
+      {:error, _error} ->
+        {:noreply,
+         socket
+         |> assign(:restart_confirm, false)
+         |> put_flash(:error, "Couldn't restart the app. Try again.")}
+    end
+  end
+
+  def handle_event("restart-cancel", _params, socket) do
+    {:noreply, assign(socket, :restart_confirm, false)}
   end
 
   # #203/#261 (ADR-0036 Am. 2): the always-on opt-out — no premium
@@ -3484,6 +3599,10 @@ defmodule FluxValeWeb.InstanceLive.Show do
         socket =
           socket
           |> reset_resize_panel()
+          # #998: the restart confirm rides the same discipline, refresh
+          # closes it. The broadcast re-read (assign_instance) keeps an
+          # open confirm alone, so a reconciler heartbeat cannot wipe it.
+          |> assign(restart_confirm: false)
           |> assign(
             open_resize_on_stop:
               socket.assigns.open_resize_on_stop and instance.status == :stopped
