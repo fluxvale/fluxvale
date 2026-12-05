@@ -381,8 +381,11 @@ defmodule FluxVale.Infrastructure.Instance.RestartTest do
           assert :ok = FluxVale.Infrastructure.restart_instance(instance)
         end)
 
-      # The nil actor renders as an empty value after `actor=`, pinned.
-      assert log =~ "instance restarted instance=#{instance.id} actor="
+      # The nil actor renders as the empty string after `actor=`
+      # (Elixir interpolates nil as an empty string, verified in the
+      # round-3 delta exchange), pinned through the line's newline, so
+      # no value can hide after it.
+      assert log =~ "instance restarted instance=#{instance.id} actor=\n"
     end
   end
 
