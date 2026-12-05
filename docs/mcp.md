@@ -238,6 +238,10 @@ the enforcement, so mint the union):
 
 ## Tool-surface changelog
 
+### 2026-12-05 — the instances_restart tool (#1016)
+
+- The tool catalog grows to twenty-seven: `instances_restart` rolls a running app in place (one pod at a time within the existing quota, a few seconds of unavailability, nothing charged, refused unless the instance is running). It rides `instances:write` and the existing lifecycle seam with no elicitation gate, restart being stop-class. Catalog count 26 → 27.
+
 ### 2026-11-29 — the custom_domain verdict reads both planes (#935)
 
 - `live` is two-plane: an address under the domain serves when a public instance's custom address answers on the public internet or an attached private instance's answers on the tailnet — the custom-domains guide's rule, so the field no longer says "not serving" for a domain whose public addresses answer (#935's gap).
