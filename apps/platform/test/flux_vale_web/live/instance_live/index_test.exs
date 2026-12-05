@@ -10,10 +10,15 @@ defmodule FluxValeWeb.InstanceLive.IndexTest do
   import FluxVale.TestSupport.NoK8sLeaks
   import Phoenix.LiveViewTest
 
+  alias FluxVale.Accounts
+  alias FluxVale.Accounts.Membership
+  alias FluxVale.Events
   alias FluxVale.Infrastructure.Instance
   alias FluxVale.Infrastructure.Operations.InstanceK8s
   alias FluxVale.TestSupport.InstanceFixtures
   alias FluxVale.TestSupport.SessionHelpers
+
+  require Ash.Query
 
   setup %{conn: conn} do
     {user, conn} = SessionHelpers.user_with_session(conn)
@@ -41,9 +46,9 @@ defmodule FluxValeWeb.InstanceLive.IndexTest do
   end
 
   test "the empty state renders when there are none", %{conn: conn} do
-    {:ok, _view, html} = live(conn, ~p"/instances")
+    {:ok, view, _html} = live(conn, ~p"/instances")
 
-    assert html =~ "No instances yet"
+    assert has_element?(view, "[data-testid='instances-empty']")
   end
 
   # The chrome's active-nav mechanism, end to end: NavSection's on_mount
@@ -134,14 +139,17 @@ defmodule FluxValeWeb.InstanceLive.IndexTest do
 
     # The exact interleaving the re-read exists for: an update_status
     # notification for a row teardown already deleted. The destroy
-    # clause handles the page exit; this arm must not raise.
+    # clause handles the page exit; this arm must not raise. Sent
+    # straight to the view — the destroy clause's unsubscribe-on-destroy
+    # makes a real dispatch racy, and the handler is what this pin
+    # owns.
     notification = %Ash.Notifier.Notification{
       resource: Instance,
       action: %{name: :update_status},
       data: instance
     }
 
-    Phoenix.PubSub.broadcast(FluxVale.PubSub, "instances:#{instance.id}", notification)
+    send(view.pid, notification)
 
     refute has_element?(view, "#instances-#{instance.id}")
   end
@@ -154,10 +162,8 @@ defmodule FluxValeWeb.InstanceLive.IndexTest do
     # notification is the delete path's own broadcast.
     Instance.delete(instance.id, actor: user)
 
-    html = render(view)
-
     refute has_element?(view, "#instances-#{instance.id}")
-    assert html =~ "No instances yet"
+    assert has_element?(view, "[data-testid='instances-empty']")
   end
 
   # #179: a failed deploy's row shows the friendly failure copy — the
@@ -270,5 +276,208 @@ defmodule FluxValeWeb.InstanceLive.IndexTest do
 
     refute has_element?(view, "#instances-#{deploying.id}")
     assert has_element?(view, "#instances-#{settled.id}", "Running")
+  end
+
+  # #996: the create the API route runs reaches an already-open index.
+  # No session held the new row's per-instance topic — the org's
+  # collection topic carries the create, the re-read under the actor
+  # joins the stream, and the empty state flips.
+  test "an instance created after mount appears without a reload", %{
+    conn: conn,
+    user: user,
+    version: version
+  } do
+    {:ok, view, _html} = live(conn, ~p"/instances")
+    assert has_element?(view, "[data-testid='instances-empty']")
+
+    # The exact action POST /api/v1/instances runs.
+    instance = InstanceFixtures.instance!(version, user)
+
+    # No remount: the broadcast re-streams the row, the count follows.
+    assert has_element?(view, "#instances-#{instance.id}", instance.name)
+    refute has_element?(view, "[data-testid='instances-empty']")
+  end
+
+  # CodeRabbit round: the mount query is newest-first, so a fresh row
+  # joins the TOP of the list — an append would read as oldest-last
+  # until the next reload.
+  test "a create joins the top of the newest-first list", %{
+    conn: conn,
+    user: user,
+    version: version
+  } do
+    older = InstanceFixtures.instance!(version, user)
+    {:ok, view, _html} = live(conn, ~p"/instances")
+
+    assert has_element?(view, "#instances-#{older.id}", older.name)
+
+    newer = InstanceFixtures.instance!(version, user)
+
+    html = render(view)
+
+    rows =
+      html
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("[data-testid='instance-row']")
+
+    first_row = Enum.at(rows, 0)
+    second_row = Enum.at(rows, 1)
+
+    assert LazyHTML.text(first_row) =~ newer.name
+    assert LazyHTML.text(second_row) =~ older.name
+  end
+
+  # Duplicate creates absorb: the known-id guard skips the second
+  # per-instance subscribe (Phoenix.PubSub.subscribe is not idempotent —
+  # a second one would double-deliver every later broadcast) and the
+  # count cannot re-increment past one row.
+  test "a duplicate create notification does not double-count", %{
+    conn: conn,
+    user: user,
+    version: version
+  } do
+    {:ok, view, _html} = live(conn, ~p"/instances")
+
+    instance = InstanceFixtures.instance!(version, user)
+    assert has_element?(view, "#instances-#{instance.id}", instance.name)
+
+    {:ok, org} = Accounts.personal_org_for_user(user.id, authorize?: false)
+
+    # The dashboard suite's hand-built shape — the same notification twice.
+    notification = %Ash.Notifier.Notification{
+      resource: Instance,
+      action: %{name: :create},
+      data: %{id: instance.id}
+    }
+
+    topic = Events.instance_org_topic(org.id)
+    Phoenix.PubSub.broadcast(FluxVale.PubSub, topic, notification)
+    Phoenix.PubSub.broadcast(FluxVale.PubSub, topic, notification)
+
+    html = render(view)
+    assert has_element?(view, "#instances-#{instance.id}", instance.name)
+    refute has_element?(view, "[data-testid='instances-empty']")
+
+    rows =
+      html
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("[data-testid='instance-row']")
+
+    assert Enum.count(rows) == 1
+
+    # The known-id arm's miss: a third duplicate queues AHEAD of the
+    # destroy broadcast, so when the view processes it the row is
+    # already gone — a no-op, never a resurrection. The destroy clause
+    # then drops the row and the count follows.
+    Phoenix.PubSub.broadcast(FluxVale.PubSub, topic, notification)
+    Instance.delete(instance.id, actor: user)
+
+    refute has_element?(view, "#instances-#{instance.id}")
+    assert has_element?(view, "[data-testid='instances-empty']")
+  end
+
+  # The known-id arm's miss: the row is already streamed when the
+  # actor's read of it starts refusing (the membership lapses while
+  # the page stays open), and a trailing duplicate create reads back
+  # denied — a no-op that keeps the last rendered state (the
+  # stale-page posture, never a re-render from the notification).
+  test "a duplicate create for a row the actor can no longer read keeps the last state", %{
+    conn: conn,
+    user: user,
+    version: version
+  } do
+    instance = InstanceFixtures.instance!(version, user)
+    {:ok, view, html} = live(conn, ~p"/instances")
+    assert html =~ instance.name
+
+    # Test precondition (mirroring seeds): the membership lapses while
+    # the page stays open, so the re-read under the actor denies.
+    {:ok, org} = Accounts.personal_org_for_user(user.id, authorize?: false)
+
+    [membership] =
+      Membership
+      |> Ash.Query.filter(user_id == ^user.id and organization_id == ^org.id)
+      |> Ash.read!(authorize?: false)
+
+    Membership.destroy!(membership, authorize?: false)
+
+    notification = %Ash.Notifier.Notification{
+      resource: Instance,
+      action: %{name: :create},
+      data: %{id: instance.id}
+    }
+
+    Phoenix.PubSub.broadcast(
+      FluxVale.PubSub,
+      Events.instance_org_topic(org.id),
+      notification
+    )
+
+    assert render(view) =~ instance.name
+    assert has_element?(view, "#instances-#{instance.id}")
+  end
+
+  # The tenant boundary's forged-delivery arm: a create notification
+  # onto this org's topic whose id does not read back under the actor
+  # (a foreign or forged row) is a miss — nothing renders.
+  test "a forged create notification for a foreign instance renders nothing", %{
+    conn: conn,
+    user: user
+  } do
+    {:ok, view, _html} = live(conn, ~p"/instances")
+
+    {:ok, org} = Accounts.personal_org_for_user(user.id, authorize?: false)
+
+    notification = %Ash.Notifier.Notification{
+      resource: Instance,
+      action: %{name: :create},
+      data: %{id: Ash.UUID.generate()}
+    }
+
+    Phoenix.PubSub.broadcast(
+      FluxVale.PubSub,
+      Events.instance_org_topic(org.id),
+      notification
+    )
+
+    refute has_element?(view, "[data-testid='instance-row']")
+    assert has_element?(view, "[data-testid='instances-empty']")
+  end
+
+  # The tenant boundary's stale-subscriber arm: the mount-time topic
+  # outlives the membership — the notification still lands, but the
+  # re-read under the (now non-member) actor denies, and nothing
+  # renders. Degraded to a stale page, never a leaked row.
+  test "a create after the actor's membership was removed renders nothing", %{
+    conn: conn,
+    user: user,
+    version: version
+  } do
+    {:ok, view, _html} = live(conn, ~p"/instances")
+    {:ok, org} = Accounts.personal_org_for_user(user.id, authorize?: false)
+
+    # Test precondition (mirroring seeds): drop the membership outside
+    # authorization so the org row is gone while the mounted session
+    # keeps its subscription.
+    [membership] =
+      Membership
+      |> Ash.Query.filter(user_id == ^user.id and organization_id == ^org.id)
+      |> Ash.read!(authorize?: false)
+
+    Membership.destroy!(membership, authorize?: false)
+
+    # The create runs as a second user past authorization — the point
+    # is the broadcast on the still-subscribed org topic, not who wrote
+    # it.
+    other = SessionHelpers.user!()
+
+    Instance.create!(
+      %{name: "After Removal", app_version_id: version.id, organization_id: org.id},
+      actor: other,
+      authorize?: false
+    )
+
+    refute has_element?(view, "[data-testid='instance-row']")
+    assert has_element?(view, "[data-testid='instances-empty']")
   end
 end

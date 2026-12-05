@@ -7,16 +7,20 @@ defmodule FluxValeWeb.OrganizationLive.HomeTest do
 
   use FluxValeWeb.ConnCase, async: true
 
+  import Ecto.Query, only: [from: 2]
   import Phoenix.LiveViewTest
 
   alias FluxVale.Accounts.Membership
   alias FluxVale.Accounts.Organization
   alias FluxVale.Billing
+  alias FluxVale.Events
   alias FluxVale.Infrastructure.Instance
   alias FluxVale.Infrastructure.Operations.InstanceK8s
   alias FluxVale.TestSupport.AccountsFixtures
   alias FluxVale.TestSupport.InstanceFixtures
   alias FluxVale.TestSupport.SessionHelpers
+
+  require Ash.Query
 
   setup %{conn: conn} do
     {user, conn} = SessionHelpers.user_with_session(conn)
@@ -265,13 +269,16 @@ defmodule FluxValeWeb.OrganizationLive.HomeTest do
 
     Instance.delete(instance.id, actor: user)
 
+    # Sent straight to the view: the destroy clause's
+    # unsubscribe-on-destroy makes a real dispatch racy, and the
+    # handler is what this pin owns.
     notification = %Ash.Notifier.Notification{
       resource: Instance,
       action: %{name: :update_status},
       data: instance
     }
 
-    Phoenix.PubSub.broadcast(FluxVale.PubSub, "instances:#{instance.id}", notification)
+    send(view.pid, notification)
 
     refute has_element?(view, "#instances-#{instance.id}")
     assert has_element?(view, "[data-testid='instances-empty']")
@@ -352,6 +359,284 @@ defmodule FluxValeWeb.OrganizationLive.HomeTest do
     end
   end
 
+  # #996: a create in this org reaches an already-open org home. No
+  # session held the new row's per-instance topic — the org's
+  # collection topic carries the create, the re-read under the actor
+  # joins the stream, and the empty state flips. The create rides the
+  # same `:create` action POST /api/v1/instances runs, with the org
+  # named — the member-fenced org context (#408) — because the
+  # fixture's no-argument shape pins to the actor's personal org
+  # (SetOrganizationFromActor), and this page renders a real org. The
+  # grant funds the create's wallet gate; the balance moving $0.00 →
+  # $50.00 on the create is the handler's facts refresh (the band
+  # never re-reads between mount and the create notification).
+  test "an instance created after mount appears without a reload", %{
+    conn: conn,
+    user: user,
+    org: org
+  } do
+    version = InstanceFixtures.app_version!()
+
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}")
+    assert has_element?(view, "[data-testid='instances-empty']")
+    assert has_element?(view, "[data-testid='wallet-balance']", "$0.00")
+
+    # The funded-wallet gate: a member's named-org create needs a
+    # positive balance (#124).
+    {:ok, wallet} = Billing.ensure_wallet(org)
+    {:ok, _grant} = Billing.grant_credits(wallet, 5_000)
+
+    instance =
+      Instance.create!(
+        %{name: "Created After Mount", app_version_id: version.id, organization_id: org.id},
+        actor: user
+      )
+
+    # No remount: the broadcast re-streams the row, count + empty state
+    # follow, and the band's balance moves with the facts refresh.
+    assert has_element?(view, "#instances-#{instance.id}", instance.name)
+    refute has_element?(view, "[data-testid='instances-empty']")
+    assert has_element?(view, "[data-testid='wallet-balance']", "$50.00")
+  end
+
+  # Duplicate creates absorb: the known-id guard skips the second
+  # per-instance subscribe (Phoenix.PubSub.subscribe is not idempotent
+  # — a second one would double-deliver every later broadcast) and the
+  # count cannot re-increment past one row.
+  test "a duplicate create notification does not double-count", %{
+    conn: conn,
+    org: org
+  } do
+    version = InstanceFixtures.app_version!()
+    instance = org_instance!(org, version, "Dup Inst")
+
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}")
+    assert has_element?(view, "#instances-#{instance.id}", instance.name)
+
+    # The dashboard suite's hand-built shape — the same notification twice.
+    notification = %Ash.Notifier.Notification{
+      resource: Instance,
+      action: %{name: :create},
+      data: %{id: instance.id}
+    }
+
+    topic = Events.instance_org_topic(org.id)
+    Phoenix.PubSub.broadcast(FluxVale.PubSub, topic, notification)
+    Phoenix.PubSub.broadcast(FluxVale.PubSub, topic, notification)
+
+    assert has_element?(view, "#instances-#{instance.id}", instance.name)
+    refute has_element?(view, "[data-testid='instances-empty']")
+
+    html = render(view)
+
+    rows =
+      html
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("[data-testid='instance-row']")
+
+    assert Enum.count(rows) == 1
+  end
+
+  # The known-id arm's miss: the row is already streamed when the
+  # actor's read of it starts refusing (the membership lapses while
+  # the page stays open), and a trailing duplicate create reads back
+  # denied — a no-op that keeps the last rendered state (the
+  # stale-page posture, never a re-render from the notification).
+  test "a duplicate create for a row the actor can no longer read keeps the last state", %{
+    conn: conn,
+    org: org,
+    user: user
+  } do
+    version = InstanceFixtures.app_version!()
+    instance = org_instance!(org, version, "Lapse Inst")
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}")
+    assert has_element?(view, "#instances-#{instance.id}", instance.name)
+
+    # Test precondition (mirroring seeds): the membership lapses while
+    # the page stays open, so the re-read under the actor denies.
+    [membership] =
+      Membership
+      |> Ash.Query.filter(user_id == ^user.id and organization_id == ^org.id)
+      |> Ash.read!(authorize?: false)
+
+    Membership.destroy!(membership, authorize?: false)
+
+    notification = %Ash.Notifier.Notification{
+      resource: Instance,
+      action: %{name: :create},
+      data: %{id: instance.id}
+    }
+
+    Phoenix.PubSub.broadcast(
+      FluxVale.PubSub,
+      Events.instance_org_topic(org.id),
+      notification
+    )
+
+    assert has_element?(view, "#instances-#{instance.id}", instance.name)
+  end
+
+  # The tenant boundary's forged-delivery arm: a create notification
+  # onto this org's topic whose id does not read back under the actor
+  # (a foreign or forged row) is a miss — nothing renders.
+  test "a forged create notification for a foreign instance renders nothing", %{
+    conn: conn,
+    org: org
+  } do
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}")
+    assert has_element?(view, "[data-testid='instances-empty']")
+
+    notification = %Ash.Notifier.Notification{
+      resource: Instance,
+      action: %{name: :create},
+      data: %{id: Ash.UUID.generate()}
+    }
+
+    Phoenix.PubSub.broadcast(
+      FluxVale.PubSub,
+      Events.instance_org_topic(org.id),
+      notification
+    )
+
+    refute has_element?(view, "[data-testid='instance-row']")
+    assert has_element?(view, "[data-testid='instances-empty']")
+  end
+
+  # The tenant boundary's stale-subscriber arm: the mount-time org
+  # topic outlives the membership — the notification still lands, but
+  # the re-read under the (now non-member) actor denies, and nothing
+  # renders. Degraded to a stale page, never a leaked row. This pin is
+  # this page's own proof the create clause renders nothing without an
+  # authorized re-read (the dashboard's shape; the arm analysis behind
+  # the review round showed this suite's other create tests would pass
+  # even if the re-read lost its actor).
+  test "a create after the actor's membership was removed renders nothing", %{
+    conn: conn,
+    org: org,
+    user: user
+  } do
+    version = InstanceFixtures.app_version!()
+
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}")
+    assert has_element?(view, "[data-testid='instances-empty']")
+
+    # Test precondition (mirroring seeds): drop the viewing member's
+    # membership outside authorization so the membership row is gone
+    # while the mounted session keeps its org-topic subscription.
+    [membership] =
+      Membership
+      |> Ash.Query.filter(user_id == ^user.id and organization_id == ^org.id)
+      |> Ash.read!(authorize?: false)
+
+    Membership.destroy!(membership, authorize?: false)
+
+    # The create runs as a second user past authorization — the point
+    # is the broadcast on the still-subscribed org topic, not who wrote
+    # it (the named-org create, the created-after-mount test's shape).
+    other = SessionHelpers.user!()
+
+    Instance.create!(
+      %{name: "After Removal", app_version_id: version.id, organization_id: org.id},
+      actor: other,
+      authorize?: false
+    )
+
+    # The page keeps its last rendered state: no new row, count and
+    # empty state unchanged.
+    refute has_element?(view, "[data-testid='instance-row']")
+    assert has_element?(view, "[data-testid='instances-empty']")
+  end
+
+  # The tenant boundary's forged-cross-org arm: the notification rides
+  # THIS org's topic but names a real row of the actor's OTHER org —
+  # the actor's own read authorizes it, so the org-id pin is what
+  # routes it to the miss path (the unknown arm unwinds its
+  # subscription; nothing renders).
+  test "a forged cross-org create naming a real row of another org renders nothing", %{
+    conn: conn,
+    user: user,
+    org: org
+  } do
+    version = InstanceFixtures.app_version!()
+
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}")
+    assert has_element?(view, "[data-testid='instances-empty']")
+
+    other = team_org!(user)
+    foreign = org_instance!(other, version, "Cross Org Inst")
+
+    notification = %Ash.Notifier.Notification{
+      resource: Instance,
+      action: %{name: :create},
+      data: %{id: foreign.id}
+    }
+
+    Phoenix.PubSub.broadcast(
+      FluxVale.PubSub,
+      Events.instance_org_topic(org.id),
+      notification
+    )
+
+    refute has_element?(view, "[data-testid='instance-row']")
+    assert has_element?(view, "[data-testid='instances-empty']")
+  end
+
+  # The known arm's org-id pin: the row was THIS org's at mount (its id
+  # is in the known set), then re-parented to the actor's other org
+  # mid-session — a trailing duplicate create reads it back authorized
+  # but foreign. A plain no-op: the last rendered state stands (the
+  # stale-page posture), never a re-render of a row this page no
+  # longer owns.
+  test "a duplicate create for a row re-parented to another org is a no-op", %{
+    conn: conn,
+    user: user,
+    org: org
+  } do
+    version = InstanceFixtures.app_version!()
+    instance = org_instance!(org, version, "Reparented Inst")
+
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}")
+    assert has_element?(view, "#instances-#{instance.id}", instance.name)
+
+    # Test precondition (mirroring seeds): no update action re-parents
+    # a row, so the move rides Repo.update_all — the action-bypass the
+    # seed suite's plant shape sanctions.
+    other = team_org!(user)
+
+    re_parent =
+      from(i in Instance,
+        where: i.id == ^instance.id,
+        update: [set: [organization_id: ^other.id]]
+      )
+
+    {1, _result} = FluxVale.Repo.update_all(re_parent, [])
+
+    notification = %Ash.Notifier.Notification{
+      resource: Instance,
+      action: %{name: :create},
+      data: %{id: instance.id}
+    }
+
+    Phoenix.PubSub.broadcast(
+      FluxVale.PubSub,
+      Events.instance_org_topic(org.id),
+      notification
+    )
+
+    # The no-op: the row keeps its last rendered slot; still one row,
+    # no count move.
+    assert has_element?(view, "#instances-#{instance.id}", instance.name)
+
+    html = render(view)
+
+    rows =
+      html
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("[data-testid='instance-row']")
+
+    assert Enum.count(rows) == 1
+  end
+
   # A second org with a non-owner member: both creates are system-only
   # (#119 — the create policies forbid actor-driven rows), so the
   # preconditions ride the actions with authorize?: false, mirroring
@@ -380,11 +665,11 @@ defmodule FluxValeWeb.OrganizationLive.HomeTest do
     org
   end
 
-  # An instance ON a given org. The create action pins every instance to
-  # the actor's personal org (SetOrganizationFromActor), so an org-paged
-  # instance is a state actions cannot produce — Ash.seed! is the
-  # sanctioned escape, the same posture this file's team-instance shape
-  # has always used.
+  # An instance ON a given org. Unnamed creates pin to the actor's
+  # personal org (SetOrganizationFromActor's default); a member's
+  # named-org create is action-reachable (the #408 member-fenced org
+  # context — this file's created-after-mount test rides it). Ash.seed!
+  # remains the escape for actorless or non-member preconditions.
   defp org_instance!(org, version, name, status \\ :pending) do
     Ash.Seed.seed!(Instance, %{
       name: "#{name} #{System.unique_integer([:positive])}",
