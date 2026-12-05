@@ -2867,6 +2867,75 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
     end
   end
 
+  describe "custom domains tick (#997 S3)" do
+    test "sends :domain_tick and a promotion appears without reload", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      instance = create_instance!(version, user)
+      pending = pending_custom_domain!(instance, user)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      assert has_element?(view, "[data-testid='domain-state-badge']", "Verifying")
+      assert has_element?(view, "[data-testid='domains-pending-note']")
+
+      # One timer max: the mount armed the tick, and the flag guards
+      # every later refresh from doubling it.
+      assert :sys.get_state(view.pid).socket.assigns.domain_tick_scheduled?
+
+      # The 15-minute pass's promotion, landed server-side while the
+      # page is open — the only shape the pass makes (the cert ref).
+      {:ok, _verified} =
+        AccessDomain.mark_verified(pending, %{cert_secret_ref: "cert-secret-#{pending.id}"},
+          authorize?: false
+        )
+
+      # Channel-level like the real timer would (the :status_tick
+      # precedent): the tick re-reads and the card flips without a
+      # re-mount.
+      send(view.pid, :domain_tick)
+
+      assert has_element?(view, "[data-testid='domain-state-badge']", "Verified")
+      refute has_element?(view, "[data-testid='domains-pending-note']")
+
+      assert has_element?(
+               view,
+               "[data-testid='custom-domains-card']",
+               "The wildcard certificate covers every address under it."
+             )
+
+      # The promotion exhausted the pending list: no re-schedule.
+      refute :sys.get_state(view.pid).socket.assigns.domain_tick_scheduled?
+    end
+
+    test ":domain_tick with no pending domain is a no-op", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      instance = create_instance!(version, user)
+      verified = verified_custom_domain!(instance, user)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      assert has_element?(view, "[data-testid='domain-state-badge']", "Verified")
+
+      # Nothing pending at mount: the scheduler never armed.
+      refute :sys.get_state(view.pid).socket.assigns.domain_tick_scheduled?
+
+      send(view.pid, :domain_tick)
+
+      # The card is unchanged and nothing crashed (the status-tick no-op
+      # posture); with nothing pending the tick arms no new timer.
+      assert has_element?(view, "[data-testid='domain-row']", verified.domain)
+      assert has_element?(view, "[data-testid='domain-state-badge']", "Verified")
+      refute has_element?(view, "[data-testid='domains-pending-note']")
+      refute :sys.get_state(view.pid).socket.assigns.domain_tick_scheduled?
+    end
+  end
+
   defp verified_custom_domain!(instance, user) do
     stub(K8s, :kubeconfig, fn -> {:ok, %{}} end)
     stub(Kubereq, :attach, fn req, _opts -> req end)
