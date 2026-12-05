@@ -3,10 +3,12 @@ defmodule FluxVale.Infrastructure.Instance.RestartTest do
   The `:restart` action (#998): the member restart verb. The guard
   admits only `:running` and every other state refuses with copy
   naming its right verb, the roll forks on the live `app-env` Secret
-  (found, the env seam rolls with the delivery stamp, absent, a bare
-  roll with no options), a failed roll rolls `restarted_at` back, the
-  optimistic lock refuses a racing second restart, the publish lands
-  on `instances:<id>`, and the PaperTrail version is the audit record.
+  (found, the env seam rolls with the delivery stamp, absent, an
+  env-bearing row refuses as drifted while an env-less row rolls bare
+  only when the live Deployment no longer consumes the Secret), a
+  failed roll rolls `restarted_at` back, the optimistic lock refuses a
+  racing second restart, the publish lands on `instances:<id>`, and
+  the PaperTrail version is the audit record.
   """
 
   use FluxVale.DataCase, async: false
@@ -110,6 +112,32 @@ defmodule FluxVale.Infrastructure.Instance.RestartTest do
     end)
   end
 
+  # A live Deployment manifest shaped as `Deployment.env_from?` reads
+  # it: the APP container's envFrom names `app-env` when `consumes?`,
+  # an empty list when not.
+  defp deployment_manifest(consumes?) do
+    env_from =
+      if consumes? do
+        [%{"secretRef" => %{"name" => "app-env"}}]
+      else
+        []
+      end
+
+    %{
+      "spec" => %{
+        "template" => %{
+          "spec" => %{
+            "containers" => [%{"name" => "app", "envFrom" => env_from}]
+          }
+        }
+      }
+    }
+  end
+
+  defp stub_deployment_get(manifest) do
+    stub(Deployment, :get, fn _kc, "ns-live", "app" -> {:ok, manifest} end)
+  end
+
   defp expect_roll(opts_collector \\ fn _opts -> :ok end) do
     expect(Deployment, :restart, fn _kc, "ns-live", "app", opts ->
       opts_collector.(opts)
@@ -177,6 +205,10 @@ defmodule FluxVale.Infrastructure.Instance.RestartTest do
       instance = create!(user, status: :running, pin: true)
       stub_secret_missing()
 
+      # The row reads env-less, the live Deployment still decides: no
+      # envFrom reference left, the bare roll is safe.
+      stub_deployment_get(deployment_manifest(false))
+
       expect_roll(fn opts -> send(self(), {:bare_roll, opts}) end)
 
       assert {:ok, updated} = restart(instance, user)
@@ -190,8 +222,10 @@ defmodule FluxVale.Infrastructure.Instance.RestartTest do
   end
 
   describe "the drifted Secret refusal" do
-    # No Deployment stub in either test: if the code rolled anyway, the
-    # call would crash on the missing stub and fail the test.
+    # The two row-side refusals carry no Deployment stub at all: a
+    # live-Deployment read (or a roll) would crash on it, proving the
+    # row check fires FIRST. The env-less drift test below stubs only
+    # the GET, no restart: a bare roll would crash the same way.
     test "an env-bearing row with a missing Secret refuses before any roll", %{user: user} do
       instance = create!(user, status: :running, pin: true, env: %{"KEEP" => "1"})
       stub_secret_missing()
@@ -212,6 +246,21 @@ defmodule FluxVale.Infrastructure.Instance.RestartTest do
       assert reloaded.env_vars == %{}
       assert reloaded.backing_services != []
       assert_error(restart(instance, user), "redeploy to repair")
+      assert reload!(instance).restarted_at == nil
+    end
+
+    # The fourth fork: the row reads env-less but the workload still
+    # consumes the missing Secret (drift can strip the row's env
+    # without removing the envFrom reference, or delete the Secret
+    # after). Same drift, same refusal, never a bare roll.
+    test "an env-less row whose live Deployment still consumes the Secret refuses", %{
+      user: user
+    } do
+      instance = create!(user, status: :running, pin: true)
+      stub_secret_missing()
+      stub_deployment_get(deployment_manifest(true))
+
+      assert_error(restart(instance, user), "the instance's live env Secret is missing")
       assert reload!(instance).restarted_at == nil
     end
   end
@@ -267,6 +316,10 @@ defmodule FluxVale.Infrastructure.Instance.RestartTest do
       instance = create!(user, status: :running, pin: true)
       stub_secret_missing()
 
+      # The row reads env-less, the live Deployment still decides
+      # before the roll: the GET failing here is what the test pins.
+      stub_deployment_get(deployment_manifest(false))
+
       stub(Deployment, :restart, fn _kc, _ns, _n, _opts ->
         {:error, %K8s.Error{status_code: 429, reason: :unavailable, message: "roll refused"}}
       end)
@@ -297,6 +350,19 @@ defmodule FluxVale.Infrastructure.Instance.RestartTest do
       assert reload!(instance).restarted_at == nil
     end
 
+    test "a failed live-Deployment read on an env-less row refuses instead of guessing",
+         %{user: user} do
+      instance = create!(user, status: :running, pin: true)
+      stub_secret_missing()
+
+      stub(Deployment, :get, fn _kc, _ns, "app" ->
+        {:error, %K8s.Error{status_code: 500, reason: :unknown, message: "read failed"}}
+      end)
+
+      assert_error(restart(instance, user), "the app could not be restarted")
+      assert reload!(instance).restarted_at == nil
+    end
+
     test "a running row without a live namespace refuses honestly", %{user: user} do
       instance = create!(user, status: :running)
 
@@ -309,6 +375,7 @@ defmodule FluxVale.Infrastructure.Instance.RestartTest do
     test "a racing second restart refuses on the optimistic lock", %{user: user} do
       instance = create!(user, status: :running, pin: true)
       stub_secret_missing()
+      stub_deployment_get(deployment_manifest(false))
       expect_roll()
 
       assert {:ok, _first} = restart(instance, user)
@@ -324,6 +391,7 @@ defmodule FluxVale.Infrastructure.Instance.RestartTest do
     test "a restart publishes the record on instances:<id>", %{user: user} do
       instance = create!(user, status: :running, pin: true)
       stub_secret_missing()
+      stub_deployment_get(deployment_manifest(false))
       expect_roll()
 
       Phoenix.PubSub.subscribe(FluxVale.PubSub, "instances:#{instance.id}")
@@ -340,6 +408,7 @@ defmodule FluxVale.Infrastructure.Instance.RestartTest do
     test "the PaperTrail version records the action name and the actor", %{user: user} do
       instance = create!(user, status: :running, pin: true)
       stub_secret_missing()
+      stub_deployment_get(deployment_manifest(false))
       expect_roll()
 
       restart!(instance, user)
@@ -355,6 +424,7 @@ defmodule FluxVale.Infrastructure.Instance.RestartTest do
     test "the info log line names the instance and the actor", %{user: user} do
       instance = create!(user, status: :running, pin: true)
       stub_secret_missing()
+      stub_deployment_get(deployment_manifest(false))
       expect_roll()
 
       log =
@@ -369,6 +439,7 @@ defmodule FluxVale.Infrastructure.Instance.RestartTest do
     test "an actorless call logs the honest nil actor", %{user: user} do
       instance = create!(user, status: :running, pin: true)
       stub_secret_missing()
+      stub_deployment_get(deployment_manifest(false))
       stub(Deployment, :restart, fn _kc, _ns, _n, _opts -> {:ok, %{}} end)
 
       # The system-caller posture: the operation called DIRECTLY at
@@ -402,6 +473,7 @@ defmodule FluxVale.Infrastructure.Instance.RestartTest do
       instance = create!(user, status: :running, pin: true)
       admin = AccountsFixtures.platform_admin!()
       stub_secret_missing()
+      stub_deployment_get(deployment_manifest(false))
       expect_roll()
 
       assert {:ok, updated} = restart(instance, admin)
