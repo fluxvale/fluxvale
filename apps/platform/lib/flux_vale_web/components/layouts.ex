@@ -219,6 +219,10 @@ defmodule FluxValeWeb.Layouts do
               <%!-- #993 (ADR-0044 Am. 2): the docs ride the Resources
               column since the guide's move into the docs. --%>
               <li><a href={~p"/docs"} data-testid="footer-docs">{gettext("Docs")}</a></li>
+              <%!-- #992: the comparison pages ride the Resources
+              column beside Docs — the footer link the comparison
+              pages plan calls for. --%>
+              <li><a href={~p"/compare"} data-testid="footer-compare">{gettext("Compare")}</a></li>
               <%!-- #980: the hand-written roadmap rides the Resources
               column beside Docs — the page is discoverable from every
               page. --%>

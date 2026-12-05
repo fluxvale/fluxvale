@@ -368,6 +368,8 @@ defmodule FluxValeWeb.Components.LayoutsTest do
                "Sign in",
                "Agents",
                "Docs",
+               # #1010: the comparison pages join the Resources column.
+               "Compare",
                # #980: the hand-written roadmap joins the Resources column.
                "Roadmap",
                "Blog",
@@ -399,6 +401,8 @@ defmodule FluxValeWeb.Components.LayoutsTest do
                "Dashboard",
                "Agents",
                "Docs",
+               # #1010: the comparison pages join the Resources column.
+               "Compare",
                # #980: the hand-written roadmap joins the Resources column.
                "Roadmap",
                "Blog",

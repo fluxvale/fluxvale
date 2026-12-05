@@ -52,6 +52,38 @@ defmodule FluxVale.Compare.LintTest do
     end
   end
 
+  describe "check/1 — the FluxVale amount pin" do
+    test "a drifted fluxvale amount fails, pinned to the welcome credit", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "fluxvale: \"$3\", pikapods: \"$5\"",
+        "fluxvale: \"$4\", pikapods: \"$5\""
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+      assert error =~ "only the welcome credit ($3)"
+    end
+
+    test "a mid-string dollar figure on the fluxvale side fails", %{dir: dir} do
+      broken(dir, "pikapods", "fluxvale: \"Flat rate\"", "fluxvale: \"Flat rate, $0 setup\"")
+
+      assert {:error, [error]} = Lint.check(dir)
+      assert error =~ "carries a dollar figure"
+    end
+
+    test "the typed welcome credit itself passes the pin", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "fluxvale: true, pikapods: \"$5\"",
+        "fluxvale: \"$3\", pikapods: \"$5\""
+      )
+
+      assert :ok = Lint.check(dir)
+    end
+  end
+
   describe "check/1 — scanner edge cases" do
     test "a nonexistent content root fails instead of passing as empty" do
       absent = Path.join(System.tmp_dir!(), "compare-content-absent-992")
@@ -331,7 +363,7 @@ defmodule FluxVale.Compare.LintTest do
       source =
         break(
           no_idle_row,
-          ~s[        - {feature: "Welcome credit", fluxvale: true, pikapods: "$5"}\n],
+          ~s[        - {feature: "Welcome credit", fluxvale: "$3", pikapods: "$5"}\n],
           ""
         )
 
@@ -345,7 +377,7 @@ defmodule FluxVale.Compare.LintTest do
       broken(
         dir,
         "pikapods",
-        ~s[        - {feature: "Welcome credit", fluxvale: true, pikapods: "$5"}\n],
+        ~s[        - {feature: "Welcome credit", fluxvale: "$3", pikapods: "$5"}\n],
         ""
       )
 

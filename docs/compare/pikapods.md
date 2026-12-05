@@ -40,7 +40,7 @@ feature_table:
       rows:
         - {feature: "Billing model", fluxvale: "Flat monthly rate per compute class, storage per GB", pikapods: "Resource-based, cheaper as you allocate more"}
         - {feature: "Billing while idle or paused", fluxvale: "Storage only while asleep", pikapods: "Storage bills, $1 per pod per month minimum"}
-        - {feature: "Welcome credit", fluxvale: true, pikapods: "$5"}
+        - {feature: "Welcome credit", fluxvale: "$3", pikapods: "$5"}
     - name: Running your apps
       rows:
         - {feature: "App updates", fluxvale: "Pinned versions", pikapods: "Continuous, managed"}

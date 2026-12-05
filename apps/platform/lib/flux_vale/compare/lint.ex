@@ -26,8 +26,10 @@ defmodule FluxVale.Compare.Lint do
   copy at boot so invalid content cannot deploy either.
   """
 
+  alias FluxVale.Accounts
   alias FluxVale.Docs.Faq
   alias FluxVale.Markdown
+  alias FluxVale.Pricing
 
   @known_fields ~w(title description slug pair verified sources feature_table further_reading)
   @required_fields @known_fields
@@ -494,11 +496,40 @@ defmodule FluxVale.Compare.Lint do
   end
 
   defp row_errors(%{"feature" => feature} = row, right_slug) do
-    non_empty_errors(feature, "feature_table row feature") ++ cell_errors(row, right_slug)
+    non_empty_errors(feature, "feature_table row feature") ++
+      cell_errors(row, right_slug) ++
+      fluxvale_amount_errors(row)
   end
 
   defp row_errors(_row, _right_slug) do
     ["each feature_table row must carry a feature"]
+  end
+
+  # The only FluxVale-side dollar figure a table may carry is the
+  # welcome credit, and it must match the account setting exactly: the
+  # amount is typed in the frontmatter so the HTML and .md renderers
+  # treat it as any short string cell, and this check pins it to the
+  # seam so a drifted amount fails the lint instead of the page.
+  defp fluxvale_amount_errors(row) do
+    cell = row[@fluxvale_column]
+
+    if is_binary(cell) and String.contains?(cell, "$") and cell != welcome_credit() do
+      [
+        "the \"fluxvale\" cell #{inspect(cell)} carries a dollar figure: only the welcome credit (#{welcome_credit()}) may appear"
+      ]
+    else
+      []
+    end
+  end
+
+  defp welcome_credit do
+    # The repo's one formatting seam (the pricing surfaces' own), with
+    # the whole-dollar suffix trimmed to match the table's short
+    # cells: a grant of 300 cents renders "$3" the way the competitor
+    # column renders "$5", and a fractional grant keeps its cents.
+    cents = Accounts.welcome_grant_cents()
+    formatted = Pricing.format_usd(cents)
+    String.replace_suffix(formatted, ".00", "")
   end
 
   # The column keys are exactly fluxvale and the competitor's slug,

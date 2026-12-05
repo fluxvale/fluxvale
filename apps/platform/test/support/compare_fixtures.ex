@@ -52,7 +52,7 @@ defmodule TestSupport.CompareFixtures do
           rows:
             - {feature: "Billing model", fluxvale: "Flat rate", #{column}: "Resource-based"}
             - {feature: "Idle billing", fluxvale: "Storage only", #{column}: "Storage bills"}
-            - {feature: "Welcome credit", fluxvale: true, #{column}: "$5"}
+            - {feature: "Welcome credit", fluxvale: "$3", #{column}: "$5"}
     further_reading:
       - {title: Pricing, description: "Flat monthly rates.", href: /pricing}
       - {title: App catalog, description: "Ten open-source apps.", href: /catalog}

@@ -73,6 +73,10 @@ defmodule FluxValeWeb.DocsControllerTest do
       # like every public page. Docs rides the Resources column since
       # the guide's move into the docs (#993, ADR-0044 Am. 2).
       assert html =~ ~s(data-testid="footer-docs")
+      # #1010: the comparison pages link from the Resources column
+      # beside Docs.
+      assert html =~ ~s(data-testid="footer-compare")
+      assert html =~ ~s(href="/compare")
       assert html =~ ~s(aria-label="Footer")
 
       # #962: the index's BreadcrumbList — Home > Docs, absolute URLs.
