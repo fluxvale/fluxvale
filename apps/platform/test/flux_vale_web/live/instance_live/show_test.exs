@@ -4337,7 +4337,8 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
       assert has_element?(view, "[data-testid='restart-button']", "Restart")
     end
 
-    # The guard's map: every state the funnel reaches besides :running.
+    # The guard's map: every non-running status the funnel reaches, all
+    # ten of InstanceStatus's values besides :running.
     @restart_absent_statuses %{
       pending: [],
       deploying: [:deploying],
@@ -4345,6 +4346,7 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
       no_capacity: [:deploying, :starting, :no_capacity],
       stopped: [:deploying, :starting, :running, :stopped],
       sleeping: [:deploying, :starting, :running, :sleeping],
+      restoring: [:deploying, :starting, :running, :restoring],
       error: [:error],
       deleting: [:deleting],
       lost: [:deploying, :starting, :lost]
