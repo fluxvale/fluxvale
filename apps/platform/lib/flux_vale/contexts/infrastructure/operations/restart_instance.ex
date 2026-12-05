@@ -10,12 +10,19 @@ defmodule FluxVale.Infrastructure.Operations.RestartInstance do
   Secret is read FIRST, and the roll forks on it. Found, the roll rides
   `InstanceEnvSecret.restart/3` with the delivery stamp (`env_state:`
   naming the exact env the pods will run, which keeps the address-event
-  sync's no-op check honest). Absent, the app has no env at all (the
-  deploy creates the Secret only when the app has env, and env-less
-  deployments are built without the envFrom reference), so the roll
-  must be a bare `Deployment.restart/4` with no options. Forcing the
-  seam here would add an envFrom pointing at a nonexistent Secret, and
-  the pod would fail with CreateContainerConfigError at scheduling.
+  sync's no-op check honest). Not found on a row that expects the
+  Secret (env on the row, or bundled backing services whose deploy
+  seeds the Secret from the backing URLs alone) is a drifted state, the
+  sibling writers' `:missing` stance: refused with redeploy-to-repair
+  copy, never rolled bare. Not found on a truly env-less row (no env
+  and no backing services: the deploy creates the Secret only when the
+  app has env, and env-less deployments are built without the envFrom
+  reference) rolls a bare `Deployment.restart/4` with no options.
+  Forcing the seam on that shape would add an envFrom pointing at a
+  nonexistent Secret, and the pod would fail with
+  CreateContainerConfigError at scheduling. Rolling bare on the drifted
+  shape would do the same to a Deployment that still carries the
+  envFrom reference.
   """
 
   alias Ash.Error.Changes.InvalidArgument
@@ -49,9 +56,9 @@ defmodule FluxVale.Infrastructure.Operations.RestartInstance do
      )}
   end
 
-  def call(%Instance{namespace: namespace, id: id} = instance, opts) do
+  def call(%Instance{id: id} = instance, opts) do
     with {:ok, kubeconfig} <- resolve_kubeconfig(instance),
-         :ok <- roll(kubeconfig, namespace) do
+         :ok <- roll(kubeconfig, instance) do
       Logger.info("instance restarted instance=#{id} actor=#{actor_id(opts[:actor])}")
       :ok
     end
@@ -72,17 +79,41 @@ defmodule FluxVale.Infrastructure.Operations.RestartInstance do
 
   # Read the live Secret first, fork the roll on it. A non-not_found
   # read failure fails the action, never silently rolls bare.
-  defp roll(kubeconfig, namespace) do
+  defp roll(kubeconfig, %Instance{namespace: namespace} = instance) do
     case Secret.get_data(kubeconfig, namespace, @env_secret) do
       {:ok, data} when is_map(data) ->
         restart_env_secret(kubeconfig, namespace, data)
 
       {:error, %K8s.Error{reason: :not_found}} ->
-        restart_bare(kubeconfig, namespace)
+        # The not_found fork: a drifted Secret on a row that expects
+        # one is the sibling writers' `:missing` broken state (the pod
+        # replacement would boot with an envFrom pointing at nothing),
+        # refused. Only a truly env-less row may roll bare.
+        if expects_env_secret?(instance) do
+          {:error, drifted_secret_error()}
+        else
+          restart_bare(kubeconfig, namespace)
+        end
 
       {:error, reason} ->
         {:error, restart_error(reason)}
     end
+  end
+
+  # Whether the live `app-env` Secret should already exist (the
+  # expect_existing stance). The row's env is the usual answer, and a
+  # bundled-backing version's deploy seeds the Secret from the backing
+  # URLs alone, so an env-less row with declared services expects one
+  # too. Own predicate, not a shared import: this operation owns its
+  # guards outright.
+  defp expects_env_secret?(%Instance{env_vars: env_vars, backing_services: backing}) do
+    env_vars != %{} or backing != []
+  end
+
+  defp drifted_secret_error do
+    InvalidArgument.exception(
+      message: "the instance's live env Secret is missing, redeploy to repair"
+    )
   end
 
   # The env-bearing app: the seam's roll ensures the envFrom reference

@@ -19,6 +19,7 @@ defmodule FluxVale.Infrastructure.Instance.RestartTest do
   alias FluxVale.Clients.K8s.Resources.Secret
   alias FluxVale.Infrastructure.Instance
   alias FluxVale.Infrastructure.Operations.InstanceEnvSecret
+  alias FluxVale.Infrastructure.Operations.RestartInstance
   alias FluxVale.TestSupport.AccountsFixtures
   alias FluxVale.TestSupport.BillingFixtures
   alias FluxVale.TestSupport.InstanceFixtures
@@ -56,11 +57,10 @@ defmodule FluxVale.Infrastructure.Instance.RestartTest do
   defp create!(user, opts) do
     version = Keyword.get_lazy(opts, :version, fn -> InstanceFixtures.app_version!() end)
 
-    created =
-      Instance.create!(
-        %{name: "Restart #{System.unique_integer([:positive])}", app_version_id: version.id},
-        actor: user
-      )
+    base = %{name: "Restart #{System.unique_integer([:positive])}", app_version_id: version.id}
+    attrs = if env = Keyword.get(opts, :env), do: Map.put(base, :env_vars, env), else: base
+
+    created = Instance.create!(attrs, actor: user)
 
     instance = walk!(created, Map.get(@paths, Keyword.get(opts, :status, :pending)))
 
@@ -186,6 +186,33 @@ defmodule FluxVale.Infrastructure.Instance.RestartTest do
       # pointing at the missing Secret is a CreateContainerConfigError)
       # and no env-state stamp (no delivered env to name).
       assert_received {:bare_roll, []}
+    end
+  end
+
+  describe "the drifted Secret refusal" do
+    # No Deployment stub in either test: if the code rolled anyway, the
+    # call would crash on the missing stub and fail the test.
+    test "an env-bearing row with a missing Secret refuses before any roll", %{user: user} do
+      instance = create!(user, status: :running, pin: true, env: %{"KEEP" => "1"})
+      stub_secret_missing()
+
+      assert_error(restart(instance, user), "the instance's live env Secret is missing")
+      assert reload!(instance).restarted_at == nil
+    end
+
+    test "a backing-services row with a missing Secret refuses too", %{user: user} do
+      version = InstanceFixtures.backing_version!()
+      instance = create!(user, version: version, status: :running, pin: true)
+      stub_secret_missing()
+
+      # The row's env is empty here: the refusal rides the backing
+      # services arm (the deploy seeds the Secret from the backing URLs
+      # alone), the other half of the expectation predicate.
+      reloaded = reload!(instance)
+      assert reloaded.env_vars == %{}
+      assert reloaded.backing_services != []
+      assert_error(restart(instance, user), "redeploy to repair")
+      assert reload!(instance).restarted_at == nil
     end
   end
 
@@ -342,16 +369,20 @@ defmodule FluxVale.Infrastructure.Instance.RestartTest do
     test "an actorless call logs the honest nil actor", %{user: user} do
       instance = create!(user, status: :running, pin: true)
       stub_secret_missing()
-      expect_roll()
+      stub(Deployment, :restart, fn _kc, _ns, _n, _opts -> {:ok, %{}} end)
 
-      # The system-caller posture (authorize?: false, no actor) rides
-      # the domain seam straight to the operation.
+      # The system-caller posture: the operation called DIRECTLY at
+      # arity 1, no opts and no actor (the operations-test family
+      # calls operations directly), and the domain delegate over it.
+      # The direct /1 call is what executes the default-arg head.
       log =
         capture_info_log(fn ->
+          assert :ok = RestartInstance.call(instance)
           assert :ok = FluxVale.Infrastructure.restart_instance(instance)
         end)
 
-      assert log =~ "instance restarted instance=#{instance.id}"
+      # The nil actor renders as an empty value after `actor=`, pinned.
+      assert log =~ "instance restarted instance=#{instance.id} actor="
     end
   end
 
