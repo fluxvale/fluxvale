@@ -2936,6 +2936,137 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
     end
   end
 
+  describe "custom domains remove-registration (#997 S4)" do
+    # The remove's cluster legs: the Corefile re-render is the
+    # hostname-remove tests' stub, and the Certificate safe-delete
+    # rides the S2 stubs' shape (Certificate.delete maps 200 and 404
+    # to :ok).
+    setup do
+      stub(K8s, :kubeconfig, fn -> {:ok, %{}} end)
+      stub(RenderAccessDNS, :call, fn -> :ok end)
+      stub(Kubereq, :delete, fn _req, _ns, _name -> {:ok, %{status: 200}} end)
+
+      :ok
+    end
+
+    test "removes a failed registration and the row disappears", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      instance = create_instance!(version, user)
+      failed = failed_custom_domain!(instance, user)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      assert has_element?(view, "[data-testid='domain-state-badge']", "Failed")
+      assert has_element?(view, "[data-testid='domain-remove-registration']")
+
+      view
+      |> element("[data-testid='domain-remove-registration']")
+      |> render_click()
+
+      assert has_element?(
+               view,
+               "#flash-info",
+               "Registration removed. You can register the domain again."
+             )
+
+      # The row is gone from the card — the tick wiring and the
+      # register form below are the card's next state.
+      refute has_element?(view, "[data-testid='domain-row']")
+      refute has_element?(view, "[data-testid='domain-remove-registration']")
+      refute has_element?(view, "[data-testid='domain-row']", failed.domain)
+    end
+
+    test "a remove refusal flashes the plain-words sentence", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      instance = create_instance!(version, user)
+      failed = failed_custom_domain!(instance, user)
+
+      # The reachable "anything else" arm: the cert-cleanup leg fails
+      # with no cluster. The operation's order is row-first, so the
+      # honest card is the row GONE despite the refusal flash.
+      stub(K8s, :kubeconfig, fn -> {:error, :no_cluster} end)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      view
+      |> element("[data-testid='domain-remove-registration']")
+      |> render_click()
+
+      assert has_element?(
+               view,
+               "#flash-error",
+               "Couldn't remove that registration. Try again."
+             )
+
+      refute has_element?(view, "[data-testid='domain-row']", failed.domain)
+    end
+
+    test "the remove button renders on failed rows only", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      instance = create_instance!(version, user)
+      pending = pending_custom_domain!(instance, user)
+      verified = verified_custom_domain!(instance, user)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      # Both rows render (their bodies are S1's), and NEITHER carries
+      # the remove verb — it is the failed row's alone (D4: a working
+      # domain's removal is an org-level act, not this card's).
+      assert has_element?(view, "[data-testid='domain-row']", pending.domain)
+      assert has_element?(view, "[data-testid='domain-row']", verified.domain)
+      refute has_element?(view, "[data-testid='domain-remove-registration']")
+    end
+
+    test "a remove of a missing registration is the plain refusal", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      instance = create_instance!(version, user)
+      failed = failed_custom_domain!(instance, user)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      # A stale id (another session removed it while this page stood):
+      # the authorized re-read is the fence — the plain refusal flash,
+      # never a crash, and the standing row keeps its ground.
+      render_click(view, "remove-domain-registration", %{"id" => Ash.UUID.generate()})
+
+      assert has_element?(
+               view,
+               "#flash-error",
+               "Couldn't remove that registration. Try again."
+             )
+
+      assert has_element?(view, "[data-testid='domain-row']", failed.domain)
+    end
+
+    test "an unmatched remove-registration payload is a no-op", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      instance = create_instance!(version, user)
+      failed = failed_custom_domain!(instance, user)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      render_click(view, "remove-domain-registration", %{"bogus" => "payload"})
+
+      assert has_element?(view, "[data-testid='domain-row']", failed.domain)
+      refute has_element?(view, "#flash-error")
+    end
+  end
+
   defp verified_custom_domain!(instance, user) do
     stub(K8s, :kubeconfig, fn -> {:ok, %{}} end)
     stub(Kubereq, :attach, fn req, _opts -> req end)

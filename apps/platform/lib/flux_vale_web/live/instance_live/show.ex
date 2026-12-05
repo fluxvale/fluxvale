@@ -597,7 +597,7 @@ defmodule FluxValeWeb.InstanceLive.Show do
             instance of the org shows it. The card renders for EVERY
             instance now: the form is the empty state's affordance (the
             register form is the way in, not the member API). The
-            failed-row remove is slice 4. --%>
+            failed-row remove is S4's button below. --%>
             <.card class="card space-y-3" data-testid="custom-domains-card">
               <div class="flex items-center justify-between gap-3">
                 <h2 class="text-sm font-semibold text-ink">Custom domains</h2>
@@ -651,6 +651,28 @@ defmodule FluxValeWeb.InstanceLive.Show do
                     Verification didn't succeed within its window. Remove this registration,
                     then register the domain again.
                   </p>
+
+                  <%!-- #997 S4 (D4): the Remove completes the fix sentence,
+                  on FAILED rows only. A failed registration is a dead end
+                  (platform-wide uniqueness refuses the same-name
+                  re-register while the row stands) and a failed row can
+                  never carry hostnames, so the remove is always safe. No
+                  data-confirm: the row serves nothing, there is nothing
+                  to warn about. Working domains keep NO remove on this
+                  page — removing one is an org-level act that can unroute
+                  other instances (the blast radius), the org screen's
+                  decision, not this card's. --%>
+                  <.button
+                    :if={domain.state == :failed}
+                    size="sm"
+                    variant="ghost"
+                    phx-click="remove-domain-registration"
+                    phx-value-id={domain.id}
+                    phx-disable-with="Removing…"
+                    data-testid="domain-remove-registration"
+                  >
+                    Remove registration
+                  </.button>
 
                   <p :if={domain.state == :needs_attention} class="text-ink-subtle">
                     Its certificate is being renewed. Addresses under it keep serving.
@@ -2608,6 +2630,47 @@ defmodule FluxValeWeb.InstanceLive.Show do
   end
 
   def handle_event("register-domain", _unmatched, socket), do: {:noreply, socket}
+
+  # #997 S4 (D4): the failed row's remove verb — the register handler's
+  # shape. The button renders on FAILED rows only (see the template
+  # comment for the D4 reasoning); a failed row can never carry
+  # hostnames, so the operation's :platform_kind / :hostnames_present
+  # guards cannot fire for a row this page reaches. One honest refusal
+  # flash covers every reachable failure — no per-reason copy.
+  def handle_event("remove-domain-registration", %{"id" => domain_id}, socket) do
+    user = socket.assigns.current_user
+
+    # The remove_via_api stance: the event carries only the id, so the
+    # row is re-read under the actor first — a foreign or missing row
+    # is the plain refusal flash, never a crash (the authorized read is
+    # the ownership fence).
+    case AccessDomain.get_by_id(domain_id, actor: user) do
+      {:ok, domain} ->
+        case Infrastructure.remove_access_domain(domain, actor: user) do
+          :ok ->
+            {:noreply,
+             socket
+             |> put_flash(:info, "Registration removed. You can register the domain again.")
+             |> refresh_hostnames()}
+
+          {:error, _reason} ->
+            # The refresh matters on failure too: the operation's order
+            # is row-first, so a cluster-leg failure (the dev stack has
+            # no cluster: the Certificate safe-delete fails AFTER the
+            # row is already gone) still leaves the card truthful.
+            {:noreply,
+             socket
+             |> put_flash(:error, "Couldn't remove that registration. Try again.")
+             |> refresh_hostnames()}
+        end
+
+      {:error, _reason} ->
+        {:noreply, put_flash(socket, :error, "Couldn't remove that registration. Try again.")}
+    end
+  end
+
+  # The S6 unmatched-shape posture: a malformed payload is a no-op.
+  def handle_event("remove-domain-registration", _unmatched, socket), do: {:noreply, socket}
 
   # #493: the resize panel. The entry buttons are presentation — the
   # action's own guards stay the fence for every state question.
