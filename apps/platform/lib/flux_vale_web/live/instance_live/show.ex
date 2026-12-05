@@ -72,6 +72,7 @@ defmodule FluxValeWeb.InstanceLive.Show do
             dav_platform: :linux,
             dav_platform_locked: false,
             tick_scheduled?: false,
+            domain_tick_scheduled?: false,
             # #493: the Details price row reads the row's own settlement
             # rates (the #206 gap closure — a custom-allocation row shows
             # the cents it actually bills); the resize panel rides these
@@ -109,7 +110,10 @@ defmodule FluxValeWeb.InstanceLive.Show do
           |> assign_pocketid_sso(instance, user)
           |> assign_storage_request(instance, user)
 
-        {:ok, maybe_schedule_status_tick(socket)}
+        {:ok,
+         socket
+         |> maybe_schedule_status_tick()
+         |> maybe_schedule_domain_tick()}
 
       _error ->
         # Someone else's instance reads as not-found (owner policy);
@@ -2958,6 +2962,20 @@ defmodule FluxValeWeb.InstanceLive.Show do
     end
   end
 
+  # The domains card's tick (#997): the 15-minute verify pass
+  # (FluxVale.Janitor.VerifyAccessDomains, Oban cron) is the ONLY
+  # state-mover — this tick shows what the platform has observed, within
+  # a minute of the pass landing it. Re-reads through the SAME path the
+  # register and mint verbs use: refresh_hostnames re-runs the domains
+  # read AND re-derives the canonical address, which a promotion can
+  # change when an address starts serving. A flip to :failed is a state
+  # change worth showing and arrives the same way.
+  def handle_info(:domain_tick, socket) do
+    socket = assign(socket, :domain_tick_scheduled?, false)
+
+    {:noreply, maybe_schedule_domain_tick(refresh_hostnames(socket))}
+  end
+
   # Teardown finished: the row is gone, nothing to re-read.
   def handle_info(%Ash.Notifier.Notification{action: %{name: :destroy}}, socket) do
     {:noreply,
@@ -3154,6 +3172,9 @@ defmodule FluxValeWeb.InstanceLive.Show do
     # The mint/remove re-derive the canonical address with the new rows
     # (the #929 staleness finding).
     |> assign(canonical_url: instance_url(socket.assigns.instance))
+    # A fresh register starts the tick; every later refresh re-checks
+    # while a pending row stands.
+    |> maybe_schedule_domain_tick()
   end
 
   defp hostname_form(domains) do
@@ -3581,6 +3602,24 @@ defmodule FluxValeWeb.InstanceLive.Show do
       interval = InstanceStatus.slow_after_seconds() * 1000
       Process.send_after(self(), :status_tick, interval)
       assign(socket, :tick_scheduled?, true)
+    else
+      socket
+    end
+  end
+
+  # The domains card's tick (#997), the status tick's shape: one
+  # self-rescheduling 60-second timer while a listed custom domain still
+  # waits on issuance — connected only, one timer max (the flag guards
+  # double-scheduling from mount and every refresh). The 15-minute
+  # verify pass (FluxVale.Janitor.VerifyAccessDomains, Oban cron) is the
+  # only state-mover; the tick shows what the platform has observed,
+  # within a minute of the pass landing it.
+  defp maybe_schedule_domain_tick(socket) do
+    pending? = Enum.any?(socket.assigns.domains, &(&1.state == :pending))
+
+    if connected?(socket) and pending? and not socket.assigns.domain_tick_scheduled? do
+      Process.send_after(self(), :domain_tick, 60_000)
+      assign(socket, :domain_tick_scheduled?, true)
     else
       socket
     end
