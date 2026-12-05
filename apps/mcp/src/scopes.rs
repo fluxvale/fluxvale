@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn write_implies_read_and_unlocks_the_domains_verbs() {
         // An instances:write token: the deploy/stop/start/restart/
-        // destroy verbs AND the instances reads (write implies read) —
+        // destroy verbs AND the instances reads (write implies read),
         // but nothing else.
         assert_eq!(
             visible(&["instances:write"]),

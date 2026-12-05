@@ -12,7 +12,7 @@ container image, CI publish, and the k3d exposure
 
 ## The tools
 
-Twenty-six tools across identity, onboarding, organizations, catalog,
+Twenty-seven tools across identity, onboarding, organizations, catalog,
 pricing, instances, gateways, custom domains, Pocket ID SSO, backups,
 Terraform import scaffolding, and wallet reads. The canonical tool
 catalog, full multi-domain scope requirements, and tool-surface
