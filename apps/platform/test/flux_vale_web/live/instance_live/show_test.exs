@@ -30,7 +30,9 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
   alias FluxVale.Clients.K8s.SelfAccessReview
 
   alias Decimal
+  alias FluxVale.Accounts
   alias FluxVale.Accounts.Organization
+  alias FluxVale.Billing
   alias FluxVale.Catalog.AppVersion
   alias FluxVale.Catalog.AppVersion.SetSortKey
   alias FluxVale.Identity.User
@@ -2429,11 +2431,13 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
       version: version
     } do
       # A fresh instance's org holds exactly the minted :platform row:
-      # no custom domains, no card at all (the empty state is slice 2's).
+      # since S2 the card still renders (the register form is the empty
+      # state's affordance) but lists no row of any kind.
       bare = create_instance!(version, user)
       {:ok, bare_view, _html} = live(conn, ~p"/instances/#{bare.id}")
 
-      refute has_element?(bare_view, "[data-testid='custom-domains-card']")
+      assert has_element?(bare_view, "[data-testid='custom-domains-card']")
+      refute has_element?(bare_view, "[data-testid='domain-row']")
 
       # A custom row keeps the card on the org's pages, and the
       # platform kind never appears in it.
@@ -2494,6 +2498,322 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
                "[data-testid='hostname-private-record-note']",
                "No host record needed. This address serves on your tailnet only."
              )
+    end
+  end
+
+  describe "custom domains register (#997 S2)" do
+    # The register path mints the wildcard Certificate through K8s —
+    # the verified_custom_domain!/2 stubs, hoisted: every test here
+    # mounts this page, and the staged rows and the form submits ride
+    # the same stubbed cluster.
+    setup do
+      stub(K8s, :kubeconfig, fn -> {:ok, %{}} end)
+      stub(Kubereq, :attach, fn req, _opts -> req end)
+
+      stub(Kubereq, :apply, fn _req, manifest, _fm ->
+        {:ok, %{status: 201, body: manifest}}
+      end)
+
+      # The mint-failure path's best-effort rollback delete (404
+      # tolerated); the success path never reaches it. The shape is
+      # Kubereq.delete's own ({:ok, %{status: 200}} — Certificate.delete
+      # maps it to :ok).
+      stub(Kubereq, :delete, fn _req, _ns, _name -> {:ok, %{status: 200}} end)
+
+      :ok
+    end
+
+    test "registers a domain through the form and shows the pending record", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      BillingFixtures.mark_user_paid!(user)
+      instance = create_instance!(version, user)
+      name = "apps-#{System.unique_integer([:positive])}.customer.test"
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      # A paid, funded org is the silence case — no gate line.
+      refute has_element?(view, "[data-testid='domain-register-gate']")
+
+      view
+      |> form("#domain-register-form", %{"domain_register" => %{"domain" => name}})
+      |> render_submit()
+
+      assert has_element?(
+               view,
+               "#flash-info",
+               "Domain registered. Create the record shown above at your DNS provider."
+             )
+
+      assert has_element?(view, "[data-testid='domain-row']", name)
+      assert has_element?(view, "[data-testid='domain-state-badge']", "Verifying")
+
+      # The new row carries its delegation record (slice 1's markup).
+      org_domains =
+        AccessDomain.list_for_org!(instance.organization_id,
+          actor: user,
+          load: [:dns_records]
+        )
+
+      [registered] = Enum.filter(org_domains, &(&1.domain == name))
+
+      [record] = registered.dns_records
+
+      assert has_element?(
+               view,
+               "[data-testid='domain-record']",
+               "#{record.name} #{record.type} #{record.value}"
+             )
+    end
+
+    test "an already-registered domain answers in plain words", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      BillingFixtures.mark_user_paid!(user)
+      instance = create_instance!(version, user)
+      taken = verified_custom_domain!(instance, user)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      view
+      |> form("#domain-register-form", %{"domain_register" => %{"domain" => taken.domain}})
+      |> render_submit()
+
+      assert has_element?(
+               view,
+               "#flash-error",
+               "That domain is already registered. If it is yours, it may already be in this list."
+             )
+    end
+
+    test "an unpaid org sees the top-up sentence and the billing link", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      # The fixtures' orgs carry welcome-credit wallets (never a
+      # purchase row): the unpaid shape is the default. The personal
+      # org's billing surface is /billing.
+      instance = create_instance!(version, user)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      assert has_element?(
+               view,
+               "[data-testid='domain-register-gate']",
+               "Registering a domain needs a one-time top-up of at least $5 in your organization's wallet. The domain itself is free."
+             )
+
+      assert has_element?(
+               view,
+               "[data-testid='domain-register-gate'] a[href='/billing']",
+               "Top up your wallet"
+             )
+
+      # The refused submit answers with the same sentence (one owner —
+      # the mapper picks by the same assigns the gate line read).
+      view
+      |> form("#domain-register-form", %{
+        "domain_register" => %{"domain" => valid_domain_name()}
+      })
+      |> render_submit()
+
+      assert has_element?(
+               view,
+               "#flash-error",
+               "Registering a domain needs a one-time top-up of at least $5 in your organization's wallet. The domain itself is free."
+             )
+    end
+
+    test "a wallet-drained org sees the empty-wallet sentence", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      # Paid once through the payment-webhook seam (the mark_paid!
+      # fixture), then drained to zero by the compensating debit
+      # posting — paid AND unfunded is the empty-wallet line. The
+      # instance lands first: its own create rides the funded gate.
+      org = BillingFixtures.mark_user_paid!(user)
+      instance = create_instance!(version, user)
+      BillingFixtures.drain_wallet!(org)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      assert has_element?(
+               view,
+               "[data-testid='domain-register-gate']",
+               "Your organization's wallet is empty. Top it up to register a domain."
+             )
+
+      assert has_element?(
+               view,
+               "[data-testid='domain-register-gate'] a[href='/billing']",
+               "Top up your wallet"
+             )
+    end
+
+    test "a refused register flashes the gate sentence", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      # A team org, funded for the instance create, paid once, then
+      # drained: the flash picks the empty-wallet sentence, and the
+      # gate's link is the org's own billing page (the billing_href
+      # two-clause shape).
+      {:ok, org} =
+        Accounts.create_organization(user, %{
+          name: "Domain Drain #{System.unique_integer([:positive])}",
+          slug: "domain-drain-#{System.unique_integer([:positive])}"
+        })
+
+      {:ok, wallet} = Billing.ensure_wallet(org)
+      {:ok, _funding} = Billing.grant_credits(wallet, 10_000, reason: :adjustment)
+      BillingFixtures.mark_paid!(wallet)
+
+      instance =
+        Instance.create!(
+          %{
+            name: "Drained #{System.unique_integer()}",
+            app_version_id: version.id,
+            organization_id: org.id
+          },
+          actor: user
+        )
+
+      BillingFixtures.drain_wallet!(org)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      assert has_element?(
+               view,
+               "[data-testid='domain-register-gate'] a[href='/organizations/#{org.slug}/billing']",
+               "Top up your wallet"
+             )
+
+      view
+      |> form("#domain-register-form", %{
+        "domain_register" => %{"domain" => valid_domain_name()}
+      })
+      |> render_submit()
+
+      assert has_element?(
+               view,
+               "#flash-error",
+               "Your organization's wallet is empty. Top it up to register a domain."
+             )
+    end
+
+    test "an invalid domain answers in plain words", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      BillingFixtures.mark_user_paid!(user)
+      instance = create_instance!(version, user)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      view
+      |> form("#domain-register-form", %{"domain_register" => %{"domain" => "not a domain"}})
+      |> render_submit()
+
+      assert has_element?(
+               view,
+               "#flash-error",
+               "That doesn't look like a domain name. Use something like apps.example.com."
+             )
+    end
+
+    test "the platform domain refusal passes through verbatim", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      BillingFixtures.mark_user_paid!(user)
+      instance = create_instance!(version, user)
+      base = Application.fetch_env!(:flux_vale, :instances_base_domain)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      view
+      |> form("#domain-register-form", %{"domain_register" => %{"domain" => base}})
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error", "FluxVale's own domain cannot be registered")
+    end
+
+    test "a failed certificate mint answers with the retry sentence", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      BillingFixtures.mark_user_paid!(user)
+      instance = create_instance!(version, user)
+
+      # The synchronous cluster leg fails (a transport-shaped refusal);
+      # the mint's rollback delete lands clean (the setup stub). The
+      # row rolled back with the mint: nothing renders.
+      stub(Kubereq, :apply, fn _req, _manifest, _fm -> {:error, "cluster down"} end)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      view
+      |> form("#domain-register-form", %{
+        "domain_register" => %{"domain" => valid_domain_name()}
+      })
+      |> render_submit()
+
+      assert has_element?(
+               view,
+               "#flash-error",
+               "Couldn't register that domain right now. Try again."
+             )
+
+      refute has_element?(view, "[data-testid='domain-row']")
+    end
+
+    test "an unmatched register payload is a no-op", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      BillingFixtures.mark_user_paid!(user)
+      instance = create_instance!(version, user)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      render_submit(view, "register-domain", %{"bogus" => "payload"})
+
+      refute has_element?(view, "[data-testid='domain-row']")
+      refute has_element?(view, "#flash-error")
+    end
+
+    test "the empty state points at the register form", %{
+      conn: conn,
+      user: user,
+      version: version
+    } do
+      # A fresh org holds no custom domains and no custom addresses:
+      # the empty state names the form above it (the retired sentence
+      # pointed at the member API and the Terraform provider).
+      instance = create_instance!(version, user)
+
+      {:ok, view, _html} = live(conn, ~p"/instances/#{instance.id}")
+
+      assert has_element?(
+               view,
+               "[data-testid='hostname-empty']",
+               "No verified custom domain yet. Register one above and wait for its certificate."
+             )
+
+      assert has_element?(view, "[data-testid='hostname-guide-link']")
+      assert has_element?(view, "#domain-register-form")
     end
   end
 
@@ -2566,6 +2886,12 @@ defmodule FluxValeWeb.InstanceLive.ShowTest do
     # row), so the stubbed register shape is all the staging it needs.
     {:ok, suspended} = AccessDomain.mark_suspended(domain, authorize?: false)
     suspended
+  end
+
+  # The S2 form submits' valid shape (the refusal tests want the
+  # policy's verdict, not the attribute's regex).
+  defp valid_domain_name do
+    "apps-#{System.unique_integer([:positive])}.customer.test"
   end
 
   # --- #493: the resize panel ------------------------------------------
