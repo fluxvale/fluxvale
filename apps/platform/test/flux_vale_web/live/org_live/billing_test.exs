@@ -70,10 +70,104 @@ defmodule FluxValeWeb.OrganizationLive.BillingTest do
     assert has_element?(view, "[data-testid='wallet-runway']", "Nothing burning right now.")
   end
 
+  # #996 slice 4: the wallet's own topic carries postings to the open
+  # org page — the band re-reads and the ledger's first page re-streams,
+  # no reload (the personal page's shape over the URL org).
+  test "a top-up landing after mount moves the balance and the ledger head", %{
+    conn: conn,
+    org: org,
+    wallet: wallet
+  } do
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}/billing")
+    assert has_element?(view, "[data-testid='wallet-balance']", "$0.00")
+
+    {:ok, _entry} = Billing.credit_wallet(wallet, 2_500)
+
+    assert has_element?(view, "[data-testid='wallet-balance']", "$25.00")
+    assert has_element?(view, "[data-testid='ledger-row']", "+$25.00")
+  end
+
   test "the switcher names the viewed org as the active context", %{conn: conn, org: org} do
     {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}/billing")
 
     assert has_element?(view, "[data-testid='org-switcher-button']", org.name)
+  end
+
+  # The hardened notification handler, pinned against the REAL revocation
+  # behavior: the actor-authorized balance gate (Billing.balance re-gets
+  # the wallet under the actor) denies for a revoked member, so the
+  # handler assigns nothing — no ledger re-read runs, the stale page
+  # keeps its mount-time state, nothing of the org's rows leaks, and the
+  # page lives (the balance side is the stale-figure test below).
+  test "a posting after a membership revocation empties the ledger and keeps the page alive", %{
+    org: org,
+    wallet: wallet
+  } do
+    member = AccountsFixtures.user!()
+
+    membership =
+      Membership.create!(%{organization_id: org.id, user_id: member.id, role: :member},
+        authorize?: false
+      )
+
+    member_conn = SessionHelpers.sign_in(Phoenix.ConnTest.build_conn(), member)
+
+    {:ok, view, _html} = live(member_conn, ~p"/organizations/#{org.slug}/billing")
+    assert has_element?(view, "[data-testid='wallet-balance']", "$0.00")
+
+    Membership.destroy!(membership, authorize?: false)
+
+    # The webhook-shaped posting lands on the stale member's page: the
+    # balance gate denies (the revoked member cannot read the wallet), so
+    # the refresh never runs — no new balance figure, no ledger re-read;
+    # the ledger keeps its last-rendered (empty) state and the view
+    # lives (a notification handler's denial never crashes the page —
+    # the family's stale-page posture).
+    {:ok, _entry} = Billing.credit_wallet(wallet, 2_500)
+
+    assert has_element?(view, "[data-testid='wallet-balance']", "$0.00")
+    refute has_element?(view, "[data-testid='ledger-row']")
+  end
+
+  # The balance side of the same gate: the refresh used to ride
+  # Billing.compute_runway (authorize?: false), so a revoked member's
+  # still-open page kept receiving NEW balance figures for the org they
+  # left. The gate is the actor-authorized read — a funded page's figure
+  # must stay at its last-rendered value when a posting lands past the
+  # revocation, never the new one.
+  test "a posting past a revocation never moves the stale member's balance figure", %{
+    org: org,
+    wallet: wallet
+  } do
+    member = AccountsFixtures.user!()
+
+    membership =
+      Membership.create!(%{organization_id: org.id, user_id: member.id, role: :member},
+        authorize?: false
+      )
+
+    # The funded mount: the page's last-rendered figure is $100.00 — the
+    # figure the stale page must keep.
+    {:ok, _grant} = Billing.grant_credits(wallet, 10_000)
+
+    member_conn = SessionHelpers.sign_in(Phoenix.ConnTest.build_conn(), member)
+
+    {:ok, view, _html} = live(member_conn, ~p"/organizations/#{org.slug}/billing")
+    assert has_element?(view, "[data-testid='wallet-balance']", "$100.00")
+
+    # Test precondition (the org home's revocation shape): the membership
+    # row dies outside authorization while the mounted session keeps its
+    # wallet-topic subscription.
+    Membership.destroy!(membership, authorize?: false)
+
+    # The posting the stale page must not learn from: the figure stays
+    # $100.00 — never the new $125.00 — and the page lives, ledger at
+    # its last-rendered row.
+    {:ok, _entry} = Billing.grant_credits(wallet, 2_500)
+
+    assert has_element?(view, "[data-testid='wallet-balance']", "$100.00")
+    refute has_element?(view, "[data-testid='wallet-balance']", "$125.00")
+    assert has_element?(view, "[data-testid='ledger-row']", "+$100.00")
   end
 
   test "the Top up wallet CTA opens the org-scoped wizard", %{conn: conn, org: org} do
