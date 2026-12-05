@@ -12,11 +12,14 @@ defmodule FluxValeWeb.OrganizationLive.HomeTest do
   alias FluxVale.Accounts.Membership
   alias FluxVale.Accounts.Organization
   alias FluxVale.Billing
+  alias FluxVale.Events
   alias FluxVale.Infrastructure.Instance
   alias FluxVale.Infrastructure.Operations.InstanceK8s
   alias FluxVale.TestSupport.AccountsFixtures
   alias FluxVale.TestSupport.InstanceFixtures
   alias FluxVale.TestSupport.SessionHelpers
+
+  require Ash.Query
 
   setup %{conn: conn} do
     {user, conn} = SessionHelpers.user_with_session(conn)
@@ -350,6 +353,151 @@ defmodule FluxValeWeb.OrganizationLive.HomeTest do
         assert to == ~p"/"
         assert redirect[:flash]["error"] == "Organization not found."
     end
+  end
+
+  # #996: a create in this org reaches an already-open org home. No
+  # session held the new row's per-instance topic — the org's
+  # collection topic carries the create, the re-read under the actor
+  # joins the stream, and the empty state flips. The create rides the
+  # same `:create` action POST /api/v1/instances runs, with the org
+  # named — the member-fenced org context (#408) — because the
+  # fixture's no-argument shape pins to the actor's personal org
+  # (SetOrganizationFromActor), and this page renders a real org. The
+  # grant funds the create's wallet gate; the balance moving $0.00 →
+  # $50.00 on the create is the handler's facts refresh (the band
+  # never re-reads between mount and the create notification).
+  test "an instance created after mount appears without a reload", %{
+    conn: conn,
+    user: user,
+    org: org
+  } do
+    version = InstanceFixtures.app_version!()
+
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}")
+    assert has_element?(view, "[data-testid='instances-empty']")
+    assert has_element?(view, "[data-testid='wallet-balance']", "$0.00")
+
+    # The funded-wallet gate: a member's named-org create needs a
+    # positive balance (#124).
+    {:ok, wallet} = Billing.ensure_wallet(org)
+    {:ok, _grant} = Billing.grant_credits(wallet, 5_000)
+
+    instance =
+      Instance.create!(
+        %{name: "Created After Mount", app_version_id: version.id, organization_id: org.id},
+        actor: user
+      )
+
+    # No remount: the broadcast re-streams the row, count + empty state
+    # follow, and the band's balance moves with the facts refresh.
+    assert has_element?(view, "#instances-#{instance.id}", instance.name)
+    refute has_element?(view, "[data-testid='instances-empty']")
+    assert has_element?(view, "[data-testid='wallet-balance']", "$50.00")
+  end
+
+  # Duplicate creates absorb: the known-id guard skips the second
+  # per-instance subscribe (Phoenix.PubSub.subscribe is not idempotent
+  # — a second one would double-deliver every later broadcast) and the
+  # count cannot re-increment past one row.
+  test "a duplicate create notification does not double-count", %{
+    conn: conn,
+    org: org
+  } do
+    version = InstanceFixtures.app_version!()
+    instance = org_instance!(org, version, "Dup Inst")
+
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}")
+    assert has_element?(view, "#instances-#{instance.id}", instance.name)
+
+    # The dashboard suite's hand-built shape — the same notification twice.
+    notification = %Ash.Notifier.Notification{
+      resource: Instance,
+      action: %{name: :create},
+      data: %{id: instance.id}
+    }
+
+    topic = Events.instance_org_topic(org.id)
+    Phoenix.PubSub.broadcast(FluxVale.PubSub, topic, notification)
+    Phoenix.PubSub.broadcast(FluxVale.PubSub, topic, notification)
+
+    assert has_element?(view, "#instances-#{instance.id}", instance.name)
+    refute has_element?(view, "[data-testid='instances-empty']")
+
+    html = render(view)
+
+    rows =
+      html
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("[data-testid='instance-row']")
+
+    assert Enum.count(rows) == 1
+  end
+
+  # The known-id arm's miss: the row is already streamed when the
+  # actor's read of it starts refusing (the membership lapses while
+  # the page stays open), and a trailing duplicate create reads back
+  # denied — a no-op that keeps the last rendered state (the
+  # stale-page posture, never a re-render from the notification).
+  test "a duplicate create for a row the actor can no longer read keeps the last state", %{
+    conn: conn,
+    org: org,
+    user: user
+  } do
+    version = InstanceFixtures.app_version!()
+    instance = org_instance!(org, version, "Lapse Inst")
+    {:ok, view, html} = live(conn, ~p"/organizations/#{org.slug}")
+    assert html =~ instance.name
+
+    # Test precondition (mirroring seeds): the membership lapses while
+    # the page stays open, so the re-read under the actor denies.
+    [membership] =
+      Membership
+      |> Ash.Query.filter(user_id == ^user.id and organization_id == ^org.id)
+      |> Ash.read!(authorize?: false)
+
+    Membership.destroy!(membership, authorize?: false)
+
+    notification = %Ash.Notifier.Notification{
+      resource: Instance,
+      action: %{name: :create},
+      data: %{id: instance.id}
+    }
+
+    Phoenix.PubSub.broadcast(
+      FluxVale.PubSub,
+      Events.instance_org_topic(org.id),
+      notification
+    )
+
+    assert render(view) =~ instance.name
+    assert has_element?(view, "#instances-#{instance.id}")
+  end
+
+  # The tenant boundary's forged-delivery arm: a create notification
+  # onto this org's topic whose id does not read back under the actor
+  # (a foreign or forged row) is a miss — nothing renders.
+  test "a forged create notification for a foreign instance renders nothing", %{
+    conn: conn,
+    org: org
+  } do
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}")
+    assert has_element?(view, "[data-testid='instances-empty']")
+
+    notification = %Ash.Notifier.Notification{
+      resource: Instance,
+      action: %{name: :create},
+      data: %{id: Ash.UUID.generate()}
+    }
+
+    Phoenix.PubSub.broadcast(
+      FluxVale.PubSub,
+      Events.instance_org_topic(org.id),
+      notification
+    )
+
+    html = render(view)
+    refute has_element?(view, "[data-testid='instance-row']")
+    assert html =~ "No instances yet"
   end
 
   # A second org with a non-owner member: both creates are system-only
