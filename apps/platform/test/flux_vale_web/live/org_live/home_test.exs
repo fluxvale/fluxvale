@@ -500,6 +500,53 @@ defmodule FluxValeWeb.OrganizationLive.HomeTest do
     assert html =~ "No instances yet"
   end
 
+  # The tenant boundary's stale-subscriber arm: the mount-time org
+  # topic outlives the membership — the notification still lands, but
+  # the re-read under the (now non-member) actor denies, and nothing
+  # renders. Degraded to a stale page, never a leaked row. This pin is
+  # this page's own proof the create clause renders nothing without an
+  # authorized re-read (the dashboard's shape; the arm analysis behind
+  # the review round showed this suite's other create tests would pass
+  # even if the re-read lost its actor).
+  test "a create after the actor's membership was removed renders nothing", %{
+    conn: conn,
+    org: org,
+    user: user
+  } do
+    version = InstanceFixtures.app_version!()
+
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}")
+    assert has_element?(view, "[data-testid='instances-empty']")
+
+    # Test precondition (mirroring seeds): drop the viewing member's
+    # membership outside authorization so the membership row is gone
+    # while the mounted session keeps its org-topic subscription.
+    [membership] =
+      Membership
+      |> Ash.Query.filter(user_id == ^user.id and organization_id == ^org.id)
+      |> Ash.read!(authorize?: false)
+
+    Membership.destroy!(membership, authorize?: false)
+
+    # The create runs as a second user past authorization — the point
+    # is the broadcast on the still-subscribed org topic, not who wrote
+    # it (the named-org create, the created-after-mount test's shape).
+    other = SessionHelpers.user!()
+
+    Instance.create!(
+      %{name: "After Removal", app_version_id: version.id, organization_id: org.id},
+      actor: other,
+      authorize?: false
+    )
+
+    # The page keeps its last rendered state: no new row, count and
+    # empty state unchanged.
+    html = render(view)
+    refute has_element?(view, "[data-testid='instance-row']")
+    assert has_element?(view, "[data-testid='instances-empty']")
+    assert html =~ "No instances yet"
+  end
+
   # A second org with a non-owner member: both creates are system-only
   # (#119 — the create policies forbid actor-driven rows), so the
   # preconditions ride the actions with authorize?: false, mirroring
@@ -528,11 +575,11 @@ defmodule FluxValeWeb.OrganizationLive.HomeTest do
     org
   end
 
-  # An instance ON a given org. The create action pins every instance to
-  # the actor's personal org (SetOrganizationFromActor), so an org-paged
-  # instance is a state actions cannot produce — Ash.seed! is the
-  # sanctioned escape, the same posture this file's team-instance shape
-  # has always used.
+  # An instance ON a given org. Unnamed creates pin to the actor's
+  # personal org (SetOrganizationFromActor's default); a member's
+  # named-org create is action-reachable (the #408 member-fenced org
+  # context — this file's created-after-mount test rides it). Ash.seed!
+  # remains the escape for actorless or non-member preconditions.
   defp org_instance!(org, version, name, status \\ :pending) do
     Ash.Seed.seed!(Instance, %{
       name: "#{name} #{System.unique_integer([:positive])}",

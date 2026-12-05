@@ -261,9 +261,12 @@ defmodule FluxValeWeb.InstanceLive.Index do
             # TOP of the list, not the tail (an append would read as
             # oldest-last until the next reload).
             |> stream_insert(:instances, instance, at: 0)
-            # The new row is usually in-flight (:pending/:deploying) —
-            # the #179 tick needs starting for it, exactly like the
-            # generic clause's tracking.
+            # The tick-start matters for the delayed-notification case:
+            # a row already :deploying or :starting when the create
+            # notification is processed is in_progress? — the #179 tick
+            # must start for it, exactly like the generic clause's
+            # tracking. A fresh :pending row carries no friendly copy
+            # yet, so no tick is needed until its first status write.
             |> maybe_schedule_status_tick(in_flight)
 
           {:noreply, socket}
