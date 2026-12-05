@@ -27,6 +27,7 @@ pub(crate) fn required_scope(tool: &str) -> Option<&'static str> {
         | "instances_configure"
         | "instances_stop"
         | "instances_start"
+        | "instances_restart"
         | "instances_resize"
         | "instances_destroy" => Some("instances:write"),
         // #771: the SSO read is an instance read; connect (the write)
@@ -88,7 +89,7 @@ mod tests {
     use super::*;
 
     /// The catalog, in tools/list order (rmcp's list_all sorts by name).
-    const CATALOG: [&str; 26] = [
+    const CATALOG: [&str; 27] = [
         "apps_list",
         "apps_show",
         "backups_configure",
@@ -102,6 +103,7 @@ mod tests {
         "instances_destroy",
         "instances_list",
         "instances_resize",
+        "instances_restart",
         "instances_start",
         "instances_status",
         "instances_stop",
@@ -130,7 +132,7 @@ mod tests {
     }
 
     #[test]
-    fn a_full_scope_token_sees_all_twenty_six_tools() {
+    fn a_full_scope_token_sees_all_twenty_seven_tools() {
         assert_eq!(
             visible(&[
                 "catalog:read",
@@ -145,7 +147,7 @@ mod tests {
                 "wallet:read"
             ])
             .len(),
-            26
+            27
         );
     }
 
@@ -175,9 +177,9 @@ mod tests {
 
     #[test]
     fn write_implies_read_and_unlocks_the_domains_verbs() {
-        // An instances:write token: the deploy/stop/start/destroy verbs
-        // AND the instances reads (write implies read) — but nothing
-        // else.
+        // An instances:write token: the deploy/stop/start/restart/
+        // destroy verbs AND the instances reads (write implies read) —
+        // but nothing else.
         assert_eq!(
             visible(&["instances:write"]),
             [
@@ -186,6 +188,7 @@ mod tests {
                 "instances_destroy",
                 "instances_list",
                 "instances_resize",
+                "instances_restart",
                 "instances_start",
                 "instances_status",
                 "instances_stop",
@@ -294,6 +297,7 @@ mod tests {
         );
         assert_eq!(required_scope("apps_list"), Some("catalog:read"));
         assert_eq!(required_scope("instances_deploy"), Some("instances:write"));
+        assert_eq!(required_scope("instances_restart"), Some("instances:write"));
         assert_eq!(required_scope("instances_resize"), Some("instances:write"));
         assert_eq!(required_scope("instances_destroy"), Some("instances:write"));
         assert_eq!(required_scope("sso"), Some("instances:read"));

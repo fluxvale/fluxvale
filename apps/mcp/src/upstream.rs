@@ -3540,6 +3540,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn restart_patches_the_verb() {
+        let server = script(vec![respond_envelope(
+            "200 OK",
+            json!({"data": instance_row("i1", "running")}),
+        )]);
+        let row = instances_lifecycle(base_of(&server), token(), "i1".into(), "restart")
+            .await
+            .unwrap();
+        assert_eq!(row["status"], "running");
+        let requests = captured_requests(&server);
+        assert!(
+            requests[0].starts_with("patch /api/v1/instances/i1/restart http/1.1"),
+            "req0: {}",
+            requests[0]
+        );
+        assert!(
+            requests[0]
+                .contains("{\"data\":{\"attributes\":{},\"id\":\"i1\",\"type\":\"instance\"}}"),
+            "req0: {}",
+            requests[0]
+        );
+    }
+
+    #[tokio::test]
     async fn lifecycle_and_destroy_404s_read_the_friendly_instance_line() {
         for verb in ["stop", "start"] {
             let server = script(vec![not_found()]);
