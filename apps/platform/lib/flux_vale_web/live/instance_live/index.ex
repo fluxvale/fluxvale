@@ -20,6 +20,8 @@ defmodule FluxValeWeb.InstanceLive.Index do
   alias FluxVale.Infrastructure.Instance
   alias FluxValeWeb.InstanceStatus
 
+  require Ash.Query
+
   @impl Phoenix.LiveView
   def mount(_params, _session, socket) do
     # #996: the org topics go up BEFORE the initial read — the
@@ -104,9 +106,14 @@ defmodule FluxValeWeb.InstanceLive.Index do
         reveal on every broadcast (node identity). --%>
         <section class="wrap pt-14 pb-16">
           <div class="rise space-y-4 [animation-delay:170ms]">
-            <.empty_state :if={@instance_count == 0} title="No instances yet">
-              Deploy your first app from the catalog.
-            </.empty_state>
+            <%!-- The org home's wrapper shape (#996 review round): the
+            testid is what the tests assert — the shared component
+            forwards no attrs. --%>
+            <div :if={@instance_count == 0} data-testid="instances-empty">
+              <.empty_state title="No instances yet">
+                Deploy your first app from the catalog.
+              </.empty_state>
+            </div>
 
             <div id="instances" phx-update="stream" class="space-y-3">
               <.link
@@ -195,6 +202,14 @@ defmodule FluxValeWeb.InstanceLive.Index do
         %Ash.Notifier.Notification{action: %{name: :destroy}} = notification,
         socket
       ) do
+    # The dead row's per-instance topic releases with it — the
+    # org_detail admin page's leaving-unsubscribe is the repo's own
+    # precedent ("a stale page's broadcast can never land in the new
+    # page's stream") — so live creates can't accumulate subscriptions
+    # across create/destroy cycles. The org topic stays: the next
+    # create still arrives.
+    Phoenix.PubSub.unsubscribe(FluxVale.PubSub, Events.instance_topic(notification.data.id))
+
     ids = MapSet.delete(socket.assigns.subscribed_ids, notification.data.id)
 
     socket =
@@ -229,13 +244,23 @@ defmodule FluxValeWeb.InstanceLive.Index do
       # and the notification). An in-place re-stream, never a second
       # subscribe (Phoenix.PubSub.subscribe/2 is not idempotent) or a
       # count bump.
-      case Instance.get_by_id(id, actor: socket.assigns.current_user) do
+      case fetch_in_scope(id, socket.assigns.current_user) do
         {:ok, instance} ->
-          instance = Ash.load!(instance, [app_version: :app], actor: socket.assigns.current_user)
+          # The tick tracking rides the re-stream: mount may have read
+          # the row :pending (in_progress? is [:deploying, :starting]),
+          # the row reaches :deploying before the per-instance
+          # subscription, and this queued notification is the only
+          # refresh the row ever gets — without tracking, the #179
+          # slow-provision copy never starts.
+          in_flight = track_in_flight(socket.assigns.in_flight_ids, instance)
 
-          {:noreply, stream_insert(socket, :instances, instance)}
+          {:noreply,
+           socket
+           |> assign(:in_flight_ids, in_flight)
+           |> stream_insert(:instances, instance)
+           |> maybe_schedule_status_tick(in_flight)}
 
-        _error ->
+        :error ->
           {:noreply, socket}
       end
     else
@@ -245,10 +270,8 @@ defmodule FluxValeWeb.InstanceLive.Index do
       # leaving nothing behind.
       Phoenix.PubSub.subscribe(FluxVale.PubSub, Events.instance_topic(id))
 
-      case Instance.get_by_id(id, actor: socket.assigns.current_user) do
+      case fetch_in_scope(id, socket.assigns.current_user) do
         {:ok, instance} ->
-          instance = Ash.load!(instance, [app_version: :app], actor: socket.assigns.current_user)
-
           ids = MapSet.put(socket.assigns.subscribed_ids, id)
           in_flight = track_in_flight(socket.assigns.in_flight_ids, instance)
 
@@ -273,7 +296,7 @@ defmodule FluxValeWeb.InstanceLive.Index do
 
           {:noreply, socket}
 
-        _error ->
+        :error ->
           Phoenix.PubSub.unsubscribe(FluxVale.PubSub, Events.instance_topic(id))
           {:noreply, socket}
       end
@@ -364,6 +387,24 @@ defmodule FluxValeWeb.InstanceLive.Index do
         Events.instance_org_topic(org.id)
       )
     end)
+  end
+
+  # The create clause's read must match the mount query's scope, not
+  # just the actor's authorization: the platform-admin bypass
+  # authorizes rows the membership-scoped list would never show (an
+  # admin whose membership lapsed mid-session would see a live row that
+  # a reload drops). One read, id-filtered, carries the load too.
+  defp fetch_in_scope(id, user) do
+    query =
+      Instance
+      |> Ash.Query.for_read(:list_for_actor, %{}, actor: user)
+      |> Ash.Query.filter(id == ^id)
+      |> Ash.Query.load(app_version: :app)
+
+    case Ash.read!(query, actor: user) do
+      [instance] -> {:ok, instance}
+      [] -> :error
+    end
   end
 
   # The tick's tracking set — plain ids, not the stream (streams aren't

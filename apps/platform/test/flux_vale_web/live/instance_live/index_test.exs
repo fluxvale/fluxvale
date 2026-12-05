@@ -46,9 +46,9 @@ defmodule FluxValeWeb.InstanceLive.IndexTest do
   end
 
   test "the empty state renders when there are none", %{conn: conn} do
-    {:ok, _view, html} = live(conn, ~p"/instances")
+    {:ok, view, _html} = live(conn, ~p"/instances")
 
-    assert html =~ "No instances yet"
+    assert has_element?(view, "[data-testid='instances-empty']")
   end
 
   # The chrome's active-nav mechanism, end to end: NavSection's on_mount
@@ -139,14 +139,17 @@ defmodule FluxValeWeb.InstanceLive.IndexTest do
 
     # The exact interleaving the re-read exists for: an update_status
     # notification for a row teardown already deleted. The destroy
-    # clause handles the page exit; this arm must not raise.
+    # clause handles the page exit; this arm must not raise. Sent
+    # straight to the view — the destroy clause's unsubscribe-on-destroy
+    # makes a real dispatch racy, and the handler is what this pin
+    # owns.
     notification = %Ash.Notifier.Notification{
       resource: Instance,
       action: %{name: :update_status},
       data: instance
     }
 
-    Phoenix.PubSub.broadcast(FluxVale.PubSub, "instances:#{instance.id}", notification)
+    send(view.pid, notification)
 
     refute has_element?(view, "#instances-#{instance.id}")
   end
@@ -159,10 +162,8 @@ defmodule FluxValeWeb.InstanceLive.IndexTest do
     # notification is the delete path's own broadcast.
     Instance.delete(instance.id, actor: user)
 
-    html = render(view)
-
     refute has_element?(view, "#instances-#{instance.id}")
-    assert html =~ "No instances yet"
+    assert has_element?(view, "[data-testid='instances-empty']")
   end
 
   # #179: a failed deploy's row shows the friendly failure copy — the
@@ -286,15 +287,15 @@ defmodule FluxValeWeb.InstanceLive.IndexTest do
     user: user,
     version: version
   } do
-    {:ok, view, html} = live(conn, ~p"/instances")
-    assert html =~ "No instances yet"
+    {:ok, view, _html} = live(conn, ~p"/instances")
+    assert has_element?(view, "[data-testid='instances-empty']")
 
     # The exact action POST /api/v1/instances runs.
     instance = InstanceFixtures.instance!(version, user)
 
     # No remount: the broadcast re-streams the row, the count follows.
     assert has_element?(view, "#instances-#{instance.id}", instance.name)
-    refute render(view) =~ "No instances yet"
+    refute has_element?(view, "[data-testid='instances-empty']")
   end
 
   # CodeRabbit round: the mount query is newest-first, so a fresh row
@@ -355,7 +356,7 @@ defmodule FluxValeWeb.InstanceLive.IndexTest do
 
     html = render(view)
     assert has_element?(view, "#instances-#{instance.id}", instance.name)
-    refute html =~ "No instances yet"
+    refute has_element?(view, "[data-testid='instances-empty']")
 
     rows =
       html
@@ -372,7 +373,7 @@ defmodule FluxValeWeb.InstanceLive.IndexTest do
     Instance.delete(instance.id, actor: user)
 
     refute has_element?(view, "#instances-#{instance.id}")
-    assert render(view) =~ "No instances yet"
+    assert has_element?(view, "[data-testid='instances-empty']")
   end
 
   # The known-id arm's miss: the row is already streamed when the
@@ -439,9 +440,8 @@ defmodule FluxValeWeb.InstanceLive.IndexTest do
       notification
     )
 
-    html = render(view)
     refute has_element?(view, "[data-testid='instance-row']")
-    assert html =~ "No instances yet"
+    assert has_element?(view, "[data-testid='instances-empty']")
   end
 
   # The tenant boundary's stale-subscriber arm: the mount-time topic
@@ -477,8 +477,7 @@ defmodule FluxValeWeb.InstanceLive.IndexTest do
       authorize?: false
     )
 
-    html = render(view)
     refute has_element?(view, "[data-testid='instance-row']")
-    assert html =~ "No instances yet"
+    assert has_element?(view, "[data-testid='instances-empty']")
   end
 end

@@ -7,6 +7,7 @@ defmodule FluxValeWeb.OrganizationLive.HomeTest do
 
   use FluxValeWeb.ConnCase, async: true
 
+  import Ecto.Query, only: [from: 2]
   import Phoenix.LiveViewTest
 
   alias FluxVale.Accounts.Membership
@@ -268,13 +269,16 @@ defmodule FluxValeWeb.OrganizationLive.HomeTest do
 
     Instance.delete(instance.id, actor: user)
 
+    # Sent straight to the view: the destroy clause's
+    # unsubscribe-on-destroy makes a real dispatch racy, and the
+    # handler is what this pin owns.
     notification = %Ash.Notifier.Notification{
       resource: Instance,
       action: %{name: :update_status},
       data: instance
     }
 
-    Phoenix.PubSub.broadcast(FluxVale.PubSub, "instances:#{instance.id}", notification)
+    send(view.pid, notification)
 
     refute has_element?(view, "#instances-#{instance.id}")
     assert has_element?(view, "[data-testid='instances-empty']")
@@ -445,8 +449,8 @@ defmodule FluxValeWeb.OrganizationLive.HomeTest do
   } do
     version = InstanceFixtures.app_version!()
     instance = org_instance!(org, version, "Lapse Inst")
-    {:ok, view, html} = live(conn, ~p"/organizations/#{org.slug}")
-    assert html =~ instance.name
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}")
+    assert has_element?(view, "#instances-#{instance.id}", instance.name)
 
     # Test precondition (mirroring seeds): the membership lapses while
     # the page stays open, so the re-read under the actor denies.
@@ -469,8 +473,7 @@ defmodule FluxValeWeb.OrganizationLive.HomeTest do
       notification
     )
 
-    assert render(view) =~ instance.name
-    assert has_element?(view, "#instances-#{instance.id}")
+    assert has_element?(view, "#instances-#{instance.id}", instance.name)
   end
 
   # The tenant boundary's forged-delivery arm: a create notification
@@ -495,9 +498,8 @@ defmodule FluxValeWeb.OrganizationLive.HomeTest do
       notification
     )
 
-    html = render(view)
     refute has_element?(view, "[data-testid='instance-row']")
-    assert html =~ "No instances yet"
+    assert has_element?(view, "[data-testid='instances-empty']")
   end
 
   # The tenant boundary's stale-subscriber arm: the mount-time org
@@ -541,10 +543,98 @@ defmodule FluxValeWeb.OrganizationLive.HomeTest do
 
     # The page keeps its last rendered state: no new row, count and
     # empty state unchanged.
-    html = render(view)
     refute has_element?(view, "[data-testid='instance-row']")
     assert has_element?(view, "[data-testid='instances-empty']")
-    assert html =~ "No instances yet"
+  end
+
+  # The tenant boundary's forged-cross-org arm: the notification rides
+  # THIS org's topic but names a real row of the actor's OTHER org —
+  # the actor's own read authorizes it, so the org-id pin is what
+  # routes it to the miss path (the unknown arm unwinds its
+  # subscription; nothing renders).
+  test "a forged cross-org create naming a real row of another org renders nothing", %{
+    conn: conn,
+    user: user,
+    org: org
+  } do
+    version = InstanceFixtures.app_version!()
+
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}")
+    assert has_element?(view, "[data-testid='instances-empty']")
+
+    other = team_org!(user)
+    foreign = org_instance!(other, version, "Cross Org Inst")
+
+    notification = %Ash.Notifier.Notification{
+      resource: Instance,
+      action: %{name: :create},
+      data: %{id: foreign.id}
+    }
+
+    Phoenix.PubSub.broadcast(
+      FluxVale.PubSub,
+      Events.instance_org_topic(org.id),
+      notification
+    )
+
+    refute has_element?(view, "[data-testid='instance-row']")
+    assert has_element?(view, "[data-testid='instances-empty']")
+  end
+
+  # The known arm's org-id pin: the row was THIS org's at mount (its id
+  # is in the known set), then re-parented to the actor's other org
+  # mid-session — a trailing duplicate create reads it back authorized
+  # but foreign. A plain no-op: the last rendered state stands (the
+  # stale-page posture), never a re-render of a row this page no
+  # longer owns.
+  test "a duplicate create for a row re-parented to another org is a no-op", %{
+    conn: conn,
+    user: user,
+    org: org
+  } do
+    version = InstanceFixtures.app_version!()
+    instance = org_instance!(org, version, "Reparented Inst")
+
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}")
+    assert has_element?(view, "#instances-#{instance.id}", instance.name)
+
+    # Test precondition (mirroring seeds): no update action re-parents
+    # a row, so the move rides Repo.update_all — the action-bypass the
+    # seed suite's plant shape sanctions.
+    other = team_org!(user)
+
+    re_parent =
+      from(i in Instance,
+        where: i.id == ^instance.id,
+        update: [set: [organization_id: ^other.id]]
+      )
+
+    {1, _result} = FluxVale.Repo.update_all(re_parent, [])
+
+    notification = %Ash.Notifier.Notification{
+      resource: Instance,
+      action: %{name: :create},
+      data: %{id: instance.id}
+    }
+
+    Phoenix.PubSub.broadcast(
+      FluxVale.PubSub,
+      Events.instance_org_topic(org.id),
+      notification
+    )
+
+    # The no-op: the row keeps its last rendered slot; still one row,
+    # no count move.
+    assert has_element?(view, "#instances-#{instance.id}", instance.name)
+
+    html = render(view)
+
+    rows =
+      html
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("[data-testid='instance-row']")
+
+    assert Enum.count(rows) == 1
   end
 
   # A second org with a non-owner member: both creates are system-only

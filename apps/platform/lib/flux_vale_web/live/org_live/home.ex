@@ -107,6 +107,14 @@ defmodule FluxValeWeb.OrganizationLive.Home do
         %Ash.Notifier.Notification{action: %{name: :destroy}} = notification,
         socket
       ) do
+    # The dead row's per-instance topic releases with it — the
+    # org_detail admin page's leaving-unsubscribe is the repo's own
+    # precedent ("a stale page's broadcast can never land in the new
+    # page's stream") — so live creates can't accumulate subscriptions
+    # across create/destroy cycles. The org topic stays: the next
+    # create still arrives.
+    Phoenix.PubSub.unsubscribe(FluxVale.PubSub, Events.instance_topic(notification.data.id))
+
     ids = MapSet.delete(socket.assigns.subscribed_ids, notification.data.id)
     count = MapSet.size(ids)
 
@@ -138,6 +146,14 @@ defmodule FluxValeWeb.OrganizationLive.Home do
       ) do
     id = notification.data.id
 
+    # The page's scope is ONE org, and the actor's authorization alone
+    # is not the boundary: a read can succeed for a row this page must
+    # not show — the forged-cross-org case (a notification on this
+    # org's topic naming a real row of the actor's other org). The
+    # org-id pin routes a hit on another org's row to the same miss
+    # path as a foreign or forged id.
+    org_id = socket.assigns.org.id
+
     if MapSet.member?(socket.assigns.subscribed_ids, id) do
       # The known-id arm: the row is already streamed (the mount
       # race's other overlap — a create that landed in both the query
@@ -145,12 +161,18 @@ defmodule FluxValeWeb.OrganizationLive.Home do
       # subscribe (Phoenix.PubSub.subscribe/2 is not idempotent) or a
       # count bump.
       case Instance.get_by_id(id, actor: socket.assigns.current_user) do
-        {:ok, instance} ->
+        {:ok, %{organization_id: ^org_id} = instance} ->
           instance = Ash.load!(instance, [app_version: :app], actor: socket.assigns.current_user)
 
-          {:noreply, stream_insert(socket, :instances, instance)}
+          # The facts ride along (the generic clause's stance): a grant
+          # landing between the mount and this queued create must move
+          # the band's balance, exactly as the unknown arm's would.
+          {:noreply,
+           socket
+           |> stream_insert(:instances, instance)
+           |> refresh_facts()}
 
-        _error ->
+        _miss ->
           {:noreply, socket}
       end
     else
@@ -161,7 +183,7 @@ defmodule FluxValeWeb.OrganizationLive.Home do
       Phoenix.PubSub.subscribe(FluxVale.PubSub, Events.instance_topic(id))
 
       case Instance.get_by_id(id, actor: socket.assigns.current_user) do
-        {:ok, instance} ->
+        {:ok, %{organization_id: ^org_id} = instance} ->
           instance = Ash.load!(instance, [app_version: :app], actor: socket.assigns.current_user)
 
           ids = MapSet.put(socket.assigns.subscribed_ids, id)
@@ -178,7 +200,7 @@ defmodule FluxValeWeb.OrganizationLive.Home do
 
           {:noreply, socket}
 
-        _error ->
+        _miss ->
           Phoenix.PubSub.unsubscribe(FluxVale.PubSub, Events.instance_topic(id))
           {:noreply, socket}
       end
@@ -445,9 +467,23 @@ defmodule FluxValeWeb.OrganizationLive.Home do
 
   defp refresh_facts(socket) do
     {:ok, wallet} = Billing.ensure_wallet(socket.assigns.org)
-    {:ok, balance} = Billing.balance(wallet, actor: socket.assigns.current_user)
 
-    assign(socket, :balance_cents, balance)
+    # The balance read can deny mid-handler: a membership revoked
+    # between the instance read and this read turns a bare {:ok, …}
+    # match into a crash. The identical race rides the destroy clause
+    # and the generic broadcast clause — hardening the read here covers
+    # those two pre-existing call sites too. On denial keep the last
+    # facts (the file's stale-page posture), never crash.
+    case Billing.balance(wallet, actor: socket.assigns.current_user) do
+      {:ok, balance} ->
+        assign(socket, :balance_cents, balance)
+
+      # coveralls-ignore-start - the revocation must land between two
+      # reads in one handler run — not sequenceable in a test
+      {:error, _denied} ->
+        socket
+        # coveralls-ignore-stop
+    end
   end
 
   defp member_label(1), do: "1 member"
