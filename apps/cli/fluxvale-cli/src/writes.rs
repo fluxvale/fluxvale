@@ -2299,7 +2299,7 @@ mod tests {
 
     #[test]
     fn lifecycle_verbs_404_read_the_friendly_instance_line() {
-        for verb in ["stop", "start"] {
+        for verb in ["stop", "start", "restart"] {
             let server = script(vec![respond(
                 "404 Not Found",
                 r#"{"errors":[{"status":"404","title":"Not Found"}]}"#,
@@ -2308,7 +2308,10 @@ mod tests {
                 "stop" => {
                     instances_stop(&client(&server.base_url), "i9", Output::Table).unwrap_err()
                 }
-                _ => instances_start(&client(&server.base_url), "i9", Output::Table).unwrap_err(),
+                "start" => {
+                    instances_start(&client(&server.base_url), "i9", Output::Table).unwrap_err()
+                }
+                _ => instances_restart(&client(&server.base_url), "i9", Output::Table).unwrap_err(),
             };
             assert_eq!(err.to_string(), "no such instance (or it's not yours)");
         }
@@ -2405,6 +2408,8 @@ mod tests {
         assert_eq!(err.to_string(), "invalid instance id: a/b");
         let err = instances_start(&client, "../other", Output::Table).unwrap_err();
         assert_eq!(err.to_string(), "invalid instance id: ../other");
+        let err = instances_restart(&client, "a/b", Output::Table).unwrap_err();
+        assert_eq!(err.to_string(), "invalid instance id: a/b");
         let err = instances_destroy(&client, "a b", true, Output::Table).unwrap_err();
         assert_eq!(err.to_string(), "invalid instance id: a b");
     }

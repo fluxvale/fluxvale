@@ -1018,7 +1018,7 @@ mod tests {
             } => assert!(confirm),
             other => panic!("wrong: {other:?}"),
         }
-        for action in ["stop", "start"] {
+        for action in ["stop", "start", "restart"] {
             assert!(
                 matches!(
                     parse(&["instances", action, "01ABC"]).command,
