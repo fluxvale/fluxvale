@@ -25,19 +25,24 @@ the deploy note:
 ```
 == summary (https://fluxvale.com) ==
 sitemap      1 PASS / 0 FAIL
-page         43 PASS / 0 FAIL
-og-image     43 PASS / 0 FAIL
-noindex      6 PASS / 0 FAIL
-jsonld       33 PASS / 0 FAIL
+page         44 PASS / 0 FAIL
+og-image     44 PASS / 0 FAIL
+noindex      5 PASS / 0 FAIL
+jsonld       35 PASS / 0 FAIL
+compare      1 PASS / 0 FAIL
 llms-txt     1 PASS / 0 FAIL
 robots-txt   1 PASS / 0 FAIL
+redirects    1 PASS / 0 FAIL
 inventory    0 PASS / 0 FAIL
 
 all PASS
 ```
 
 Counts grow as content ships. What must hold: every row `0 FAIL` and
-the last line `all PASS`. `inventory` only counts discovery failures,
+the last line `all PASS`. The per-URL table carries a `verified`
+column: comparison pages show `verified <YYYY-MM-DD> (<N>d)` — the
+parsed `last verified` month, counted from its first day — and every
+other row shows `-`. `inventory` only counts discovery failures,
 so `0 PASS / 0 FAIL` is its healthy state. A failing run ends
 `== FAIL (N) ==` with one line per finding, `[class] path | reason`,
 and exit 1. A FAIL is fixed before the next deploy. Where the fix
@@ -49,6 +54,7 @@ lives:
 | `og-image` | the page's controller, the og-image map in `scripts/seo-audit.sh` |
 | `jsonld` | the controllers |
 | `noindex` | the noindex plugs (`SeoNoindex` for non-canonical hosts, `RouteNoindex` for routes) |
+| `compare` | the page's `last verified` line under `docs/compare/`, the compare check in `scripts/seo-audit.sh` |
 
 ## 2. Search Console, first two weeks
 
@@ -57,7 +63,7 @@ lives:
 - **Pages**: read the indexed count against 42. "Crawled, currently
   not indexed" and "Discovered, currently not indexed" are normal on a
   new site for days to weeks. Nothing indexed after 14 days is a sign
-  (§6).
+  (§7).
 - **Performance**: impressions, clicks, CTR by query and page. Data
   lags two days. Near zero for two to six weeks is normal.
 - **The generative AI performance report**: the AEO half of the
@@ -131,7 +137,7 @@ Umami views sit above Search Console clicks because they also count
 direct and AI referrals. AI referral visits in Umami against
 impressions in Search Console's AI report is the AEO readout.
 
-**The weekly review.** Twenty minutes, five numbers, one action:
+**The weekly review.** Twenty minutes, six numbers, one action:
 
 1. Search Console clicks and impressions (7 days).
 2. Umami visitors and the top five pages, docs against catalog.
@@ -139,6 +145,9 @@ impressions in Search Console's AI report is the AEO readout.
    started clicked".
 4. PostHog deploys started and topped up.
 5. Search Console's Core Web Vitals report, where it has data.
+6. The comparison pages' `verified` ages in the audit's table: a page
+   whose verified date is older than 90 days becomes the week's one
+   action item.
 
 Read direction week over week. One action item, never more.
 
@@ -157,7 +166,24 @@ over the six launch pages `/`, `/catalog/vikunja`, `/pricing`,
 `app.js`, the fonts, the hero motion, the icons, or after a new
 third-party script ships.
 
-## 6. Signs that trigger action
+## 6. Comparison pages at eight weeks
+
+The `/compare` pages' checkpoint, read once the first batch has been
+live for eight weeks ([ADR-0044](../adr/00044-public-docs-surface.md)).
+Tracked, never a deploy gate; the read decides whether more
+comparison pages get written.
+
+- **Search Console**: Pages filtered to `/compare/` — impressions,
+  clicks, average position. Queries on the alternatives words each
+  page targets ("pikapods alternatives"); impressions by query
+  confirm or discard the pair hypotheses.
+- **Search Console's generative AI performance report**: citations of
+  the comparison pages.
+- **Umami**: the AI-referral split (chatgpt.com, perplexity.ai,
+  claude.ai) against total `/compare/*` pageviews, and the
+  "compare get started clicked" event beside the catalog's.
+
+## 7. Signs that trigger action
 
 - The audit is not `all PASS` after a deploy.
 - After 14 days, none of the 20 docs URLs indexed, or any URL excluded

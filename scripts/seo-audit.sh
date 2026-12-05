@@ -26,9 +26,15 @@
 #      the site default) are 1200x630 and at most 300 KB, catalog
 #      screenshots (/images/catalog/*) at least 1200 wide and at most
 #      1 MB. The site default is a FAIL on /, /about, /pricing,
-#      /catalog, /catalog/:slug, /blog, /docs, /docs/* and /policies/*,
-#      allowed on blog posts and /roadmap. Each unique
-#      image is fetched once.
+#      /catalog, /catalog/:slug, /compare, /compare/:slug, /blog,
+#      /docs, /docs/* and /policies/*, allowed on blog posts and
+#      /roadmap. Each unique image is fetched once. Comparison pages
+#      (/compare/:slug) also run the `compare` class: the body must
+#      render a `last verified` line carrying a parseable Month YYYY
+#      (missing or unparseable is a FAIL), and the row's `verified`
+#      field shows the parsed date and its age in days. The age alone
+#      is never a FAIL — a stale date is the weekly review's action
+#      item (docs/runbooks/seo-post-launch.md), not a deploy gate.
 #   3. Every noindex URL (sign-in, invites, OAuth):
 #      X-Robots-Tag carrying a BLOCKING directive (the comma-separated
 #      token noindex or none, case-insensitive) on EVERY status — the
@@ -41,12 +47,13 @@
 #   4. JSON-LD @type inventory per page class vs the expected map —
 #      a required @type missing is a FAIL; pages where none is required
 #      are never failed for it. FAQPage is granted only to the
-#      one-segment catalog pages and /docs/help/faq, found on any other
-#      indexable URL is a FAIL.
+#      one-segment catalog pages, the one-segment comparison pages and
+#      /docs/help/faq, found on any other indexable URL is a FAIL.
 #   5. /llms.txt: 200, text/plain, links into <origin>/docs/, and the
 #      .md page links equal the sitemap's page-level docs URLs, both
-#      directions. Both files read one loader, so a mismatch means one
-#      of them drifted.
+#      directions; the /compare/<slug>.md links likewise equal the
+#      sitemap's /compare/ URLs. Both files read one loader, so a
+#      mismatch means one of them drifted.
 #   6. robots.txt: ONLY the app's own block — `User-agent: *` with
 #      `Allow: /` inside that group, plus the global
 #      `Sitemap: <origin>/sitemap.xml` line. Deliberately NOT asserted:
@@ -68,8 +75,8 @@
 # serves it.
 #
 # The indexable set is discovered from the site itself: the hardcoded
-# static routes (sourced from the router) plus app/post/docs links
-# scraped from /catalog, /blog, and /docs.
+# static routes (sourced from the router) plus app/post/docs/compare
+# links scraped from /catalog, /blog, /docs, and /compare.
 set -euo pipefail
 
 # sort/comm collation must not depend on the invoking environment: the
@@ -89,6 +96,11 @@ ORIGIN="${1:-https://fluxvale.com}"
 # without its own image serves.
 DEFAULT_OG_IMAGE="/images/og-default.png"
 
+# The month-year pattern a comparison page's verified line must carry
+# (#992): the pages render "Last verified <Month> <YYYY>." (the
+# loader's "%B %Y"). LC_ALL=C keeps the names English.
+MONTH_YEAR_RE='(January|February|March|April|May|June|July|August|September|October|November|December)[[:space:]]+[0-9]{4}'
+
 declare -A PASS_COUNTS
 declare -A FAIL_COUNTS
 declare -a REASONS
@@ -96,14 +108,16 @@ declare -A IMG_CACHE
 
 # Static routes, sourced from the router
 # (apps/platform/lib/flux_vale_web/router.ex): the landing, about, the
-# catalog index, pricing, the roadmap, the blog index, the docs index,
-# the literal /docs/agents guide, the four policies, and the Pocket ID
-# guide's docs page — pinned here beside the router's literal routes so
-# the audit cannot lose it if the /docs index link drifts.
+# catalog index, the compare index, pricing, the roadmap, the blog
+# index, the docs index, the literal /docs/agents guide, the four
+# policies, and the Pocket ID guide's docs page — pinned here beside
+# the router's literal routes so the audit cannot lose it if the /docs
+# index link drifts.
 STATIC_ROUTES=(
   /
   /about
   /catalog
+  /compare
   /pricing
   /roadmap
   /blog
@@ -211,6 +225,14 @@ expected_ld_types() {
         *) printf 'SoftwareApplication FAQPage BreadcrumbList' ;;
       esac
       ;;
+    /compare/*)
+      # Exactly one segment: /compare/:slug. The index and anything
+      # deeper require none.
+      case "${path#/compare/}" in
+        */*) ;;
+        *) printf 'FAQPage BreadcrumbList' ;;
+      esac
+      ;;
     /blog/*)
       case "${path#/blog/}" in
         */*) ;;
@@ -230,7 +252,10 @@ expected_ld_types() {
 
 # The indexable paths where the site default og:image is an acceptable
 # serve: blog posts (one segment) and the roadmap. Every other
-# indexable path must carry its own image.
+# indexable path must carry its own image. /compare is deliberately
+# not allowed (#992): comparison pages serve the family card
+# /images/og/comparisons.png, and the og class rules (1200x630, at
+# most 300 KB) apply to it unchanged.
 default_og_allowed() {
   local path="$1"
 
@@ -366,11 +391,13 @@ echo "== seo-audit: $ORIGIN =="
 # --- inventory ---------------------------------------------------------
 
 # The indexable set: static routes + the links the index pages expose,
-# scraped live. /blog/feed is excluded — the feed is not a page.
+# scraped live. /blog/feed is excluded — the feed is not a page; the
+# /compare .md alternates are excluded — machine URLs, not pages.
 : >"$work/indexable.raw"
 {
   printf '%s\n' "${STATIC_ROUTES[@]}"
   scrape_from /catalog /catalog/
+  scrape_from /compare /compare/ '\.md$'
   scrape_from /blog /blog/ '^/blog/feed$'
   scrape_from /docs /docs
 } >>"$work/indexable.raw"
@@ -424,7 +451,7 @@ fi
 # --- checks 2-4: per-URL, the indexable set -----------------------------
 
 echo
-echo "path | status | title | canonical | og | og-image | robots | ld-types"
+echo "path | status | title | canonical | og | og-image | robots | ld-types | verified"
 
 while IFS= read -r path; do
   [ -n "$path" ] || continue
@@ -434,7 +461,7 @@ while IFS= read -r path; do
 
   if [ "$CURL_FAIL" != "0" ] || [ "$code" != "200" ]; then
     fail "page" "$path | HTTP $code (expected 200; curl exit $CURL_FAIL)"
-    printf '%s | %s | - | - | - | - | - | -\n' "$path" "$code"
+    printf '%s | %s | - | - | - | - | - | - | -\n' "$path" "$code"
     continue
   fi
 
@@ -665,13 +692,49 @@ while IFS= read -r path; do
       ;;
   esac
 
+  # The compare check (#992), one per comparison page: the body must
+  # render a `last verified` line carrying a parseable Month YYYY —
+  # missing or unparseable is a FAIL. GNU date rejects the bare
+  # "December 2026" form (no day component), so the parsed month is
+  # anchored at day 1: the page vouches for the month, and its first
+  # day is the earliest date that claim supports. The age itself is
+  # NEVER a FAIL — a stale date is the weekly review's action item,
+  # not a deploy gate (docs/runbooks/seo-post-launch.md).
+  verified_display="-"
+  case "$path" in
+    /compare/*)
+      case "${path#/compare/}" in
+        */*) ;;
+        *)
+          verified_line="$(grep -i -m1 'last verified' "$body" || true)"
+          month_year="$(printf '%s\n' "$verified_line" \
+            | grep -oiE "$MONTH_YEAR_RE" \
+            | head -n1 || true)"
+          verified_date=""
+          if [ -n "$month_year" ]; then
+            verified_date="$(date -d "1 $month_year" +%F 2>/dev/null || true)"
+          fi
+          if [ -z "$verified_date" ]; then
+            fail "compare" "$path | no parseable last verified Month YYYY line"
+            verified_display="missing"
+          else
+            vsec="$(date -d "$verified_date" +%s)"
+            age_days=$(( ( $(date +%s) - vsec ) / 86400 ))
+            verified_display="verified $verified_date (${age_days}d)"
+            pass "compare"
+          fi
+          ;;
+      esac
+      ;;
+  esac
+
   if [ "$title" != "missing" ] && [ "$description" = "ok" ] && [ -z "$og_missing" ] \
     && [ "$robots" = "clean" ] && [ "$canonical_ok" = "yes" ]; then
     pass "page"
   fi
 
-  printf '%s | %s | %s | %s | %s | %s | %s | %s\n' \
-    "$path" "$code" "$title" "${canonical:-missing}" "$og" "$og_img_display" "$robots" "$ld_display"
+  printf '%s | %s | %s | %s | %s | %s | %s | %s | %s\n' \
+    "$path" "$code" "$title" "${canonical:-missing}" "$og" "$og_img_display" "$robots" "$ld_display" "$verified_display"
 done <"$work/indexable.txt"
 
 # --- check 3: the noindex set -------------------------------------------
@@ -747,7 +810,7 @@ for path in "${NOINDEX_ROUTES[@]}"; do
     robots="none"
   fi
 
-  printf '%s | %s | - | - | - | - | %s | -\n' "$path" "$code" "$robots"
+  printf '%s | %s | - | - | - | - | %s | - | -\n' "$path" "$code" "$robots"
 done
 
 # --- check 5: /llms.txt --------------------------------------------------
@@ -793,11 +856,36 @@ else
     parity="no"
   fi
 
-  if printf '%s' "$content_type" | grep -q 'text/plain' && [ "$docs_link" = "yes" ] && [ "$parity" = "yes" ]; then
+  # Compare parity (#992), the docs block's shape: the
+  # /compare/<slug>.md links in /llms.txt, with .md stripped, must
+  # equal the sitemap's /compare/ URLs, both directions. The full
+  # link target is extracted first, then the one-segment page shape
+  # and the .md suffix are verified on it, so /compare/pikapods.md/x
+  # or a bare /compare target cannot pass on its .md prefix. The
+  # index line's target carries no trailing slash, so it never
+  # matches the /compare/ prefix below.
+  grep -oE "$origin_re/compare/[^) ]+" "$work/llms.body" \
+    | sed "s#^$origin_re##" \
+    | grep -E '^/compare/[^/]+$' \
+    | grep -E '\.md$' \
+    | sed 's#\.md$##' \
+    | sort -u >"$work/llms_compare.txt" || true
+  grep -E "^/compare/[^/]+$" "$work/sitemap_paths.txt" \
+    | sort -u >"$work/sitemap_compare.txt" || true
+
+  compare_llms_only="$(comm -23 "$work/llms_compare.txt" "$work/sitemap_compare.txt")"
+  compare_sitemap_only="$(comm -13 "$work/llms_compare.txt" "$work/sitemap_compare.txt")"
+  compare_parity="yes"
+  if [ -n "$compare_llms_only" ] || [ -n "$compare_sitemap_only" ]; then
+    compare_parity="no"
+  fi
+
+  if printf '%s' "$content_type" | grep -q 'text/plain' && [ "$docs_link" = "yes" ] \
+    && [ "$parity" = "yes" ] && [ "$compare_parity" = "yes" ]; then
     pass "llms-txt"
-    echo "llms.txt: PASS ($content_type, $(wc -l <"$work/llms_docs.txt") docs pages in parity)"
+    echo "llms.txt: PASS ($content_type, $(wc -l <"$work/llms_docs.txt") docs pages in parity, $(wc -l <"$work/llms_compare.txt") compare pages in parity)"
   else
-    fail "llms-txt" "/llms.txt | content-type '${content_type:-none}', docs links: $docs_link, docs parity: $parity (expected text/plain, docs links, parity with the sitemap)"
+    fail "llms-txt" "/llms.txt | content-type '${content_type:-none}', docs links: $docs_link, docs parity: $parity, compare parity: $compare_parity (expected text/plain, docs links, parity with the sitemap)"
     echo "llms.txt: FAIL"
     while IFS= read -r doc; do
       if [ -n "$doc" ]; then
@@ -811,6 +899,18 @@ else
         printf '  in the sitemap, not in llms.txt: %s\n' "$doc"
       fi
     done <<<"$sitemap_only"
+    while IFS= read -r doc; do
+      if [ -n "$doc" ]; then
+        fail "llms-txt" "$doc | compare page in llms.txt, missing from the sitemap"
+        printf '  compare page in llms.txt, not in the sitemap: %s\n' "$doc"
+      fi
+    done <<<"$compare_llms_only"
+    while IFS= read -r doc; do
+      if [ -n "$doc" ]; then
+        fail "llms-txt" "$doc | compare page in the sitemap, missing from llms.txt"
+        printf '  compare page in the sitemap, not in llms.txt: %s\n' "$doc"
+      fi
+    done <<<"$compare_sitemap_only"
   fi
 fi
 
@@ -858,6 +958,9 @@ fi
 # verdict per address.
 echo
 
+# One address today; the loop is the shape future retired addresses
+# join, so the single-element list is deliberate (shellcheck SC2043).
+# shellcheck disable=SC2043
 for path in /guides/sign-in-with-pocket-id; do
   hdr="$work/redirect.hdr"
   body="$work/redirect.html"
@@ -889,7 +992,7 @@ done
 echo
 echo "== summary ($ORIGIN) =="
 total_fail=0
-for class in sitemap page og-image noindex jsonld llms-txt robots-txt redirects inventory; do
+for class in sitemap page og-image noindex jsonld compare llms-txt robots-txt redirects inventory; do
   p="${PASS_COUNTS[$class]:-0}"
   f="${FAIL_COUNTS[$class]:-0}"
   total_fail=$(( total_fail + f ))
