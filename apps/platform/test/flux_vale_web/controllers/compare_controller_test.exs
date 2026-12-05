@@ -211,6 +211,10 @@ defmodule FluxValeWeb.CompareControllerTest do
 
       assert MapSet.subset?(html_figures, source_figures)
       assert "$5" in MapSet.to_list(html_figures)
+
+      # #1010: the welcome credit renders as our own amount, typed in
+      # the source and pinned to the account setting by the lint.
+      assert "$3" in MapSet.to_list(html_figures)
     end
 
     test "the pills link the index while fewer than two other pages exist", %{
@@ -267,7 +271,7 @@ defmodule FluxValeWeb.CompareControllerTest do
       assert markdown =~ "| --- | --- | --- |"
       assert markdown =~ "| Catalog size | 10 | 132 |"
       assert markdown =~ "| Sleeps when idle | Yes | No |"
-      assert markdown =~ "| Welcome credit | Yes | $5 |"
+      assert markdown =~ "| Welcome credit | $3 | $5 |"
 
       # The prose body verbatim, FAQ section included (the whole page
       # as agents read it).
