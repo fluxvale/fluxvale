@@ -76,15 +76,11 @@ defmodule TestSupport.CompareFixtures do
 
     **Choose #{right_name}.** Choose it for the catalog.
 
-    ## Other #{right_name} alternatives
-
-    [Elestio](https://elest.io/) manages more than 400 open-source tools.
-
     ## Frequently asked questions
 
     ### What are the alternatives to #{right_name}?
 
-    FluxVale is the alternative compared on this page. [Elestio](https://elest.io/) manages many tools.
+    FluxVale is the alternative compared on this page.
 
     ### Does #{right_name} have SSH access?
 

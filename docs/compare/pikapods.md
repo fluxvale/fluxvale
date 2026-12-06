@@ -1,6 +1,6 @@
 ---
 title: "FluxVale vs PikaPods - Managed Open-Source App Hosting Compared - FluxVale"
-description: "PikaPods alternatives, compared with FluxVale: catalog breadth, price, regions, agents, and which one fits."
+description: "Considering PikaPods alternatives? See how FluxVale compares on catalog breadth, price, regions, agents, and which one fits."
 slug: pikapods
 pair:
   left: {name: FluxVale, url: "https://fluxvale.com"}
@@ -16,9 +16,6 @@ sources:
   - {label: PikaPods file access help, url: "https://help.pikapods.com/manage/files"}
   - {label: PikaPods database access help, url: "https://help.pikapods.com/manage/database"}
   - {label: PikaPods backups help, url: "https://help.pikapods.com/manage/backup"}
-  - {label: Elestio, url: "https://elest.io/"}
-  - {label: Cloudron, url: "https://cloudron.io/"}
-  - {label: Coolify, url: "https://coolify.io/"}
 feature_table:
   groups:
     - name: The platform
@@ -76,21 +73,11 @@ PikaPods lists 132 open-source apps against FluxVale's 10, so the app you want i
 
 **Choose PikaPods.** Choose it when the app you want is in their catalog of 132 and not in FluxVale's 10. Choose it for the lower floor on one small always-needed app, for a US region, or for the older service with the longer track record.
 
-## Other PikaPods alternatives
-
-[Elestio](https://elest.io/) manages more than 400 open-source tools on dedicated VMs, with one monthly price covering compute, storage, backups, and maintenance. Its catalog goes further than either service compared here.
-
-[Cloudron](https://cloudron.io/) turns your own server into an app platform, and it goes further than either managed service on mail: a built-in mail server ships with automated DKIM, SPF, and DMARC setup.
-
-[Coolify](https://coolify.io/) is an open-source hosting panel you run on any server you bring. It is free, and it lists 360+ one-click services, so it goes further on cost and choice when running the server yourself is the point.
-
-A plain virtual private server goes further than all of them on raw control. Any operating system, any stack, root over SSH, and no catalog deciding what you may run. The trade is that updates, TLS, backups, and recovery become your jobs.
-
 ## Frequently asked questions
 
 ### What are the alternatives to PikaPods?
 
-FluxVale is the alternative compared on this page, with automatic sleep, private apps, and organizations. [Elestio](https://elest.io/) manages more than 400 open-source tools on dedicated VMs. [Cloudron](https://cloudron.io/) runs apps on your own server with a built-in mail server. [Coolify](https://coolify.io/) is a free open-source panel for any server you bring. A plain VPS is the raw baseline, with every operation job back in your hands.
+FluxVale is the alternative compared on this page, with automatic sleep, private apps, and organizations.
 
 ### Does PikaPods have SSH access?
 

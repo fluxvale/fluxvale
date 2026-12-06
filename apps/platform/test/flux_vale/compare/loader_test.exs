@@ -87,10 +87,9 @@ defmodule FluxVale.Compare.LoaderTest do
         page.faq
 
       assert question == "What are the alternatives to PikaPods?"
-      assert answer_html =~ ~s(<a href="https://elest.io/">Elestio</a>)
+      refute answer_html =~ "<a"
 
-      assert answer_text ==
-               "FluxVale is the alternative compared on this page. Elestio manages many tools."
+      assert answer_text == "FluxVale is the alternative compared on this page."
     end
 
     test "invalid content stops the load with the offending file named", %{dir: dir} do

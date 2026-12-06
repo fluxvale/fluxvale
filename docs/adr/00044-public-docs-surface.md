@@ -145,3 +145,18 @@ lists; the "exactly two servable subtrees" wording of §1 is widened to
 three by this amendment, the reason being that comparison pages share
 the content lane's machinery wholesale while carrying their own shape
 rules, so a third tree beats a second grammar).
+
+## Amendment 4 — 2026-12-07
+
+#1024 removed the "Other alternatives" section from every comparison
+page. Each page covers FluxVale and its one competitor and nothing
+else. The lint changes with the content: the required H2 list loses
+"Other <competitor> alternatives", and the optional sections now sit
+between "Which one fits" and the FAQ heading ("Frequently asked
+questions"). Two rejections join the lint. An H2 ending in
+"alternatives" fails with its own message. Every outbound link in the
+body and the FAQ answers, and every `sources` url, must sit on
+fluxvale.com or the competitor's own domain, subdomains included. The
+reason is the pages' own job: each exists to rank for one comparison,
+FluxVale against one competitor, so no page names or promotes a third
+product.

@@ -1,6 +1,6 @@
 ---
 title: "FluxVale vs RepoCloud - Open-Source Apps and VPS Hosting Compared - FluxVale"
-description: "RepoCloud alternatives, compared with FluxVale: catalog breadth, VPS root access, autoscaling, price, agents, and which one fits."
+description: "Considering RepoCloud alternatives? See how FluxVale compares on catalog breadth, VPS root access, autoscaling, price, agents, and which one fits."
 slug: repocloud
 pair:
   left: {name: FluxVale, url: "https://fluxvale.com"}
@@ -13,8 +13,6 @@ sources:
   - {label: RepoCloud pricing overview, url: "https://repocloud.io/docs/pricing/overview"}
   - {label: RepoCloud billing docs, url: "https://repocloud.io/docs/manage/billing"}
   - {label: RepoCloud quickstart, url: "https://repocloud.io/docs/quickstart"}
-  - {label: Elestio, url: "https://elest.io/"}
-  - {label: PikaPods, url: "https://www.pikapods.com/"}
 feature_table:
   groups:
     - name: The platform
@@ -72,19 +70,11 @@ RepoCloud's docs say the marketplace offers "hundreds of pre-configured applicat
 
 **Choose FluxVale.** Choose it to never make a server decision at all: no SSH panel, no updates to apply, no server to keep patched. Choose it for private apps behind an access gateway, and for teams working in organizations with their own wallets.
 
-## Other RepoCloud alternatives
-
-[Elestio](https://elest.io/) manages more than 400 open-source tools, fully managed, across 10 cloud providers and 100+ regions, with one monthly price covering compute, storage, backups, and maintenance. Its catalog goes further than either service compared here, and its 100+ regions go further than FluxVale's single region.
-
-[PikaPods](https://www.pikapods.com/) runs open-source apps from $1.80 per month with a $5 welcome credit, billed hourly from prepaid credit, with EU and US locations and SFTP access to your files. Its floor sits below RepoCloud's $3 container tier.
-
-A plain virtual private server goes further than all of the managed options on raw control. Any operating system, any stack, root over SSH, and no catalog deciding what you may run. The trade is that updates, TLS, backups, and recovery become your jobs.
-
 ## Frequently asked questions
 
 ### What are the alternatives to RepoCloud?
 
-FluxVale is the alternative compared on this page, with automatic sleep, private apps, and organizations. [Elestio](https://elest.io/) manages more than 400 open-source tools on fully managed instances. [PikaPods](https://www.pikapods.com/) runs open-source apps from $1.80 a month with a $5 welcome credit. A plain VPS is the raw baseline, with every operation job back in your hands.
+FluxVale is the alternative compared on this page, with automatic sleep, private apps, and organizations.
 
 ### Does RepoCloud have SSH access?
 

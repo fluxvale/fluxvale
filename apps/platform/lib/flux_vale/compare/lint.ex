@@ -12,11 +12,15 @@ defmodule FluxVale.Compare.Lint do
     exactly two internal further-reading entries. Unknown fields
     rejected — the blog and docs rule.
   - **Body**: the required H2 sections in order, the optional H2s only
-    in their slot, `###` only under the FAQ, 3 to 6 FAQ questions in
-    the docs FAQ grammar (via `FluxVale.Docs.Faq`, so the text reducer
-    and the lint cannot disagree), no markdown table in the body (the
-    feature table is frontmatter data), and the first question worded
-    for the alternatives intent.
+    between "Which one fits" and the FAQ heading, `###` only under the
+    FAQ, 3 to 6 FAQ questions in the docs FAQ grammar (via
+    `FluxVale.Docs.Faq`, so the text reducer and the lint cannot
+    disagree), no markdown table in the body (the feature table is
+    frontmatter data), the first question worded for the alternatives
+    intent, and the one-competitor rejections (#1024): an H2 ending in
+    "alternatives" fails, and every outbound link and `sources` url
+    must sit on FluxVale's domain or the competitor's, subdomains
+    included.
   - **Copy**: no em dashes and no semicolons in page copy — every
     frontmatter string, and body prose (code spans excluded — the rule
     is grep-able on the words a reader sees).
@@ -454,7 +458,9 @@ defmodule FluxVale.Compare.Lint do
   defp sources_errors(attrs) do
     case attrs["sources"] do
       sources when is_list(sources) ->
-        empty_sources_errors(sources) ++ Enum.flat_map(sources, &source_errors/1)
+        empty_sources_errors(sources) ++
+          Enum.flat_map(sources, &source_errors/1) ++
+          source_domain_errors(sources, attrs)
 
       _other ->
         ["\"sources\" must be a non-empty list of label and url entries"]
@@ -660,7 +666,8 @@ defmodule FluxVale.Compare.Lint do
       h3_errors(body) ++
       faq_errors(faq_markdown, right_name) ++
       table_errors(body) ++
-      body_copy_errors(body)
+      body_copy_errors(body) ++
+      link_domain_errors(attrs, body)
   end
 
   defp required_h2s(right_name) do
@@ -669,7 +676,6 @@ defmodule FluxVale.Compare.Lint do
       "Where FluxVale differs",
       "Where #{right_name} goes further",
       "Which one fits",
-      "Other #{right_name} alternatives",
       @faq_heading
     ]
   end
@@ -682,13 +688,32 @@ defmodule FluxVale.Compare.Lint do
     required = required_h2s(right_name)
     allowed = required ++ optional_h2s(right_name)
 
-    membership_errors(h2s, allowed) ++
+    alternatives_h2_errors(h2s) ++
+      membership_errors(h2s, allowed) ++
       required_h2_errors(h2s, required) ++
       optional_h2_errors(h2s, right_name)
   end
 
+  # #1024: a comparison page compares FluxVale with one competitor and
+  # names no other product — an alternatives section is exactly the
+  # third-product promotion the pages dropped, so its heading fails
+  # with its own message.
+  defp alternatives_h2_errors(h2s) do
+    for {text, _index} <- h2s, alternatives_heading?(text) do
+      "H2 heading \"#{text}\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+  end
+
+  defp alternatives_heading?(text) do
+    String.ends_with?(text, "alternatives")
+  end
+
+  # Headings ending in "alternatives" ride the dedicated rejection
+  # above — skipped here so one heading is one error.
   defp membership_errors(h2s, allowed) do
-    for {text, _index} <- h2s, text not in allowed do
+    for {text, _index} <- h2s,
+        text not in allowed,
+        not alternatives_heading?(text) do
       "unexpected H2 heading \"#{text}\""
     end
   end
@@ -714,34 +739,34 @@ defmodule FluxVale.Compare.Lint do
 
   defp optional_h2_errors(h2s, right_name) do
     fit = indexes_of(h2s, "Which one fits")
-    other = indexes_of(h2s, "Other #{right_name} alternatives")
+    faq = indexes_of(h2s, @faq_heading)
 
     optionals = optional_h2s(right_name)
 
     Enum.flat_map(optionals, fn text ->
       indexes = indexes_of(h2s, text)
-      optional_position_errors(text, indexes, fit, other)
+      optional_position_errors(text, indexes, fit, faq)
     end)
   end
 
   # An optional section is legal only between "Which one fits" and the
-  # alternatives section. With an anchor missing or duplicated, the
-  # required-H2 rules already fail the page, so this stays quiet.
-  defp optional_position_errors(_text, [], _fit, _other), do: []
+  # FAQ heading. With an anchor missing or duplicated, the required-H2
+  # rules already fail the page, so this stays quiet.
+  defp optional_position_errors(_text, [], _fit, _faq), do: []
 
-  defp optional_position_errors(text, indexes, [fit], [other]) do
-    outside = Enum.any?(indexes, fn index -> index < fit or index > other end)
+  defp optional_position_errors(text, indexes, [fit], [faq]) do
+    outside = Enum.any?(indexes, fn index -> index < fit or index > faq end)
 
     if outside do
       [
-        "optional H2 heading \"#{text}\" is only allowed between \"Which one fits\" and the alternatives section"
+        "optional H2 heading \"#{text}\" is only allowed between \"Which one fits\" and \"#{@faq_heading}\""
       ]
     else
       []
     end
   end
 
-  defp optional_position_errors(_text, _indexes, _fit, _other), do: []
+  defp optional_position_errors(_text, _indexes, _fit, _faq), do: []
 
   defp indexes_of(h2s, text) do
     for {heading, index} <- h2s, heading == text, do: index
@@ -918,6 +943,149 @@ defmodule FluxVale.Compare.Lint do
       _other -> []
     end)
   end
+
+  # ---- The one-competitor domain rules (#1024) ----
+
+  # Every outbound link in the body — the FAQ answers included, one
+  # walk over the whole document — and every sources url must land on
+  # FluxVale's own domain or the competitor's, subdomains included.
+  # Non-http(s) urls (mailto:, fragments, relative paths) carry no
+  # third-party host and pass. With the pair's right url missing or
+  # hostless the pair rules already fail the page, so both domain
+  # rules stay quiet.
+  defp link_domain_errors(attrs, body) do
+    document = Markdown.document(body)
+    urls = link_urls(document.nodes)
+    bases = allowed_bases(attrs)
+    url_domain_errors(urls, bases, &link_domain_message/2)
+  end
+
+  defp source_domain_errors(sources, attrs) do
+    bases = allowed_bases(attrs)
+    urls = source_urls(sources)
+    url_domain_errors(urls, bases, &source_domain_message/2)
+  end
+
+  # Sources whose url does not parse ride the existing url_errors —
+  # only well-formed strings reach the domain check here.
+  defp source_urls(sources) do
+    for %{"url" => url} <- sources, is_binary(url), do: url
+  end
+
+  defp url_domain_errors(_urls, nil, _message), do: []
+
+  defp url_domain_errors(urls, bases, message) do
+    Enum.flat_map(urls, fn url -> off_domain_errors(url, bases, message) end)
+  end
+
+  defp off_domain_errors(url, bases, message) do
+    uri = URI.parse(url)
+
+    if http_with_host?(uri) and not host_allowed?(uri.host, bases) do
+      [message.(url, bases)]
+    else
+      []
+    end
+  end
+
+  # The registrable domains a page's links may land on: FluxVale's own
+  # and the competitor's, or nil when the pair's right url is missing
+  # or hostless (the pair errors already fail the page, so the domain
+  # rules stay quiet — the derived-rules-stay-quiet pattern).
+  defp allowed_bases(attrs) do
+    right_base = pair_right_base(attrs)
+
+    if right_base do
+      [left_base(), right_base]
+    else
+      nil
+    end
+  end
+
+  defp left_base do
+    uri = URI.parse(@left_url)
+    base_domain(uri.host)
+  end
+
+  defp pair_right_base(attrs) do
+    case attrs["pair"] do
+      %{"right" => %{"url" => url}} when is_binary(url) ->
+        uri = URI.parse(url)
+
+        if http_with_host?(uri) do
+          base_domain(uri.host)
+        else
+          nil
+        end
+
+      _other ->
+        nil
+    end
+  end
+
+  defp http_with_host?(uri) do
+    uri.scheme in ["http", "https"] and is_binary(uri.host) and uri.host != ""
+  end
+
+  # The registrable domain: the last two labels joined by a dot
+  # ("www.pikapods.com" -> "pikapods.com"), the whole host when it has
+  # one label. A host passes when it equals a base or is one of its
+  # subdomains, so help.pikapods.com passes and
+  # pikapods.com.evil.io fails.
+  defp base_domain(host) do
+    case String.split(host, ".") do
+      [single] ->
+        single
+
+      labels ->
+        trimmed = Enum.take(labels, -2)
+        Enum.join(trimmed, ".")
+    end
+  end
+
+  defp host_allowed?(host, bases) do
+    Enum.any?(bases, fn base -> host_on_domain?(host, base) end)
+  end
+
+  defp host_on_domain?(host, base) do
+    host == base or String.ends_with?(host, "." <> base)
+  end
+
+  defp link_domain_message(url, bases) do
+    "the link to #{url} #{allowed_domains_clause(bases)}"
+  end
+
+  defp source_domain_message(url, bases) do
+    "the source url #{url} #{allowed_domains_clause(bases)}"
+  end
+
+  defp allowed_domains_clause([left, right]) do
+    "must be on #{left} or #{right} — a comparison page compares FluxVale with one competitor and links no other product"
+  end
+
+  # Every MDEx.Link url in the parsed document, the same walk shape
+  # has_table?/1 and text_copy_errors/1 use. Links inside code spans
+  # or fenced blocks are not Link nodes and pass naturally.
+  defp link_urls(nodes) when is_list(nodes) do
+    Enum.flat_map(nodes, fn
+      %MDEx.Link{url: url, nodes: nested} ->
+        [url | link_urls(nested)]
+
+      %{nodes: nested} ->
+        link_urls(nested)
+
+      _other ->
+        []
+    end)
+  end
+
+  # coveralls-ignore-start
+  # Same leaf-arm stance as has_table?/1: document.nodes is always a
+  # list and the walk only recurses into %{nodes: nested}; a non-list
+  # reaches this arm only if a future mdex node ships with :nodes nil,
+  # where the walk must stop quietly instead of crashing the lint.
+  defp link_urls(_other), do: []
+  # coveralls-ignore-stop
 
   defp count_errors(count, low, high, label) do
     if count in low..high do
