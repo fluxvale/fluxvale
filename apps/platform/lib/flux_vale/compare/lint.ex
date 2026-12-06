@@ -663,6 +663,7 @@ defmodule FluxVale.Compare.Lint do
     right_name = right_name(attrs)
 
     h2_errors(h2s, right_name) ++
+      setext_heading_errors(body) ++
       h3_errors(body) ++
       faq_errors(faq_markdown, right_name) ++
       table_errors(body) ++
@@ -802,6 +803,70 @@ defmodule FluxVale.Compare.Lint do
     |> String.trim_leading("## ")
     |> String.trim()
   end
+
+  # Setext headings (a text line underlined with = or -) render real
+  # h1/h2 headings but carry no "#" prefix, so every ATX line rule —
+  # the required list, the slot, the alternatives rejection — is blind
+  # to them, and an alternatives section could ride the escape back
+  # onto the page. The guard walks the parsed document's Heading nodes
+  # and fails any whose raw source line does not open with #. Prose
+  # half only: a heading inside a FAQ answer is already the answer
+  # grammar's rejection. A heading-looking line inside a fenced block
+  # is a CodeBlock node, not a Heading, and a thematic break (---) is
+  # a ThematicBreak, so neither reaches here.
+  defp setext_heading_errors(body) do
+    document = Markdown.document(body)
+    heading_lines = heading_nodes(document.nodes)
+    lines = String.split(body, "\n")
+    faq_index = faq_heading_index(lines)
+
+    Enum.flat_map(heading_lines, fn line ->
+      setext_heading_error(line, lines, faq_index)
+    end)
+  end
+
+  # sourcepos lines are 1-based into the body, and the FAQ heading's
+  # 0-based index doubles as its own 1-based line number, so the prose
+  # half is the lines at or before it (the whole body when it is
+  # absent).
+  defp setext_heading_error(line, lines, faq_index) do
+    in_prose = is_nil(faq_index) or line <= faq_index
+
+    if in_prose and not atx_opening?(Enum.at(lines, line - 1)) do
+      ["setext heading at line #{line} escapes the heading rules — write \"## \" ATX headings"]
+    else
+      []
+    end
+  end
+
+  defp atx_opening?(line) do
+    trimmed = String.trim_leading(line)
+    String.starts_with?(trimmed, "#")
+  end
+
+  # Every Heading node's 1-based source line, one walk over the
+  # document tree — the same walk shape has_table?/1 uses. Headings
+  # never nest, so their inline content is not walked.
+  defp heading_nodes(nodes) when is_list(nodes) do
+    Enum.flat_map(nodes, fn
+      %MDEx.Heading{sourcepos: %MDEx.Sourcepos{start: {line, _col}}} ->
+        [line]
+
+      %{nodes: nested} ->
+        heading_nodes(nested)
+
+      _other ->
+        []
+    end)
+  end
+
+  # coveralls-ignore-start
+  # Same leaf-arm stance as has_table?/1: document.nodes is always a
+  # list and the walk only recurses into %{nodes: nested}; a non-list
+  # reaches this arm only if a future mdex node ships with :nodes nil,
+  # where the walk must stop quietly instead of crashing the lint.
+  defp heading_nodes(_other), do: []
+  # coveralls-ignore-stop
 
   defp faq_heading_line?(line) do
     trimmed = String.trim_leading(line)
@@ -949,15 +1014,18 @@ defmodule FluxVale.Compare.Lint do
   # Every outbound link in the body — the FAQ answers included, one
   # walk over the whole document — and every sources url must land on
   # FluxVale's own domain or the competitor's, subdomains included.
-  # Outbound means an http(s) url with a host, or the protocol-relative
-  # //host form: it parses a host with no scheme of its own and the
-  # browser resolves the scheme against the page, so it is outbound
-  # too. mailto:, fragments and relative paths carry no third-party
-  # host and pass. With the pair's right url missing or hostless the
-  # pair rules already fail the page, so both domain rules stay quiet.
+  # Links and images both ride the same check: an image renders a live
+  # third-party asset on the page exactly as a link renders a live
+  # third-party target. Outbound means an http(s) url with a host, or
+  # the protocol-relative //host form: it parses a host with no scheme
+  # of its own and the browser resolves the scheme against the page,
+  # so it is outbound too. mailto:, fragments and relative paths carry
+  # no third-party host and pass. With the pair's right url missing or
+  # hostless the pair rules already fail the page, so both domain
+  # rules stay quiet.
   defp link_domain_errors(attrs, body) do
     document = Markdown.document(body)
-    urls = link_urls(document.nodes)
+    urls = outbound_urls(document.nodes)
     anchors = allowed_anchors(attrs)
     url_domain_errors(urls, anchors, &link_domain_message/2)
   end
@@ -1046,11 +1114,13 @@ defmodule FluxVale.Compare.Lint do
   # host on a multi-label suffix (co.uk out of www.something.co.uk)
   # would let every host under the suffix through, so the rule anchors
   # on the side's own host and fails closed — other.co.uk under a
-  # www.something.co.uk pair fails. A host passes when it equals the
-  # anchor or is one of its subdomains, so help.pikapods.com passes
-  # and pikapods.com.evil.io fails.
+  # www.something.co.uk pair fails. Hosts are case-insensitive
+  # (RFC 3986), so the anchor is downcased. A host passes when it
+  # equals the anchor or is one of its subdomains, so
+  # help.pikapods.com passes and pikapods.com.evil.io fails.
   defp anchor_domain(host) do
-    String.replace_prefix(host, "www.", "")
+    downcased = String.downcase(host)
+    String.replace_prefix(downcased, "www.", "")
   end
 
   defp host_allowed?(host, anchors) do
@@ -1058,6 +1128,7 @@ defmodule FluxVale.Compare.Lint do
   end
 
   defp host_on_domain?(host, anchor) do
+    host = String.downcase(host)
     host == anchor or String.ends_with?(host, "." <> anchor)
   end
 
@@ -1073,16 +1144,20 @@ defmodule FluxVale.Compare.Lint do
     "must be on #{left} or #{right} — a comparison page compares FluxVale with one competitor and links no other product"
   end
 
-  # Every MDEx.Link url in the parsed document, the same walk shape
-  # has_table?/1 and text_copy_errors/1 use. Links inside code spans
-  # or fenced blocks are not Link nodes and pass naturally.
-  defp link_urls(nodes) when is_list(nodes) do
+  # Every MDEx.Link and MDEx.Image url in the parsed document, the
+  # same walk shape has_table?/1 and text_copy_errors/1 use. Links
+  # inside code spans or fenced blocks are not Link nodes and pass
+  # naturally.
+  defp outbound_urls(nodes) when is_list(nodes) do
     Enum.flat_map(nodes, fn
       %MDEx.Link{url: url, nodes: nested} ->
-        [url | link_urls(nested)]
+        [url | outbound_urls(nested)]
+
+      %MDEx.Image{url: url} ->
+        [url]
 
       %{nodes: nested} ->
-        link_urls(nested)
+        outbound_urls(nested)
 
       _other ->
         []
@@ -1094,7 +1169,7 @@ defmodule FluxVale.Compare.Lint do
   # list and the walk only recurses into %{nodes: nested}; a non-list
   # reaches this arm only if a future mdex node ships with :nodes nil,
   # where the walk must stop quietly instead of crashing the lint.
-  defp link_urls(_other), do: []
+  defp outbound_urls(_other), do: []
   # coveralls-ignore-stop
 
   defp count_errors(count, low, high, label) do

@@ -587,6 +587,54 @@ defmodule FluxVale.Compare.LintTest do
       assert :ok = Lint.check(dir)
     end
 
+    test "an uppercase host link to the competitor passes", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps. [Site](https://EXAMPLE.com/) and [Help](https://HELP.example.com/faq) pass."
+      )
+
+      assert :ok = Lint.check(dir)
+    end
+
+    test "an uppercase host link to a third product fails", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps. [Elestio](https://ELEST.io/) manages tools."
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+      assert error =~ "the link to https://ELEST.io/ must be on fluxvale.com or example.com"
+    end
+
+    test "an image of a third product fails the domain rule", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps.\n\n![Elestio](https://elest.io/logo.png)\n"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "the link to https://elest.io/logo.png must be on fluxvale.com or example.com"
+    end
+
+    test "an image on the competitor's own host passes", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps.\n\n![Their logo](https://www.example.com/logo.png)\n"
+      )
+
+      assert :ok = Lint.check(dir)
+    end
+
     test "a hostless pair url keeps the domain rules quiet", %{dir: dir} do
       broken(
         dir,
@@ -731,6 +779,48 @@ defmodule FluxVale.Compare.LintTest do
                "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
 
       refute error =~ "unexpected H2 heading"
+    end
+
+    test "a setext alternatives heading fails the lint", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "Other PikaPods alternatives\n---\n\nElestio manages many tools.\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "setext heading at line 20 escapes the heading rules — write \"## \" ATX headings"
+    end
+
+    test "a setext h1 fails the same guard", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Where they overlap",
+        "Where they overlap\n===\n\nBoth run a curated catalog of open-source apps."
+      )
+
+      assert {:error, errors} = Lint.check(dir)
+
+      assert Enum.any?(
+               errors,
+               &(&1 =~
+                   "setext heading at line 2 escapes the heading rules — write \"## \" ATX headings")
+             )
+    end
+
+    test "a thematic break is not a setext heading", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps.\n\n---\n\nBroken only visually."
+      )
+
+      assert :ok = Lint.check(dir)
     end
 
     test "an optional H2 outside its slot fails", %{dir: dir} do
