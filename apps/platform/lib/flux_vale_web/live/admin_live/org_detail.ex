@@ -327,25 +327,25 @@ defmodule FluxValeWeb.AdminLive.OrgDetail do
       Phoenix.PubSub.subscribe(FluxVale.PubSub, Events.instance_topic(id))
 
       case Instance.get_by_id(id, actor: socket.assigns.current_user) do
-        {:ok, %{organization_id: ^org_id} = instance} ->
-          instance = Ash.load!(instance, [app_version: :app], actor: socket.assigns.current_user)
-
+        # The pin routes; the row itself is not used here — the
+        # refresh below loads the page's rows (this one included)
+        # under the active sort.
+        {:ok, %{organization_id: ^org_id}} ->
           ids = MapSet.put(socket.assigns.subscribed_ids, id)
 
           socket
           |> assign(subscribed_ids: ids)
-          # The list is newest-first; a fresh row joins the TOP, and
-          # the strip counts the shown page — the index gains the row
-          # beside the insert (reindex recomputes the strip and the
-          # empty state together).
-          |> stream_insert(:instances, instance, at: 0)
-          |> reindex(Map.put(socket.assigns.instances_index, id, instance.status))
-          # The pager's total is a plain assign (the stream cannot
-          # carry a count): bump it beside the insert, or a full page
-          # grows a row the pager cannot see — 26 rows rendered, one
-          # page reported, Next disabled. No re-window here; the next
-          # full re-read re-derives everything.
-          |> assign(table: %{socket.assigns.table | total: socket.assigns.table.total + 1})
+          # The page's own refresh re-derives everything the table
+          # shows: the rows under the ACTIVE sort and page window (a
+          # fresh row joins wherever the selected sort puts it, and
+          # never on a later page it does not belong to), the honest
+          # total, the strip through the index, and the empty state —
+          # the review round's third finding named the at: 0 insert's
+          # misplacement on a sorted or later page. subscribe_to_new's
+          # guard (the id already in the set from the pre-read
+          # subscribe above) keeps the new row's topic subscribed
+          # exactly once through the reset.
+          |> refresh_instances()
           |> then(&{:noreply, &1})
 
         _miss ->
