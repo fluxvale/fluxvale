@@ -949,10 +949,12 @@ defmodule FluxVale.Compare.Lint do
   # Every outbound link in the body — the FAQ answers included, one
   # walk over the whole document — and every sources url must land on
   # FluxVale's own domain or the competitor's, subdomains included.
-  # Non-http(s) urls (mailto:, fragments, relative paths) carry no
-  # third-party host and pass. With the pair's right url missing or
-  # hostless the pair rules already fail the page, so both domain
-  # rules stay quiet.
+  # Outbound means an http(s) url with a host, or the protocol-relative
+  # //host form: it parses a host with no scheme of its own and the
+  # browser resolves the scheme against the page, so it is outbound
+  # too. mailto:, fragments and relative paths carry no third-party
+  # host and pass. With the pair's right url missing or hostless the
+  # pair rules already fail the page, so both domain rules stay quiet.
   defp link_domain_errors(attrs, body) do
     document = Markdown.document(body)
     urls = link_urls(document.nodes)
@@ -981,11 +983,21 @@ defmodule FluxVale.Compare.Lint do
   defp off_domain_errors(url, bases, message) do
     uri = URI.parse(url)
 
-    if http_with_host?(uri) and not host_allowed?(uri.host, bases) do
+    if outbound_host?(uri) and not host_allowed?(uri.host, bases) do
       [message.(url, bases)]
     else
       []
     end
+  end
+
+  # A parsed host whose scheme is http(s) or absent: among schemeless
+  # urls only the protocol-relative //host form parses a host, so this
+  # admits exactly that alongside http(s). The pair's own base keeps
+  # its http(s)-only test — url_errors already fails non-http(s) pair
+  # urls.
+  defp outbound_host?(uri) do
+    host = uri.host
+    is_binary(host) and host != "" and (uri.scheme in ["http", "https"] or is_nil(uri.scheme))
   end
 
   # The registrable domains a page's links may land on: FluxVale's own

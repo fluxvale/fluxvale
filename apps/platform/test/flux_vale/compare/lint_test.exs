@@ -541,6 +541,18 @@ defmodule FluxVale.Compare.LintTest do
       assert error =~ "the link to https://elest.io/ must be on fluxvale.com or example.com"
     end
 
+    test "a protocol-relative body link to a third product fails", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps. [Elestio](//elest.io/) manages tools."
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+      assert error =~ "the link to //elest.io/ must be on fluxvale.com or example.com"
+    end
+
     test "a sources entry to a third product fails", %{dir: dir} do
       broken(
         dir,
