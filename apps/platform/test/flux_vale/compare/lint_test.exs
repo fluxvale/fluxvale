@@ -628,6 +628,40 @@ defmodule FluxVale.Compare.LintTest do
 
       assert :ok = Lint.check(dir)
     end
+
+    test "a pair on a multi-label suffix fails closed", %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+
+      with_pair =
+        break(
+          base,
+          ~s(right: {name: PikaPods, url: "https://www.example.com/"}),
+          ~s(right: {name: PikaPods, url: "https://www.example.co.uk/"})
+        )
+
+      source =
+        break(
+          with_pair,
+          "Both run a curated catalog of open-source apps.",
+          "Both run a curated catalog of open-source apps. [Other](https://other.co.uk/) manages tools."
+        )
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, errors} = Lint.check(dir)
+
+      assert Enum.any?(
+               errors,
+               &(&1 =~
+                   "the link to https://other.co.uk/ must be on fluxvale.com or example.co.uk")
+             )
+
+      assert Enum.any?(
+               errors,
+               &(&1 =~
+                   "the source url https://www.example.com/ must be on fluxvale.com or example.co.uk")
+             )
+    end
   end
 
   describe "check/1 — body grammar" do

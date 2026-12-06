@@ -958,14 +958,14 @@ defmodule FluxVale.Compare.Lint do
   defp link_domain_errors(attrs, body) do
     document = Markdown.document(body)
     urls = link_urls(document.nodes)
-    bases = allowed_bases(attrs)
-    url_domain_errors(urls, bases, &link_domain_message/2)
+    anchors = allowed_anchors(attrs)
+    url_domain_errors(urls, anchors, &link_domain_message/2)
   end
 
   defp source_domain_errors(sources, attrs) do
-    bases = allowed_bases(attrs)
+    anchors = allowed_anchors(attrs)
     urls = source_urls(sources)
-    url_domain_errors(urls, bases, &source_domain_message/2)
+    url_domain_errors(urls, anchors, &source_domain_message/2)
   end
 
   # Sources whose url does not parse ride the existing url_errors —
@@ -976,15 +976,15 @@ defmodule FluxVale.Compare.Lint do
 
   defp url_domain_errors(_urls, nil, _message), do: []
 
-  defp url_domain_errors(urls, bases, message) do
-    Enum.flat_map(urls, fn url -> off_domain_errors(url, bases, message) end)
+  defp url_domain_errors(urls, anchors, message) do
+    Enum.flat_map(urls, fn url -> off_domain_errors(url, anchors, message) end)
   end
 
-  defp off_domain_errors(url, bases, message) do
+  defp off_domain_errors(url, anchors, message) do
     uri = URI.parse(url)
 
-    if outbound_host?(uri) and not host_allowed?(uri.host, bases) do
-      [message.(url, bases)]
+    if outbound_host?(uri) and not host_allowed?(uri.host, anchors) do
+      [message.(url, anchors)]
     else
       []
     end
@@ -1000,32 +1000,32 @@ defmodule FluxVale.Compare.Lint do
     is_binary(host) and host != "" and (uri.scheme in ["http", "https"] or is_nil(uri.scheme))
   end
 
-  # The registrable domains a page's links may land on: FluxVale's own
-  # and the competitor's, or nil when the pair's right url is missing
-  # or hostless (the pair errors already fail the page, so the domain
+  # The anchor domains a page's links may land on: FluxVale's own and
+  # the competitor's, or nil when the pair's right url is missing or
+  # hostless (the pair errors already fail the page, so the domain
   # rules stay quiet — the derived-rules-stay-quiet pattern).
-  defp allowed_bases(attrs) do
-    right_base = pair_right_base(attrs)
+  defp allowed_anchors(attrs) do
+    right_anchor = pair_right_anchor(attrs)
 
-    if right_base do
-      [left_base(), right_base]
+    if right_anchor do
+      [left_anchor(), right_anchor]
     else
       nil
     end
   end
 
-  defp left_base do
+  defp left_anchor do
     uri = URI.parse(@left_url)
-    base_domain(uri.host)
+    anchor_domain(uri.host)
   end
 
-  defp pair_right_base(attrs) do
+  defp pair_right_anchor(attrs) do
     case attrs["pair"] do
       %{"right" => %{"url" => url}} when is_binary(url) ->
         uri = URI.parse(url)
 
         if http_with_host?(uri) do
-          base_domain(uri.host)
+          anchor_domain(uri.host)
         else
           nil
         end
@@ -1039,36 +1039,34 @@ defmodule FluxVale.Compare.Lint do
     uri.scheme in ["http", "https"] and is_binary(uri.host) and uri.host != ""
   end
 
-  # The registrable domain: the last two labels joined by a dot
-  # ("www.pikapods.com" -> "pikapods.com"), the whole host when it has
-  # one label. A host passes when it equals a base or is one of its
-  # subdomains, so help.pikapods.com passes and
-  # pikapods.com.evil.io fails.
-  defp base_domain(host) do
-    case String.split(host, ".") do
-      [single] ->
-        single
-
-      labels ->
-        trimmed = Enum.take(labels, -2)
-        Enum.join(trimmed, ".")
-    end
+  # The anchor a side's links must stay on: the side's own host with a
+  # leading "www." label stripped ("www.pikapods.com" ->
+  # "pikapods.com", "repocloud.io" -> "repocloud.io"). No label
+  # arithmetic on purpose: deriving a base from the last labels of a
+  # host on a multi-label suffix (co.uk out of www.something.co.uk)
+  # would let every host under the suffix through, so the rule anchors
+  # on the side's own host and fails closed — other.co.uk under a
+  # www.something.co.uk pair fails. A host passes when it equals the
+  # anchor or is one of its subdomains, so help.pikapods.com passes
+  # and pikapods.com.evil.io fails.
+  defp anchor_domain(host) do
+    String.replace_prefix(host, "www.", "")
   end
 
-  defp host_allowed?(host, bases) do
-    Enum.any?(bases, fn base -> host_on_domain?(host, base) end)
+  defp host_allowed?(host, anchors) do
+    Enum.any?(anchors, fn anchor -> host_on_domain?(host, anchor) end)
   end
 
-  defp host_on_domain?(host, base) do
-    host == base or String.ends_with?(host, "." <> base)
+  defp host_on_domain?(host, anchor) do
+    host == anchor or String.ends_with?(host, "." <> anchor)
   end
 
-  defp link_domain_message(url, bases) do
-    "the link to #{url} #{allowed_domains_clause(bases)}"
+  defp link_domain_message(url, anchors) do
+    "the link to #{url} #{allowed_domains_clause(anchors)}"
   end
 
-  defp source_domain_message(url, bases) do
-    "the source url #{url} #{allowed_domains_clause(bases)}"
+  defp source_domain_message(url, anchors) do
+    "the source url #{url} #{allowed_domains_clause(anchors)}"
   end
 
   defp allowed_domains_clause([left, right]) do
