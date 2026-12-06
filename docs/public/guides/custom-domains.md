@@ -38,7 +38,7 @@ Four things matter at your DNS provider:
 
 If you manage DNS in Cloudflare with Terraform, see [Wire a Cloudflare domain end to end](/docs/automation/terraform#wire-a-cloudflare-domain-end-to-end) for the complete HCL configuration. Always set `proxied = false` on the `_acme-challenge` CNAME, because a proxied CNAME breaks the delegation.
 
-Verification runs on a regular pass with a cadence of about 15 minutes, so allow time after your records are in place. The instance page shows the record to create and the verification state, and an open page updates on its own, about a minute after the pass lands it. If issuance does not succeed within its window, about 72 hours, the registration is marked failed. Remove the failed registration with the Failed row's **Remove registration** button on the instance page, then register the domain again, because platform-wide uniqueness refuses a same-name re-register while the row stands.
+Verification runs on a regular pass with a cadence of about 15 minutes, so allow time after your records are in place. The instance page shows the record to create and the verification state. While a registration is pending, an open page updates on its own, about a minute after the pass lands it. For a Renewing domain, reload the page to see it verified again. If issuance does not succeed within its window, about 72 hours, the registration is marked failed. Remove the failed registration with the Failed row's **Remove registration** button on the instance page, then register the domain again, because platform-wide uniqueness refuses a same-name re-register while the row stands.
 
 ## Verification is not resolution
 
