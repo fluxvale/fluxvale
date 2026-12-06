@@ -17,7 +17,10 @@ defmodule FluxValeWeb.OrganizationLive.Home do
   Creates ride the org's collection topic (`instances:org:<org_id>`,
   #996): this page shows one org, so only its topic is subscribed at
   mount (before the instance query) and a create made after mount
-  joins the stream without a reload. Deliberately no #179
+  joins the stream without a reload. The wallet's own topic
+  (`wallets:<wallet_id>`, #996 slice 4) is subscribed at mount too —
+  a posting (top-up, grant, settle) moves the band's balance without
+  a reload. Deliberately no #179
   slow-provision tick: the tick is the primary ops surface's
   optimization; this page renders mount-fresh state, refreshes on
   broadcast, and reloads on navigation.
@@ -28,6 +31,7 @@ defmodule FluxValeWeb.OrganizationLive.Home do
   alias FluxVale.Accounts.Membership
   alias FluxVale.Accounts.Organization
   alias FluxVale.Billing
+  alias FluxVale.Billing.LedgerEntry
   alias FluxVale.Checks.ActorIsOrganizationOwner
   alias FluxVale.Events
   alias FluxVale.Infrastructure.Instance
@@ -65,6 +69,12 @@ defmodule FluxValeWeb.OrganizationLive.Home do
           # ensure_wallet is the system seam (idempotent), like the billing
           # surface; the balance read rides the wallet policies.
           {:ok, wallet} = Billing.ensure_wallet(org)
+
+          # #996 slice 4: the wallet's topic goes up BEFORE the balance
+          # read (the org topics' landed rationale); refresh_facts/1 is
+          # the re-read on broadcast.
+          Phoenix.PubSub.subscribe(FluxVale.PubSub, Events.wallet_topic(wallet.id))
+
           {:ok, balance} = Billing.balance(wallet, actor: user)
 
           # The mounted rows' ids are the known set: the create clause's
@@ -205,6 +215,16 @@ defmodule FluxValeWeb.OrganizationLive.Home do
           {:noreply, socket}
       end
     end
+  end
+
+  # #996 slice 4: a posting on this org's wallet's own topic — the band's
+  # balance is the live sum over the ledger's rows, so the LedgerEntry
+  # create IS the wallet-changed event. refresh_facts/1 is the re-read
+  # under the actor (the tenant boundary — never render from the
+  # notification payload). Placed before the generic clause, which would
+  # otherwise swallow it (a LedgerEntry row carries data.id too).
+  def handle_info(%Ash.Notifier.Notification{resource: LedgerEntry}, socket) do
+    {:noreply, refresh_facts(socket)}
   end
 
   # Re-read the row on broadcast (the DB is the one ordering that can't
@@ -478,11 +498,12 @@ defmodule FluxValeWeb.OrganizationLive.Home do
       {:ok, balance} ->
         assign(socket, :balance_cents, balance)
 
-      # coveralls-ignore-start - the revocation must land between two
-      # reads in one handler run — not sequenceable in a test
+      # The stale-page arm, covered by the revoked-member posting test:
+      # the LedgerEntry notification reaches this handler with no
+      # instance read before it, so mount → revoke → post sequences the
+      # denial in a test.
       {:error, _denied} ->
         socket
-        # coveralls-ignore-stop
     end
   end
 

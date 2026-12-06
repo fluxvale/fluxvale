@@ -207,6 +207,59 @@ defmodule FluxValeWeb.OrganizationLive.HomeTest do
     assert has_element?(view, "[data-testid='wallet-balance']", "$50.00")
   end
 
+  # #996 slice 4: the balance band is live on the wallet's own topic —
+  # a posting landing after mount (top-up, grant) moves the band
+  # without a reload.
+  test "a posting after mount moves the balance band without a reload", %{
+    conn: conn,
+    org: org
+  } do
+    # The fixture org has no JIT grant — the band starts at exactly zero.
+    {:ok, wallet} = Billing.ensure_wallet(org)
+
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}")
+    assert has_element?(view, "[data-testid='wallet-balance']", "$0.00")
+
+    {:ok, _grant} = Billing.grant_credits(wallet, 5_000)
+
+    assert has_element?(view, "[data-testid='wallet-balance']", "$50.00")
+  end
+
+  # refresh_facts' denial arm, reached with NO instance read before it:
+  # the LedgerEntry notification drives the refresh while the viewing
+  # member's membership is already gone — the balance read denies, the
+  # band keeps its last-rendered figure, and the page lives (the
+  # stale-page posture). Mount → revoke → post sequences the arm; the
+  # posting itself must never move the band past the revocation.
+  test "a posting past a revocation keeps the org home's last balance figure", %{
+    conn: conn,
+    org: org,
+    user: user
+  } do
+    {:ok, wallet} = Billing.ensure_wallet(org)
+
+    {:ok, view, _html} = live(conn, ~p"/organizations/#{org.slug}")
+    assert has_element?(view, "[data-testid='wallet-balance']", "$0.00")
+
+    # Test precondition (mirroring seeds): the viewing member's
+    # membership row dies outside authorization while the mounted
+    # session keeps its wallet-topic subscription.
+    [membership] =
+      Membership
+      |> Ash.Query.filter(user_id == ^user.id and organization_id == ^org.id)
+      |> Ash.read!(authorize?: false)
+
+    Membership.destroy!(membership, authorize?: false)
+
+    # The posting fires the LedgerEntry notification; the driven
+    # refresh's balance read denies, so the band keeps $0.00 — never
+    # the new $50.00.
+    {:ok, _grant} = Billing.grant_credits(wallet, 5_000)
+
+    assert has_element?(view, "[data-testid='wallet-balance']", "$0.00")
+    refute has_element?(view, "[data-testid='wallet-balance']", "$50.00")
+  end
+
   # A destroy broadcast removes the row and swaps in the empty state —
   # the phantom-row bug the pre-S6 page had (hostile-339 F4).
   test "a destroy broadcast removes the row and shows the empty state", %{

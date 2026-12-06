@@ -55,8 +55,18 @@ defmodule FluxVale.Billing.Operations.ReverseEntry do
       end)
 
     case outcome do
-      {:ok, entry} -> {:ok, entry}
-      {:error, _reason} = error -> error
+      # No wrapper emission — the posting's wallets:<wallet_id> broadcast
+      # rides Ash's native emission (#996 review round): driven through
+      # the admin :reverse action, its transaction queues the
+      # notification and flushes at that commit; this wrapper's own Ecto
+      # lock transaction is emission-invisible. A wrapper-level notify
+      # call here would be DROPPED inside that outer transaction
+      # (Ash.Notifier.notify refuses in-transaction sends).
+      {:ok, entry} ->
+        {:ok, entry}
+
+      {:error, _reason} = error ->
+        error
     end
   end
 

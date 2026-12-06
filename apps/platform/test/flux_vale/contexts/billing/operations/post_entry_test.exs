@@ -78,6 +78,8 @@ defmodule FluxVale.Billing.Operations.PostEntryTest do
                fields: fields
              )
 
+    # A replay hit created no row — no notification exists to deliver
+    # (the wrapper-level non-emission pin lives in the pub-sub suite).
     assert {:ok, replay} =
              PostEntry.call(wallet, :credit, 500, :purchase,
                idempotency_key: "hitpay_pay_1",

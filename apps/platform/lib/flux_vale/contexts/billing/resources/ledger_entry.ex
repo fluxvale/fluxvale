@@ -40,7 +40,8 @@ defmodule FluxVale.Billing.LedgerEntry do
     domain: FluxVale.Billing,
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
-    extensions: [AshAdmin.Resource, AshJsonApi.Resource, AshPaperTrail.Resource]
+    extensions: [AshAdmin.Resource, AshJsonApi.Resource, AshPaperTrail.Resource],
+    notifiers: [Ash.Notifier.PubSub]
 
   alias FluxVale.Billing.LedgerEntry.SignMatchesType
   alias FluxVale.Billing.Types.EntryReason
@@ -189,6 +190,17 @@ defmodule FluxVale.Billing.LedgerEntry do
       domain: FluxVale.Identity,
       on_delete: :nilify
     )
+  end
+
+  pub_sub do
+    module(Phoenix.PubSub)
+    name(FluxVale.PubSub)
+
+    # #996: every posting lands on the wallet's own topic — the balance is
+    # the live sum over these rows, so this is the wallet-changed event.
+    # The tenant boundary is the subscribing page's re-read under its
+    # actor, never the payload (the family's stance).
+    publish(:create, ["wallets", :wallet_id])
   end
 
   attributes do

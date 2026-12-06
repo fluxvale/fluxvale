@@ -74,6 +74,13 @@ defmodule FluxVale.Billing.Operations.DebitWallet do
       end)
 
     case outcome do
+      # No wrapper emission — the posting's wallets:<wallet_id> broadcast
+      # rides Ash's native emission (#996 review round): inside the
+      # settle's :perform_settle action transaction it queues and flushes
+      # at that commit; this wrapper's own Ecto lock transaction is
+      # emission-invisible. A wrapper-level notify call here would be
+      # DROPPED inside that outer transaction (Ash.Notifier.notify
+      # refuses in-transaction sends).
       {:ok, result} ->
         {:ok, result}
 

@@ -20,6 +20,10 @@ defmodule FluxValeWeb.DashboardLive do
   row's per-instance topic, so every `actor_orgs` org is subscribed
   at mount and a create re-reads under the actor before it joins the
   stream (taking the row's own topic for every later broadcast).
+  The wallet card is live the same way (#996 slice 4): the personal
+  wallet's own topic (`wallets:<wallet_id>`) is subscribed at mount
+  and a posting — top-up, grant, settle — re-reads the runway
+  projection without a reload.
   Deliberately no #179 slow-provision tick here:
   `InstanceStatus.message/1` still swaps in the taking-longer copy for
   a lingering provision (computed at mount or the last broadcast), but
@@ -43,6 +47,7 @@ defmodule FluxValeWeb.DashboardLive do
 
   alias FluxVale.Accounts
   alias FluxVale.Billing
+  alias FluxVale.Billing.LedgerEntry
   alias FluxVale.Billing.Month
   alias FluxVale.Events
   alias FluxVale.Infrastructure.Instance
@@ -101,12 +106,21 @@ defmodule FluxValeWeb.DashboardLive do
     # create notification must not re-subscribe or double-count).
     subscribed_ids = MapSet.new(instances, & &1.id)
 
+    # #996 slice 4: the wallet resolution hoisted out of the summary so
+    # mount can hold the wallet's topic BEFORE the runway read (the org
+    # topics' landed rationale — a posting committing inside the
+    # resolve-to-read window is otherwise invisible). ensure_wallet is
+    # the system seam (idempotent), like the billing surface; `:none` is
+    # the no-org defensive arm.
+    wallet = dashboard_wallet(user)
+
     socket =
       socket
       |> stream(:instances, instances)
       |> assign(:subscribed_ids, subscribed_ids)
       |> assign(:instance_count, MapSet.size(subscribed_ids))
-      |> assign(:wallet, wallet_summary(user))
+      |> subscribe_wallet_topic(wallet)
+      |> assign(:wallet, wallet_summary(wallet))
       |> assign(:agent_modal, nil)
       |> subscribe_instances(instances)
 
@@ -447,6 +461,17 @@ defmodule FluxValeWeb.DashboardLive do
     end
   end
 
+  # #996 slice 4: a posting on the personal wallet's own topic — the
+  # balance card is the live sum over the ledger's rows
+  # (Billing.compute_runway), so the LedgerEntry create IS the
+  # wallet-changed event. refresh_wallet is the re-read under the actor:
+  # never render from the notification payload (the family's tenant
+  # boundary). Placed before the generic clause, which would otherwise
+  # swallow it (a LedgerEntry row carries data.id too).
+  def handle_info(%Ash.Notifier.Notification{resource: LedgerEntry}, socket) do
+    {:noreply, refresh_wallet(socket)}
+  end
+
   # Re-read the row on broadcast (the DB is the one ordering that can't
   # lie — a trailing notification can predate fresher writes) and
   # re-stream it loaded: the row template renders the app name. The
@@ -533,27 +558,43 @@ defmodule FluxValeWeb.DashboardLive do
   end
 
   # The wallet block for the metric cards: balance + the #124 runway
-  # projection. `ensure_wallet` is the system seam (idempotent), like
-  # the billing surface; `:none` is the no-org defensive arm.
-  defp wallet_summary(user) do
+  # projection. The resolution (`dashboard_wallet/1`) is mount's — the
+  # summary projects the runway off the resolved wallet.
+  defp dashboard_wallet(user) do
     case Accounts.personal_org_for_user(user.id, actor: user) do
       {:ok, org} ->
         {:ok, wallet} = Billing.ensure_wallet(org)
-        {:ok, runway} = Billing.compute_runway(wallet)
-
-        %{
-          balance_cents: runway.balance_cents,
-          runway_hours: runway.runway_hours,
-          burn_micro_cents_per_hour: runway.burn_micro_cents_per_hour
-        }
+        {:ok, wallet}
 
       :none ->
         :none
     end
   end
 
+  defp wallet_summary({:ok, wallet}) do
+    {:ok, runway} = Billing.compute_runway(wallet)
+
+    %{
+      balance_cents: runway.balance_cents,
+      runway_hours: runway.runway_hours,
+      burn_micro_cents_per_hour: runway.burn_micro_cents_per_hour
+    }
+  end
+
+  defp wallet_summary(:none), do: :none
+
+  # #996 slice 4: the wallet's own topic, taken before the runway read
+  # (subscribe-before-read — the org topics' landed rationale). `:none`
+  # has no wallet and no topic.
+  defp subscribe_wallet_topic(socket, {:ok, wallet}) do
+    Phoenix.PubSub.subscribe(FluxVale.PubSub, Events.wallet_topic(wallet.id))
+    socket
+  end
+
+  defp subscribe_wallet_topic(socket, :none), do: socket
+
   defp refresh_wallet(socket) do
-    assign(socket, :wallet, wallet_summary(socket.assigns.current_user))
+    assign(socket, :wallet, wallet_summary(dashboard_wallet(socket.assigns.current_user)))
   end
 
   # The shared formatter is `Pricing.format_usd/1` (non-negative by

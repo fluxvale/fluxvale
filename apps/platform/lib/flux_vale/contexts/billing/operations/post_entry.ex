@@ -18,6 +18,21 @@ defmodule FluxVale.Billing.Operations.PostEntry do
   credits get them from CompleteTopup, refund debits copy the original's
   from ReverseEntry. Every other posting stays null.
 
+  The `wallets:<wallet_id>` broadcast (#996) rides ASH'S NATIVE emission —
+  PostEntry takes no `return_notifications?` and no caller notifies. Ash's
+  decision tree (`Ash.Actions.Helpers.notify/3`): with an Ash-started
+  transaction open the notification queues in the process dict and flushes
+  at the OUTERMOST Ash-started commit (the settle/reverse/goodwill action
+  transactions wrap their nested postings); with none open it emits
+  immediately (the bare webhook credits). The one shape where the event is
+  NOT delivered: a bare caller-managed Ecto transaction with no Ash
+  transaction anywhere — `Ash.Notifier.notify/1` then refuses the
+  in-transaction send. That shape is test-only (production callers are
+  either bare or inside an Ash action's transaction); the test suites
+  driving it ignore the warning (`config :ash, :missed_notifications,
+  :ignore` in config/test.exs) and production keeps the default `:warn`.
+  A replay hit creates no row, so no notification exists to deliver.
+
   System operation — runs with `authorize?: false` (the posting machinery;
   actors read the ledger, they never post to it).
   """
@@ -37,16 +52,29 @@ defmodule FluxVale.Billing.Operations.PostEntry do
     reverses_id = Keyword.get(opts, :reverses_id)
     fields = Keyword.get(opts, :fields) || %{}
 
-    with :none <- existing_for_key(wallet, idempotency_key) do
-      create_entry(
-        wallet,
-        signed_amount(type, amount),
-        type,
-        reason,
-        idempotency_key,
-        reverses_id,
-        fields
-      )
+    case existing_for_key(wallet, idempotency_key) do
+      :none ->
+        create_entry(
+          wallet,
+          signed_amount(type, amount),
+          type,
+          reason,
+          idempotency_key,
+          reverses_id,
+          fields
+        )
+
+      # A replay hit created no row — no notification exists to deliver.
+      {:ok, entry} ->
+        {:ok, entry}
+
+      # defensive: DB read failure from existing_for_key — propagates
+      # rather than risking a double-post; not simulatable under the
+      # sandbox (the same arm existing_for_key excludes)
+      # coveralls-ignore-start
+      {:error, _reason} = error ->
+        error
+        # coveralls-ignore-stop
     end
   end
 
@@ -98,15 +126,17 @@ defmodule FluxVale.Billing.Operations.PostEntry do
     result =
       LedgerEntry
       |> Ash.Changeset.for_create(:create, params)
-      # return_notifications? — LedgerEntry has no notifiers, and postings
-      # often run inside a caller-managed transaction (settle, reverse);
-      # taking the (empty) notification list keeps those transactions from
-      # warning about undelivered notifications. Revisit trigger: the
-      # first notifier on the ledger.
-      |> Ash.create(authorize?: false, return_notifications?: true)
+      # No return_notifications? — the wallets:<wallet_id> broadcast rides
+      # Ash's native emission (#996 review round): queued when an
+      # Ash-started transaction is open (the settle/reverse/goodwill
+      # action transactions wrap their nested postings) and flushed at the
+      # outermost commit; emitted immediately otherwise. Wrapper-level
+      # notify calls were wrong — inside an outer transaction
+      # Ash.Notifier.notify refuses the send and DROPS it.
+      |> Ash.create(authorize?: false)
 
     case result do
-      {:ok, entry, _notifications} ->
+      {:ok, entry} ->
         {:ok, entry}
 
       # defensive: an insert failure here is a DB failure or the

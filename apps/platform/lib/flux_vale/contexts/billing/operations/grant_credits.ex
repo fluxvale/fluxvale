@@ -25,6 +25,13 @@ defmodule FluxVale.Billing.Operations.GrantCredits do
 
   def call(target, amount_cents, opts \\ []) when is_positive(amount_cents) do
     with {:ok, wallet} <- ResolveWallet.call(target) do
+      # The wallets:<wallet_id> broadcast rides Ash's native emission
+      # (#996 review round): bare callers (the provisioning grant) get
+      # the immediate emission inside PostEntry; the goodwill grant's
+      # action transaction queues it and flushes at that commit. Wrapper-
+      # level notify calls were wrong — inside that action transaction
+      # Ash.Notifier.notify refuses the send and DROPS it. A replay hit
+      # creates no row, so no notification exists.
       PostEntry.call(
         wallet,
         :credit,
