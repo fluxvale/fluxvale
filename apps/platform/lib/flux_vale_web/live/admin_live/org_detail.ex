@@ -307,7 +307,14 @@ defmodule FluxValeWeb.AdminLive.OrgDetail do
         {:ok, %{organization_id: ^org_id} = instance} ->
           instance = Ash.load!(instance, [app_version: :app], actor: socket.assigns.current_user)
 
-          {:noreply, stream_insert(socket, :instances, instance)}
+          # A duplicate can trail a status change: the row re-streams
+          # at its current status, so the index (the strip's source)
+          # must move with it — without this the strip disagrees with
+          # the row until another notification repairs it.
+          {:noreply,
+           socket
+           |> stream_insert(:instances, instance)
+           |> reindex(Map.put(socket.assigns.instances_index, id, instance.status))}
 
         _miss ->
           {:noreply, socket}
@@ -333,6 +340,12 @@ defmodule FluxValeWeb.AdminLive.OrgDetail do
           # empty state together).
           |> stream_insert(:instances, instance, at: 0)
           |> reindex(Map.put(socket.assigns.instances_index, id, instance.status))
+          # The pager's total is a plain assign (the stream cannot
+          # carry a count): bump it beside the insert, or a full page
+          # grows a row the pager cannot see — 26 rows rendered, one
+          # page reported, Next disabled. No re-window here; the next
+          # full re-read re-derives everything.
+          |> assign(table: %{socket.assigns.table | total: socket.assigns.table.total + 1})
           |> then(&{:noreply, &1})
 
         _miss ->
@@ -347,8 +360,18 @@ defmodule FluxValeWeb.AdminLive.OrgDetail do
   # notification can predate fresher writes) and re-stream it loaded,
   # the dashboard's exact posture. The strip re-counts from the index.
   def handle_info(%Ash.Notifier.Notification{data: %{id: id}}, socket) do
+    # The org pin: the platform-admin bypass authorizes ANY org's row,
+    # so authorization alone routes nothing. A foreign instance's
+    # status notification left QUEUED from the create window's
+    # transient subscription (the create clause subscribes before its
+    # read rejects and unwinds) can land here on this org's collection
+    # topic — without the pin the foreign row renders on this org's
+    # page. The pin routes it to the miss arm (the member surfaces'
+    # re-read-denies shape).
+    org_id = socket.assigns.org.id
+
     case Instance.get_by_id(id, actor: socket.assigns.current_user) do
-      {:ok, instance} ->
+      {:ok, %{organization_id: ^org_id} = instance} ->
         instance = Ash.load!(instance, [app_version: :app], actor: socket.assigns.current_user)
 
         socket
