@@ -15,6 +15,7 @@ defmodule FluxValeWeb.AdminOrgDetailLiveTest do
 
   alias FluxVale.Accounts.Membership
   alias FluxVale.Billing
+  alias FluxVale.Events
   alias FluxVale.Identity.User
   alias FluxVale.Infrastructure.AccessDomain
   alias FluxVale.Infrastructure.Instance
@@ -64,6 +65,22 @@ defmodule FluxValeWeb.AdminOrgDetailLiveTest do
       end
 
     {org, instances, version}
+  end
+
+  # The #996 battery's base fixture: a funded org with the admin as a
+  # member, plus the owner user the create rides (the create policy's
+  # own shape: a member of the named org with a funded wallet). The
+  # instances are each test's own.
+  defp funded_org!(admin, cents \\ 10_000) do
+    {org, owner} = BillingFixtures.grant_free_org!()
+    {:ok, _wallet} = Billing.ensure_wallet(org)
+    {:ok, _grant} = Billing.grant_credits(org, cents, reason: :adjustment)
+
+    Membership.create!(%{organization_id: org.id, user_id: admin.id, role: :member},
+      authorize?: false
+    )
+
+    {org, owner}
   end
 
   defp attribute(view, testid, name) do
@@ -482,6 +499,410 @@ defmodule FluxValeWeb.AdminOrgDetailLiveTest do
       assert text_of(view, "[data-testid='admin-orgs-strip-running']") == "1 running"
       refute render(view) =~ "not a member of this org"
       refute render(view) =~ "readable by org members only"
+    end
+  end
+
+  describe "the live creates (#996)" do
+    test "an instance created in the viewed org joins the table and the strip", %{
+      conn: conn,
+      admin: admin
+    } do
+      {org, owner} = funded_org!(admin)
+      version = InstanceFixtures.app_version!()
+      built = InstanceFixtures.instance!(version, owner)
+      seeded = InstanceFixtures.walk_to!(built, :running)
+
+      {:ok, view, _html} = live(conn, "/admin/orgs/#{org.id}")
+
+      assert has_element?(view, "[data-testid='admin-orgs-instance-#{seeded.id}']")
+      assert text_of(view, "[data-testid='admin-orgs-strip-running']") == "1 running"
+
+      # The member's own create path — the exact action the panel
+      # wizard and the JSON:API route run. The broadcast lands on the
+      # org's collection topic: no session holds the new row's
+      # per-instance topic.
+      created =
+        Instance.create!(
+          %{name: "Created After Mount", app_version_id: version.id, organization_id: org.id},
+          actor: owner
+        )
+
+      # Without a remount: the row renders at the TOP (the list is
+      # newest-first) and the strip counts it.
+      assert has_element?(
+               view,
+               "[data-testid='admin-orgs-instance-#{created.id}']",
+               "Created After Mount"
+             )
+
+      row_ids =
+        view
+        |> element("#admin-orgs-instances-table")
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("[data-testid^='admin-orgs-instance-']")
+        |> Enum.map(fn node ->
+          node
+          |> LazyHTML.attribute("data-testid")
+          |> Enum.join("")
+          |> String.replace_prefix("admin-orgs-instance-", "")
+        end)
+
+      assert row_ids == [created.id, seeded.id]
+      assert text_of(view, "[data-testid='admin-orgs-strip-running']") == "1 running"
+      assert text_of(view, "[data-testid='admin-orgs-strip-other']") == "1 other"
+    end
+
+    test "a duplicate create notification does not double-count", %{
+      conn: conn,
+      admin: admin
+    } do
+      {org, owner} = funded_org!(admin)
+      version = InstanceFixtures.app_version!()
+      instance = InstanceFixtures.instance!(version, owner)
+
+      {:ok, view, _html} = live(conn, "/admin/orgs/#{org.id}")
+      assert has_element?(view, "[data-testid='admin-orgs-instance-#{instance.id}']")
+
+      # The family's hand-built shape — the same notification twice.
+      notification = %Ash.Notifier.Notification{
+        resource: Instance,
+        action: %{name: :create},
+        data: %{id: instance.id}
+      }
+
+      topic = Events.instance_org_topic(org.id)
+      Phoenix.PubSub.broadcast(FluxVale.PubSub, topic, notification)
+      Phoenix.PubSub.broadcast(FluxVale.PubSub, topic, notification)
+
+      # The known-id arm: in-place re-streams, never a second
+      # subscribe (not idempotent) or a strip move.
+      assert text_of(view, "[data-testid='admin-orgs-strip-other']") == "1 other"
+
+      rows =
+        view
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("[data-testid^='admin-orgs-instance-']")
+        |> Enum.count()
+
+      assert rows == 1
+    end
+
+    test "a duplicate create for a destroyed row is a no-op", %{
+      conn: conn,
+      admin: admin
+    } do
+      {org, owner} = funded_org!(admin)
+      version = InstanceFixtures.app_version!()
+      instance = InstanceFixtures.instance!(version, owner)
+
+      {:ok, view, _html} = live(conn, "/admin/orgs/#{org.id}")
+
+      # Teardown's hard delete drops the row (the destroy clause).
+      Instance.delete(instance.id, actor: admin)
+      assert has_element?(view, "[data-testid='admin-orgs-instances-empty']")
+
+      # A trailing duplicate create reads back a miss (the row is
+      # gone): a no-op, never a resurrection.
+      notification = %Ash.Notifier.Notification{
+        resource: Instance,
+        action: %{name: :create},
+        data: %{id: instance.id}
+      }
+
+      Phoenix.PubSub.broadcast(
+        FluxVale.PubSub,
+        Events.instance_org_topic(org.id),
+        notification
+      )
+
+      refute has_element?(view, "[data-testid='admin-orgs-instance-#{instance.id}']")
+      assert has_element?(view, "[data-testid='admin-orgs-instances-empty']")
+    end
+
+    test "a forged create notification for a foreign id renders nothing", %{
+      conn: conn,
+      admin: admin
+    } do
+      {org, owner} = funded_org!(admin)
+      version = InstanceFixtures.app_version!()
+      InstanceFixtures.instance!(version, owner)
+
+      {:ok, view, _html} = live(conn, "/admin/orgs/#{org.id}")
+
+      notification = %Ash.Notifier.Notification{
+        resource: Instance,
+        action: %{name: :create},
+        data: %{id: Ash.UUID.generate()}
+      }
+
+      Phoenix.PubSub.broadcast(
+        FluxVale.PubSub,
+        Events.instance_org_topic(org.id),
+        notification
+      )
+
+      # The unknown arm's miss unwinds the subscription it briefly
+      # took: nothing renders, the strip stands.
+      assert text_of(view, "[data-testid='admin-orgs-strip-other']") == "1 other"
+
+      rows =
+        view
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("[data-testid^='admin-orgs-instance-']")
+        |> Enum.count()
+
+      assert rows == 1
+    end
+
+    test "a forged cross-org create naming a real row of another org renders nothing", %{
+      conn: conn,
+      admin: admin
+    } do
+      {org, owner} = funded_org!(admin)
+      version = InstanceFixtures.app_version!()
+      InstanceFixtures.instance!(version, owner)
+
+      # A REAL row of another org: the blanket bypass authorizes the
+      # admin's read of it, so only the create clause's org-id pin
+      # routes this notification to the miss path.
+      {other_org, other_owner} = BillingFixtures.grant_free_org!()
+      {:ok, _wallet} = Billing.ensure_wallet(other_org)
+      {:ok, _grant} = Billing.grant_credits(other_org, 10_000, reason: :adjustment)
+
+      foreign_version = InstanceFixtures.app_version!()
+      foreign = InstanceFixtures.instance!(foreign_version, other_owner)
+
+      {:ok, view, _html} = live(conn, "/admin/orgs/#{org.id}")
+
+      notification = %Ash.Notifier.Notification{
+        resource: Instance,
+        action: %{name: :create},
+        data: %{id: foreign.id}
+      }
+
+      Phoenix.PubSub.broadcast(
+        FluxVale.PubSub,
+        Events.instance_org_topic(org.id),
+        notification
+      )
+
+      refute has_element?(view, "[data-testid='admin-orgs-instance-#{foreign.id}']")
+      assert text_of(view, "[data-testid='admin-orgs-strip-other']") == "1 other"
+
+      rows =
+        view
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("[data-testid^='admin-orgs-instance-']")
+        |> Enum.count()
+
+      assert rows == 1
+    end
+
+    test "a duplicate create after a status change re-indexes the strip", %{
+      conn: conn,
+      admin: admin
+    } do
+      {org, owner} = funded_org!(admin)
+      version = InstanceFixtures.app_version!()
+      instance = InstanceFixtures.instance!(version, owner)
+
+      {:ok, view, _html} = live(conn, "/admin/orgs/#{org.id}")
+      assert has_element?(view, "[data-testid='admin-orgs-instance-#{instance.id}']")
+      assert text_of(view, "[data-testid='admin-orgs-strip-other']") == "1 other"
+
+      # The row walks the funnel after the create landed: pending →
+      # running, each step the real update_status broadcast.
+      walked = InstanceFixtures.walk_to!(instance, :running)
+      assert text_of(view, "[data-testid='admin-orgs-strip-running']") == "1 running"
+
+      # The family's hand-built shape: the trailing duplicate create.
+      notification = %Ash.Notifier.Notification{
+        resource: Instance,
+        action: %{name: :create},
+        data: %{id: walked.id}
+      }
+
+      Phoenix.PubSub.broadcast(
+        FluxVale.PubSub,
+        Events.instance_org_topic(org.id),
+        notification
+      )
+
+      # The known arm re-streams the row at its CURRENT status — the
+      # strip must move with it: the new status keeps the row, the old
+      # status's count drops it.
+      assert text_of(view, "[data-testid='admin-orgs-strip-running']") == "1 running"
+      assert text_of(view, "[data-testid='admin-orgs-strip-other']") == "0 other"
+
+      rows =
+        view
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("[data-testid^='admin-orgs-instance-']")
+        |> Enum.count()
+
+      assert rows == 1
+    end
+
+    test "a forged cross-org status notification naming a real foreign row renders nothing", %{
+      conn: conn,
+      admin: admin
+    } do
+      {org, owner} = funded_org!(admin)
+      version = InstanceFixtures.app_version!()
+      InstanceFixtures.instance!(version, owner)
+
+      # A REAL row of another org: the blanket bypass authorizes the
+      # admin's read of it, so only the generic handler's org-id pin
+      # routes this notification to the miss path.
+      {other_org, other_owner} = BillingFixtures.grant_free_org!()
+      {:ok, _wallet} = Billing.ensure_wallet(other_org)
+      {:ok, _grant} = Billing.grant_credits(other_org, 10_000, reason: :adjustment)
+
+      foreign_version = InstanceFixtures.app_version!()
+      foreign = InstanceFixtures.instance!(foreign_version, other_owner)
+
+      {:ok, view, _html} = live(conn, "/admin/orgs/#{org.id}")
+
+      # The suite's hand-built status shape, forged onto the org's
+      # collection topic — a foreign status notification left queued by
+      # the create window's transient subscription rides the same
+      # shape (the handler dispatches on data.id).
+      notification = %Ash.Notifier.Notification{
+        resource: Instance,
+        action: %{name: :update_status},
+        data: foreign
+      }
+
+      Phoenix.PubSub.broadcast(
+        FluxVale.PubSub,
+        Events.instance_org_topic(org.id),
+        notification
+      )
+
+      # The generic clause's miss arm: nothing renders, the strip
+      # stands, no crash.
+      refute has_element?(view, "[data-testid='admin-orgs-instance-#{foreign.id}']")
+      assert text_of(view, "[data-testid='admin-orgs-strip-other']") == "1 other"
+
+      rows =
+        view
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("[data-testid^='admin-orgs-instance-']")
+        |> Enum.count()
+
+      assert rows == 1
+    end
+
+    test "a live create on the empty page bumps the pager total", %{
+      conn: conn,
+      admin: admin
+    } do
+      {org, owner} = funded_org!(admin)
+      version = InstanceFixtures.app_version!()
+
+      {:ok, view, _html} = live(conn, "/admin/orgs/#{org.id}")
+      assert has_element?(view, "[data-testid='admin-orgs-instances-empty']")
+
+      # The member's own create path — the page's live create.
+      created =
+        Instance.create!(
+          %{name: "Counted Create", app_version_id: version.id, organization_id: org.id},
+          actor: owner
+        )
+
+      assert has_element?(view, "[data-testid='admin-orgs-instance-#{created.id}']")
+
+      # The pager's total is a plain assign — the stream cannot carry
+      # a count: the create bumps it beside the insert, or the label
+      # keeps the honest zero beside a rendered row.
+      assert text_of(view, "[data-testid='admin-orgs-instances-table-count']") ==
+               "Showing 1 to 1 of 1."
+    end
+  end
+
+  describe "the org switch" do
+    test "a patch to another org swaps the viewed org and its collection topic", %{
+      conn: conn,
+      admin: admin
+    } do
+      {org_a, owner_a} = funded_org!(admin, 10_000)
+      {org_b, owner_b} = funded_org!(admin, 20_000)
+
+      version_a = InstanceFixtures.app_version!()
+      version_b = InstanceFixtures.app_version!()
+
+      inst_a = InstanceFixtures.instance!(version_a, owner_a)
+      inst_b = InstanceFixtures.instance!(version_b, owner_b)
+
+      {:ok, view, _html} = live(conn, "/admin/orgs/#{org_a.id}")
+
+      assert has_element?(view, "[data-testid='admin-orgs-instance-#{inst_a.id}']")
+      assert text_of(view, "[data-testid='admin-orgs-detail-balance']") == "$100.00"
+      assert text_of(view, "[data-testid='admin-orgs-strip-other']") == "1 other"
+
+      # The browser-back shape: both history entries are this
+      # LiveView, so the client patches instead of remounting.
+      render_patch(view, "/admin/orgs/#{org_b.id}")
+
+      # B's page: B's row and wallet, A's row gone.
+      assert has_element?(view, "[data-testid='admin-orgs-instance-#{inst_b.id}']")
+
+      refute has_element?(view, "[data-testid='admin-orgs-instance-#{inst_a.id}']")
+      assert text_of(view, "[data-testid='admin-orgs-detail-balance']") == "$200.00"
+      assert text_of(view, "[data-testid='admin-orgs-strip-other']") == "1 other"
+
+      # The old org's collection topic left with the switch: a create
+      # in A must not land on B's page.
+      stale =
+        Instance.create!(
+          %{name: "Stale Org Create", app_version_id: version_a.id, organization_id: org_a.id},
+          actor: owner_a
+        )
+
+      refute has_element?(view, "[data-testid='admin-orgs-instance-#{stale.id}']")
+      assert text_of(view, "[data-testid='admin-orgs-strip-other']") == "1 other"
+
+      # And B's own topic is live: a create in B joins the table and
+      # the strip without a remount.
+      created =
+        Instance.create!(
+          %{name: "New Org Create", app_version_id: version_b.id, organization_id: org_b.id},
+          actor: owner_b
+        )
+
+      assert has_element?(
+               view,
+               "[data-testid='admin-orgs-instance-#{created.id}']",
+               "New Org Create"
+             )
+
+      assert text_of(view, "[data-testid='admin-orgs-strip-other']") == "2 other"
+    end
+
+    test "a patch to an unknown org bounces back to the list", %{conn: conn} do
+      {org, _owner} = BillingFixtures.grant_free_org!()
+
+      {:ok, view, _html} = live(conn, "/admin/orgs/#{org.id}")
+
+      render_patch(view, "/admin/orgs/00000000-0000-0000-0000-000000000000")
+
+      assert_redirect(view, "/admin/orgs")
+    end
+
+    test "a patch with a malformed id takes the same arm", %{conn: conn} do
+      {org, _owner} = BillingFixtures.grant_free_org!()
+
+      {:ok, view, _html} = live(conn, "/admin/orgs/#{org.id}")
+
+      render_patch(view, "/admin/orgs/not-a-uuid")
+
+      assert_redirect(view, "/admin/orgs")
     end
   end
 
