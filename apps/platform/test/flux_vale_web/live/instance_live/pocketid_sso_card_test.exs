@@ -798,4 +798,50 @@ defmodule FluxValeWeb.InstanceLive.PocketIdSsoCardTest do
     assert has_element?(view, "[data-testid=pocketid-sso-connect-copy]")
     refute has_element?(view, "[data-testid=pocketid-sso-wired]")
   end
+
+  # The finding's own sequence (CodeRabbit, #1022): this session's
+  # connect commits the row (its :record publish queues in THIS
+  # mailbox), then the post-commit apply fails and the connect handler
+  # sets pocketid_sso_error — the queued notification then re-runs the
+  # card assigns, which used to wipe the failure it follows. The
+  # notification here is hand-built (the suite's shape) so the landing
+  # is deterministic: the error must survive it, and the committed row
+  # must still land the wired state.
+  test "the connect's own failure survives the wiring's own notification", %{
+    conn: conn,
+    owner: owner
+  } do
+    flag_on!()
+    pid_version = pocket_id_version!()
+    pocket_id = pocket_id!(pid_version, owner, "pid")
+    app = app!(owner)
+    green_wiring!(pocket_id)
+
+    # The PocketID legs answer green; the post-commit APPLY is the leg
+    # that fails — the row commits, the workload never gets the env.
+    stub(Deployment, :restart, fn _kc, _ns, _n, _opts -> {:error, :unreachable} end)
+
+    {:ok, view, _html} = live(conn, ~p"/instances/#{app.id}")
+
+    view
+    |> form("#pocketid-connect-form")
+    |> render_submit()
+
+    assert has_element?(view, "[data-testid=pocketid-sso-error]")
+    assert render(view) =~ "didn&#39;t answer"
+    assert {:ok, _wiring} = PocketIdWiring.get_by_instance(app.id, actor: owner)
+
+    notification = %Ash.Notifier.Notification{
+      resource: PocketIdWiring,
+      action: %{name: :record},
+      data: %{instance_id: app.id}
+    }
+
+    Phoenix.PubSub.broadcast(FluxVale.PubSub, "instances:#{app.id}", notification)
+
+    html = render(view)
+    assert has_element?(view, "[data-testid=pocketid-sso-error]")
+    assert html =~ "didn&#39;t answer"
+    assert has_element?(view, "[data-testid=pocketid-sso-wired]")
+  end
 end
