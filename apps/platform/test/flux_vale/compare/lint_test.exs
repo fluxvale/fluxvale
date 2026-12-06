@@ -792,7 +792,7 @@ defmodule FluxVale.Compare.LintTest do
       assert {:error, [error]} = Lint.check(dir)
 
       assert error =~
-               "setext heading at line 20 escapes the heading rules — write \"## \" ATX headings"
+               "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
     end
 
     test "a setext h1 fails the same guard", %{dir: dir} do
@@ -808,8 +808,85 @@ defmodule FluxVale.Compare.LintTest do
       assert Enum.any?(
                errors,
                &(&1 =~
-                   "setext heading at line 2 escapes the heading rules — write \"## \" ATX headings")
+                   "heading at line 2 is not a plain \"## \" ATX heading — comparison pages carry ## sections")
              )
+    end
+
+    test "an ATX h1 alternatives heading fails the guard", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "# Other PikaPods alternatives\n\nElestio manages many tools.\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
+
+      refute error =~ "unexpected H2 heading"
+    end
+
+    test "an ATX h4 in prose fails the guard", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "#### Other PikaPods alternatives\n\nElestio manages many tools.\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
+
+      refute error =~ "unexpected H2 heading"
+    end
+
+    test "a setext heading in the FAQ gap fails the guard", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "## Frequently asked questions\n\nGap section\n---"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "heading at line 22 is not a \"### \" question — the FAQ carries ### questions only"
+    end
+
+    test "an ATX h2 in the FAQ gap fails the guard", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "## Frequently asked questions\n\n## Gap section"
+      )
+
+      assert {:error, errors} = Lint.check(dir)
+
+      assert Enum.any?(
+               errors,
+               &(&1 =~
+                   "heading at line 22 is not a \"### \" question — the FAQ carries ### questions only")
+             )
+    end
+
+    test "a blockquoted heading fails with the accurate message", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "> ## Quoted heading\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
     end
 
     test "a thematic break is not a setext heading", %{dir: dir} do

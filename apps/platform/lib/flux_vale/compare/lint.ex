@@ -18,7 +18,9 @@ defmodule FluxVale.Compare.Lint do
     disagree), no markdown table in the body (the feature table is
     frontmatter data), the first question worded for the alternatives
     intent, and the one-competitor rejections (#1024): an H2 ending in
-    "alternatives" fails, and every outbound link and `sources` url
+    "alternatives" fails, every heading the page renders is a plain
+    ATX `## ` section or a `### ` question (setext, wrong-level and
+    quoted spellings fail), and every outbound link and `sources` url
     must sit on FluxVale's domain or the competitor's, subdomains
     included.
   - **Copy**: no em dashes and no semicolons in page copy — every
@@ -663,7 +665,7 @@ defmodule FluxVale.Compare.Lint do
     right_name = right_name(attrs)
 
     h2_errors(h2s, right_name) ++
-      setext_heading_errors(body) ++
+      heading_guard_errors(body) ++
       h3_errors(body) ++
       faq_errors(faq_markdown, right_name) ++
       table_errors(body) ++
@@ -804,38 +806,74 @@ defmodule FluxVale.Compare.Lint do
     |> String.trim()
   end
 
-  # Setext headings (a text line underlined with = or -) render real
-  # h1/h2 headings but carry no "#" prefix, so every ATX line rule —
-  # the required list, the slot, the alternatives rejection — is blind
-  # to them, and an alternatives section could ride the escape back
-  # onto the page. The guard walks the parsed document's Heading nodes
-  # and fails any whose raw source line does not open with #. Prose
-  # half only: a heading inside a FAQ answer is already the answer
-  # grammar's rejection. A heading-looking line inside a fenced block
-  # is a CodeBlock node, not a Heading, and a thematic break (---) is
-  # a ThematicBreak, so neither reaches here.
-  defp setext_heading_errors(body) do
+  # The heading guard: every heading the page renders is a plain ATX
+  # "## " section or a "### " question. The ATX line rules read "## "
+  # and "### " lines only, so a heading written any other way — setext
+  # (text underlined with = or -), an ATX h1 or h4-h6, or a quoted
+  # spelling ("> ## x" parses to a Heading whose raw line carries no
+  # #) — renders a real heading while staying invisible to them, and
+  # an alternatives section could ride the escape back onto the page.
+  # The guard walks the parsed document's Heading nodes and checks
+  # level against the raw source line. A heading-looking line inside a
+  # fenced block is a CodeBlock node, not a Heading, and a thematic
+  # break (---) is a ThematicBreak, so neither reaches here.
+  defp heading_guard_errors(body) do
     document = Markdown.document(body)
-    heading_lines = heading_nodes(document.nodes)
+    headings = heading_nodes(document.nodes)
     lines = String.split(body, "\n")
     faq_index = faq_heading_index(lines)
 
-    Enum.flat_map(heading_lines, fn line ->
-      setext_heading_error(line, lines, faq_index)
+    Enum.flat_map(headings, fn {line, level} ->
+      heading_guard_error(line, level, lines, faq_index)
     end)
   end
 
   # sourcepos lines are 1-based into the body, and the FAQ heading's
   # 0-based index doubles as its own 1-based line number, so the prose
-  # half is the lines at or before it (the whole body when it is
-  # absent).
-  defp setext_heading_error(line, lines, faq_index) do
-    in_prose = is_nil(faq_index) or line <= faq_index
+  # half is the lines at or before it (the whole body when the FAQ
+  # heading is absent), the FAQ heading's own line is the boundary,
+  # and the FAQ half is everything after it — where gap content
+  # renders nowhere in the HTML but still rides the verbatim .md
+  # alternate.
+  defp heading_guard_error(line, level, lines, faq_index) do
+    cond do
+      is_nil(faq_index) or line <= faq_index ->
+        prose_heading_error(line, level, Enum.at(lines, line - 1))
 
-    if in_prose and not atx_opening?(Enum.at(lines, line - 1)) do
-      ["setext heading at line #{line} escapes the heading rules — write \"## \" ATX headings"]
-    else
+      line == faq_index + 1 ->
+        # The FAQ heading itself — the line faq_heading_index matched
+        # as an ATX "## " line, owned by the required-H2 rules.
+        []
+
+      true ->
+        faq_heading_error(line, level, Enum.at(lines, line - 1))
+    end
+  end
+
+  # A prose-half heading must be a plain ATX "## " or "### " line:
+  # the h2 rules own level 2 and h3_errors owns level 3 — an ATX h3 in
+  # prose keeps its single h3_errors error, so the guard passes it.
+  # Everything else fails here.
+  defp prose_heading_error(line, level, source_line) do
+    if atx_opening?(source_line) and level in 2..3 do
       []
+    else
+      [
+        "heading at line #{line} is not a plain \"## \" ATX heading — comparison pages carry ## sections"
+      ]
+    end
+  end
+
+  # A FAQ-half heading must be a plain ATX "### " question line: a
+  # setext or wrong-level heading between questions parses to no FAQ
+  # item and renders nowhere in the HTML, but the body is served
+  # verbatim on the .md alternate. A heading inside an open answer
+  # keeps the answer grammar's error alongside this one.
+  defp faq_heading_error(line, level, source_line) do
+    if atx_opening?(source_line) and level == 3 do
+      []
+    else
+      ["heading at line #{line} is not a \"### \" question — the FAQ carries ### questions only"]
     end
   end
 
@@ -844,13 +882,15 @@ defmodule FluxVale.Compare.Lint do
     String.starts_with?(trimmed, "#")
   end
 
-  # Every Heading node's 1-based source line, one walk over the
-  # document tree — the same walk shape has_table?/1 uses. Headings
-  # never nest, so their inline content is not walked.
+  # Every Heading node's level and 1-based source line, one walk over
+  # the document tree — the same walk shape has_table?/1 uses. The
+  # walk descends through containers (a quoted heading is a Heading
+  # inside a BlockQuote); headings never nest, so their inline content
+  # is not walked.
   defp heading_nodes(nodes) when is_list(nodes) do
     Enum.flat_map(nodes, fn
-      %MDEx.Heading{sourcepos: %MDEx.Sourcepos{start: {line, _col}}} ->
-        [line]
+      %MDEx.Heading{level: level, sourcepos: %MDEx.Sourcepos{start: {line, _col}}} ->
+        [{line, level}]
 
       %{nodes: nested} ->
         heading_nodes(nested)
