@@ -3056,6 +3056,28 @@ defmodule FluxValeWeb.InstanceLive.Show do
     {:noreply, refresh_backups_panel(socket)}
   end
 
+  # #996: a wiring write rides this instance's own topic (the BackupRun
+  # precedent) — the page re-runs the wiring assigns under the actor
+  # instead of re-reading the instance: the wiring state is its own read
+  # (mount-time shape), and the notification's data is a wiring row,
+  # never an instance.
+  def handle_info(%Ash.Notifier.Notification{resource: PocketIdWiring}, socket) do
+    # This session's OWN connect can be the write behind it: the
+    # retrofit commits the row (its :record publish queues here), THEN
+    # the post-commit apply fails and the connect handler sets
+    # pocketid_sso_error — this handler runs last on the queued
+    # notification and must not wipe the failure it follows (CodeRabbit,
+    # #1022). The wiring state still reloads; only the action error is
+    # restored — the next action sets or clears it.
+    held_error = socket.assigns.pocketid_sso_error
+
+    {:noreply,
+     socket
+     |> assign_pocketid_custody(socket.assigns.instance, socket.assigns.current_user)
+     |> assign_pocketid_sso(socket.assigns.instance, socket.assigns.current_user)
+     |> assign(:pocketid_sso_error, held_error)}
+  end
+
   # #250: a request write lands the status card live. Re-read the list —
   # never notification.data (the DB is the ordering that cannot lie) —
   # and close an open form the new open request has made moot.

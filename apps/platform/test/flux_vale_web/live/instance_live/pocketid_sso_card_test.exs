@@ -18,6 +18,7 @@ defmodule FluxValeWeb.InstanceLive.PocketIdSsoCardTest do
   alias FluxVale.Clients.K8s
   alias FluxVale.Clients.K8s.Resources.Deployment
   alias FluxVale.Clients.K8s.Resources.Secret
+  alias FluxVale.Infrastructure
   alias FluxVale.Infrastructure.Instance
   alias FluxVale.Infrastructure.Operations.ProbeInstanceClaim
   alias FluxVale.Infrastructure.PocketId.ApiClient
@@ -749,5 +750,98 @@ defmodule FluxValeWeb.InstanceLive.PocketIdSsoCardTest do
     assert clicked =~ "Wiring cleared"
     assert has_element?(view, "[data-testid=pocketid-sso-connect-copy]")
     assert {:error, _none} = PocketIdWiring.get_by_instance(app.id, actor: owner)
+  end
+
+  # #996: the wiring's writes ride the INSTANCE's own topic — a wiring
+  # change made OUTSIDE this session (here: the test process running
+  # the verbs the API route runs) re-renders the open page's SSO card
+  # without a remount. The same view proxy asserts before and after:
+  # the card flips because the handler re-ran the wiring assigns, not
+  # because the page reloaded.
+  test "a connect from another session lands wired without a remount", %{
+    conn: conn,
+    owner: owner
+  } do
+    flag_on!()
+    pid_version = pocket_id_version!()
+    pocket_id = pocket_id!(pid_version, owner, "pid")
+    app = app!(owner)
+    green_wiring!(pocket_id)
+
+    {:ok, view, _html} = live(conn, ~p"/instances/#{app.id}")
+    assert has_element?(view, "[data-testid=pocketid-sso-connect-copy]")
+
+    assert {:ok, _wiring} = Infrastructure.wire_pocket_id(app, pocket_id.id, actor: owner)
+
+    assert has_element?(view, "[data-testid=pocketid-sso-wired]")
+    refute has_element?(view, "[data-testid=pocketid-sso-connect-copy]")
+  end
+
+  test "a disconnect from another session returns the card to connect without a remount", %{
+    conn: conn,
+    owner: owner
+  } do
+    flag_on!()
+    pid_version = pocket_id_version!()
+    pocket_id = pocket_id!(pid_version, owner, "pid")
+    app = app!(owner)
+    wire!(app, pocket_id)
+
+    url = "https://#{pocket_id.slug}.#{host()}"
+    stub(ApiClient, :delete_client, fn ^url, @held_key, "client-1" -> :ok end)
+
+    {:ok, view, _html} = live(conn, ~p"/instances/#{app.id}")
+    assert has_element?(view, "[data-testid=pocketid-sso-wired]")
+
+    assert {:ok, _cleared} = Infrastructure.disconnect_pocket_id(app, actor: owner)
+
+    assert has_element?(view, "[data-testid=pocketid-sso-connect-copy]")
+    refute has_element?(view, "[data-testid=pocketid-sso-wired]")
+  end
+
+  # The finding's own sequence (CodeRabbit, #1022): this session's
+  # connect commits the row (its :record publish queues in THIS
+  # mailbox), then the post-commit apply fails and the connect handler
+  # sets pocketid_sso_error — the queued notification then re-runs the
+  # card assigns, which used to wipe the failure it follows. The
+  # notification here is hand-built (the suite's shape) so the landing
+  # is deterministic: the error must survive it, and the committed row
+  # must still land the wired state.
+  test "the connect's own failure survives the wiring's own notification", %{
+    conn: conn,
+    owner: owner
+  } do
+    flag_on!()
+    pid_version = pocket_id_version!()
+    pocket_id = pocket_id!(pid_version, owner, "pid")
+    app = app!(owner)
+    green_wiring!(pocket_id)
+
+    # The PocketID legs answer green; the post-commit APPLY is the leg
+    # that fails — the row commits, the workload never gets the env.
+    stub(Deployment, :restart, fn _kc, _ns, _n, _opts -> {:error, :unreachable} end)
+
+    {:ok, view, _html} = live(conn, ~p"/instances/#{app.id}")
+
+    view
+    |> form("#pocketid-connect-form")
+    |> render_submit()
+
+    assert has_element?(view, "[data-testid=pocketid-sso-error]")
+    assert render(view) =~ "didn&#39;t answer"
+    assert {:ok, _wiring} = PocketIdWiring.get_by_instance(app.id, actor: owner)
+
+    notification = %Ash.Notifier.Notification{
+      resource: PocketIdWiring,
+      action: %{name: :record},
+      data: %{instance_id: app.id}
+    }
+
+    Phoenix.PubSub.broadcast(FluxVale.PubSub, "instances:#{app.id}", notification)
+
+    html = render(view)
+    assert has_element?(view, "[data-testid=pocketid-sso-error]")
+    assert html =~ "didn&#39;t answer"
+    assert has_element?(view, "[data-testid=pocketid-sso-wired]")
   end
 end

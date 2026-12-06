@@ -38,7 +38,8 @@ defmodule FluxVale.Infrastructure.PocketIdWiring do
     domain: FluxVale.Infrastructure,
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
-    extensions: [AshJsonApi.Resource, AshPaperTrail.Resource]
+    extensions: [AshJsonApi.Resource, AshPaperTrail.Resource],
+    notifiers: [Ash.Notifier.PubSub]
 
   alias FluxVale.Infrastructure.Instance
 
@@ -129,6 +130,27 @@ defmodule FluxVale.Infrastructure.PocketIdWiring do
       domain: FluxVale.Identity,
       on_delete: :nilify
     )
+  end
+
+  pub_sub do
+    module(Phoenix.PubSub)
+    name(FluxVale.PubSub)
+
+    # #996: the wiring's writes ride the INSTANCE's own topic
+    # (`instances:<instance_id>`) — the BackupRun precedent (#222: the
+    # one the instance page already subscribes to). A wiring change from
+    # another tab or the API's connect/disconnect/rotate verbs must not
+    # leave an open page's SSO card stale until a reload.
+    #
+    # These three are ALL the write actions (`defaults([])` — no
+    # generic actions): `:record` (create), `:rotate_secret` (update),
+    # `:replace` (destroy). A re-wire destroys the old row and records
+    # the new, so both sides of a replacement publish here. The destroy
+    # is NAMED `:replace` — the show page's `action: %{name: :destroy}`
+    # clause (Instance's teardown exit) never matches it.
+    publish(:record, ["instances", :instance_id])
+    publish(:rotate_secret, ["instances", :instance_id])
+    publish(:replace, ["instances", :instance_id])
   end
 
   attributes do

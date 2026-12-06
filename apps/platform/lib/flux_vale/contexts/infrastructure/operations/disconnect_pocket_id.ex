@@ -178,8 +178,7 @@ defmodule FluxVale.Infrastructure.Operations.DisconnectPocketId do
 
         case write do
           {:ok, _env, notifications} ->
-            PocketIdWiring.replace(wiring, authorize?: false)
-            notifications
+            wiring_clear_notifications(wiring, notifications)
 
           # coveralls-ignore-start - the DB-outage class: the row
           # writes' failure modes are unstagedable under the sandbox
@@ -199,6 +198,25 @@ defmodule FluxVale.Infrastructure.Operations.DisconnectPocketId do
       # above is its only producer).
       {:error, _reason} = error ->
         error
+        # coveralls-ignore-stop
+    end
+  end
+
+  # The clear rides the env write's transaction: return_notifications? —
+  # inside this caller-owned transaction the destroy's PubSub
+  # notification is dropped (the sweep_zero_balance D4 stance); returned
+  # here so it fires after commit with the env write's own (#996: the
+  # open page must hear the clear).
+  defp wiring_clear_notifications(wiring, notifications) do
+    case PocketIdWiring.replace(wiring, authorize?: false, return_notifications?: true) do
+      {:ok, replace_notifications} ->
+        notifications ++ replace_notifications
+
+      # coveralls-ignore-start - the DB-outage class: the row writes'
+      # failure modes are unstagedable under the sandbox (#86); the
+      # rollback arm is its handler.
+      {:error, reason} ->
+        Repo.rollback(reason)
         # coveralls-ignore-stop
     end
   end
