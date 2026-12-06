@@ -453,7 +453,7 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
 
         with :ok <- guard.(locked),
              {:ok, _env, env_notifications} <- apply_env(locked, merged),
-             :ok <- replace_existing_wiring(app_instance.id),
+             {:ok, replace_notifications} <- replace_existing_wiring(app_instance.id),
              {:ok, wiring, wiring_notifications} <-
                PocketIdWiring.record(
                  %{
@@ -467,7 +467,7 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
                  authorize?: false,
                  return_notifications?: true
                ) do
-          {wiring, env_notifications ++ wiring_notifications}
+          {wiring, env_notifications ++ replace_notifications ++ wiring_notifications}
         else
           # coveralls-ignore-start - DB-outage class: both writes are
           # local Ash writes whose failure mode ExUnit cannot stage
@@ -516,11 +516,28 @@ defmodule FluxVale.Infrastructure.Operations.ConnectPocketId do
 
   # A re-wire replaces: the identity holds one active row, and the
   # new row must land after the old one is gone (the PocketID-side
-  # old-client cleanup is S5's best-effort, D6).
+  # old-client cleanup is S5's best-effort, D6). return_notifications? —
+  # inside this caller-owned transaction the destroy's PubSub
+  # notification is dropped (the sweep_zero_balance D4 stance, probed
+  # on #996s5); returned here so it fires after commit with the env
+  # and record writes' own — the open page must hear the replacement.
   defp replace_existing_wiring(app_instance_id) do
     case PocketIdWiring.get_by_instance(app_instance_id, authorize?: false) do
-      {:ok, existing} -> PocketIdWiring.replace(existing, authorize?: false)
-      {:error, _none} -> :ok
+      {:ok, existing} ->
+        case PocketIdWiring.replace(existing, authorize?: false, return_notifications?: true) do
+          {:ok, notifications} ->
+            {:ok, notifications}
+
+          # coveralls-ignore-start - DB-outage class: the destroy's
+          # failure mode ExUnit cannot stage (DBConnection reconnects
+          # by design); the rollback arm above is its handler.
+          {:error, reason} ->
+            {:error, reason}
+            # coveralls-ignore-stop
+        end
+
+      {:error, _none} ->
+        {:ok, []}
     end
   end
 
