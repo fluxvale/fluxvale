@@ -16,13 +16,17 @@ defmodule FluxValeWeb.AdminLive.OrgDetail do
   domains card rides the same component as a detail sub-table: its
   view state (sort, page, size) lives in session state, because two
   tables on one page cannot own the same URL params (the moderation
-  tags precedent). No writes anywhere on the surface.
+  tags precedent). No writes anywhere on the surface. The page hears
+  instance creates live (#996): the viewed org's collection topic is
+  subscribed at mount, and an org switch (a patch whose id names
+  another org) swaps the topic with the page.
   """
 
   use FluxValeWeb, :live_view
 
   alias FluxVale.Accounts.Organization
   alias FluxVale.Billing.Wallet
+  alias FluxVale.Events
   alias FluxVale.Infrastructure.AccessDomain
   alias FluxVale.Infrastructure.Instance
   alias FluxValeWeb.AdminComponents
@@ -51,6 +55,13 @@ defmodule FluxValeWeb.AdminLive.OrgDetail do
 
     with {:ok, org_id} <- cast_uuid(raw_id),
          {:ok, [org]} <- org_lookup(admin, org_id) do
+      # #996: the VIEWED org's collection topic goes up BEFORE the
+      # reads (the org home's landed shape) — an instance created in
+      # this org reaches the page without a reload. The org id is a
+      # path param, so a patch naming another org swaps the topic in
+      # handle_params (re_view) — this subscription is never doubled.
+      Phoenix.PubSub.subscribe(FluxVale.PubSub, Events.instance_org_topic(org.id))
+
       wallet = wallet_read(admin, org_id)
 
       # Live truth (the dashboard's posture, #74): every status-writing
@@ -72,23 +83,72 @@ defmodule FluxValeWeb.AdminLive.OrgDetail do
       # A malformed param (the cast) or a lookup that answers nothing:
       # one arm, one answer — back to the list with the flash.
       _missing ->
-        {:ok,
-         socket
-         |> put_flash(:error, gettext("That org does not exist."))
-         |> push_navigate(to: ~p"/admin/orgs")}
+        {:ok, missing_org(socket)}
     end
   end
 
   # The instances table's view state: sort, page, and size ride query
   # params (no search on this read), parsed with garbage-proof
-  # fallbacks.
+  # fallbacks. The org id is a path param, so a patch whose id names
+  # ANOTHER org is the org switch (the browser-back shape: both
+  # entries are this LiveView, so the client patches instead of
+  # remounting) — re_view re-resolves the org and swaps the collection
+  # topic; the same-org patch re-queries only.
   @impl Phoenix.LiveView
   def handle_params(params, _uri, socket) do
     state = AdminDataTable.parse_params(params, sortable: @sortable)
-
     assigned = assign(socket, table: state, columns: columns())
+    viewed = socket.assigns.org.id
 
-    {:noreply, refresh_instances(assigned)}
+    case cast_uuid(params["id"]) do
+      {:ok, ^viewed} ->
+        {:noreply, refresh_instances(assigned)}
+
+      cast ->
+        {:noreply, re_view(assigned, cast)}
+    end
+  end
+
+  # The org switch: the viewed org re-resolves and every card the
+  # mount owns re-reads (instances, wallet, domains). The collection
+  # topic swaps BEFORE the reads (the mount's shape): the old org's
+  # topic releases first — a stale org's creates can never land in
+  # the new page's stream — and the new org's topic is up before its
+  # instances query, so a create committing inside the read window is
+  # still delivered. The row topics ride the per-instance leaving loop
+  # in subscribe_to_new: the new page's shown set differs, every old
+  # id leaves, each unsubscribes. An unknown or malformed id takes
+  # mount's missing arm.
+  defp re_view(socket, {:ok, org_id}) do
+    admin = socket.assigns.current_user
+
+    case org_lookup(admin, org_id) do
+      {:ok, [org]} ->
+        Phoenix.PubSub.unsubscribe(
+          FluxVale.PubSub,
+          Events.instance_org_topic(socket.assigns.org.id)
+        )
+
+        Phoenix.PubSub.subscribe(FluxVale.PubSub, Events.instance_org_topic(org.id))
+
+        socket
+        |> assign(org: org, wallet: wallet_read(admin, org.id))
+        |> refresh_domains()
+        |> refresh_instances()
+
+      _missing ->
+        missing_org(socket)
+    end
+  end
+
+  defp re_view(socket, :error), do: missing_org(socket)
+
+  # mount's missing arm, shared with the switch path: one arm, one
+  # answer — back to the list with the flash.
+  defp missing_org(socket) do
+    socket
+    |> put_flash(:error, gettext("That org does not exist."))
+    |> push_navigate(to: ~p"/admin/orgs")
   end
 
   # -- events ---------------------------------------------------------------
@@ -215,6 +275,71 @@ defmodule FluxValeWeb.AdminLive.OrgDetail do
     |> stream_delete(:instances, %Instance{id: id})
     |> reindex(Map.delete(socket.assigns.instances_index, id))
     |> then(&{:noreply, &1})
+  end
+
+  # #996: a create in the VIEWED org — the org's collection topic is
+  # the only way this page hears it (no session holds the new row's
+  # per-instance topic). The org-id pin is the scope boundary: the
+  # blanket platform-admin bypass authorizes ANY org's row, so
+  # authorization alone routes nothing — a forged cross-org
+  # notification must land on the miss path, never on this org's page.
+  # On a hit the row joins the stream at the TOP (the list is
+  # newest-first), the strip re-indexes with it (the page's own
+  # reindex/2), and the per-instance subscription taken BEFORE the
+  # read keeps every later broadcast flowing for the row. Placed
+  # BEFORE the generic clause, which matches any notification with
+  # data.id and would swallow it.
+  def handle_info(
+        %Ash.Notifier.Notification{resource: Instance, action: %{name: :create}} =
+          notification,
+        socket
+      ) do
+    id = notification.data.id
+    org_id = socket.assigns.org.id
+
+    if MapSet.member?(socket.assigns.subscribed_ids, id) do
+      # The known-id arm: the row is already streamed (the mount
+      # race's overlap — a create that landed in both the query and
+      # the notification, or a trailing duplicate). An in-place
+      # re-stream, never a second subscribe (Phoenix.PubSub.subscribe/2
+      # is not idempotent) or a strip move.
+      case Instance.get_by_id(id, actor: socket.assigns.current_user) do
+        {:ok, %{organization_id: ^org_id} = instance} ->
+          instance = Ash.load!(instance, [app_version: :app], actor: socket.assigns.current_user)
+
+          {:noreply, stream_insert(socket, :instances, instance)}
+
+        _miss ->
+          {:noreply, socket}
+      end
+    else
+      # Subscribe BEFORE the authorized read — read-then-subscribe
+      # would silently miss any write that commits between them. A
+      # miss (foreign, forged, or already-destroyed id) unwinds the
+      # subscription again, leaving nothing behind.
+      Phoenix.PubSub.subscribe(FluxVale.PubSub, Events.instance_topic(id))
+
+      case Instance.get_by_id(id, actor: socket.assigns.current_user) do
+        {:ok, %{organization_id: ^org_id} = instance} ->
+          instance = Ash.load!(instance, [app_version: :app], actor: socket.assigns.current_user)
+
+          ids = MapSet.put(socket.assigns.subscribed_ids, id)
+
+          socket
+          |> assign(subscribed_ids: ids)
+          # The list is newest-first; a fresh row joins the TOP, and
+          # the strip counts the shown page — the index gains the row
+          # beside the insert (reindex recomputes the strip and the
+          # empty state together).
+          |> stream_insert(:instances, instance, at: 0)
+          |> reindex(Map.put(socket.assigns.instances_index, id, instance.status))
+          |> then(&{:noreply, &1})
+
+        _miss ->
+          Phoenix.PubSub.unsubscribe(FluxVale.PubSub, Events.instance_topic(id))
+          {:noreply, socket}
+      end
+    end
   end
 
   # A status write (the funnel, deploy, a resize): re-read the row on
