@@ -135,6 +135,34 @@ defmodule FluxVale.Compare.LintTest do
              )
     end
 
+    test "an indented fence marker does not hide a rendered heading", %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+      indented = "    ```\n"
+      insertion = indented <> "## Other PikaPods alternatives\n\nwords\n\n" <> indented
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+
+    test "a tilde-fenced block hides its heading-looking content", %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+      insertion = "~~~\n## Other PikaPods alternatives\n~~~\n\n"
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert :ok = Lint.check(dir)
+    end
+
     test "a fenced FAQ heading does not split the page", %{dir: dir} do
       source =
         break(
@@ -608,6 +636,45 @@ defmodule FluxVale.Compare.LintTest do
 
       assert {:error, [error]} = Lint.check(dir)
       assert error =~ "the link to https://ELEST.io/ must be on fluxvale.com or example.com"
+    end
+
+    test "a slashed-scheme link to a third product fails", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps. [Elestio](https:///elest.io/) manages tools."
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "the link to https:///elest.io/ must be on fluxvale.com or example.com"
+    end
+
+    test "a four-slash slashed-scheme link to a third product fails", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps. [Elestio](https:////elest.io/) manages tools."
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "the link to https:////elest.io/ must be on fluxvale.com or example.com"
+    end
+
+    test "a slashed-scheme link to the competitor passes", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps. [Their site](https:///www.example.com/) works."
+      )
+
+      assert :ok = Lint.check(dir)
     end
 
     test "an image of a third product fails the domain rule", %{dir: dir} do

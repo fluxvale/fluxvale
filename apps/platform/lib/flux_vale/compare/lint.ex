@@ -952,9 +952,14 @@ defmodule FluxVale.Compare.Lint do
     end
   end
 
+  # The fence shape the parser itself reads (CommonMark, the docs FAQ
+  # grammar's fence pattern): three or more backticks OR tildes,
+  # indented at most three spaces. A four-space-indented marker is
+  # indented-code content, not a fence — trimming any leading
+  # whitespace here would toggle the scanners' fence flag on rendered
+  # content and hide real headings from the line rules.
   defp fence_line?(line) do
-    trimmed = String.trim_leading(line)
-    String.starts_with?(trimmed, "```")
+    String.match?(line, ~r/^ {0,3}(`{3,}|~{3,})/)
   end
 
   defp h3_errors(body) do
@@ -1098,13 +1103,24 @@ defmodule FluxVale.Compare.Lint do
   end
 
   defp off_domain_errors(url, anchors, message) do
-    uri = URI.parse(url)
+    normalized = normalize_slashed_scheme(url)
+    uri = URI.parse(normalized)
 
     if outbound_host?(uri) and not host_allowed?(uri.host, anchors) do
       [message.(url, anchors)]
     else
       []
     end
+  end
+
+  # WHATWG parsing for special schemes skips extra slashes after the
+  # authority opener, so a browser resolves https:///elest.io/ to
+  # elest.io even though URI.parse hands back an empty host and the
+  # raw parse would skip the check. Collapsing the run to exactly two
+  # slashes before parsing puts the host where the check looks; a
+  # well-formed two-slash url is unchanged.
+  defp normalize_slashed_scheme(url) do
+    String.replace(url, ~r/^(https?):\/+/, "\\1://")
   end
 
   # A parsed host whose scheme is http(s) or absent: among schemeless
