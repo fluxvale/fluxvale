@@ -1067,6 +1067,56 @@ defmodule FluxVale.Compare.LintTest do
                "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
     end
 
+    test "a space sheltered by a zero-width space on a desynced alternatives heading fails the lint",
+         %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+
+      insertion =
+        "~~~ruby\n\n~~~\n\n## Other PikaPods alternatives \u200B\n\nElestio manages many tools.\n\n~~~\n\n"
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, errors} = Lint.check(dir)
+
+      assert Enum.any?(
+               errors,
+               &(&1 =~
+                   "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product")
+             )
+    end
+
+    test "a space sheltered by a byte-order mark fails via the mirror", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "## Other PikaPods alternatives \uFEFF\n\nwords\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+
+    test "a bold-wrapped alternatives heading with a sheltered trailing space fails via the mirror",
+         %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "## **Other PikaPods** alternatives \u200B\n\nwords\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"Other PikaPods  alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+
     test "a setext alternatives heading fails the lint", %{dir: dir} do
       broken(
         dir,

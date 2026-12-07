@@ -702,8 +702,19 @@ defmodule FluxVale.Compare.Lint do
   # heading from the ends-with check (#1029) — the reader still sees
   # the heading's words, so the check strips them first.
   defp alternatives_heading?(text) do
-    stripped = strip_format_chars(text)
+    stripped = stripped_heading_text(text)
     String.ends_with?(stripped, "alternatives")
+  end
+
+  # The strip runs before the trim, and both call sites share it: a
+  # space sheltered by a trailing format character is not whitespace
+  # to String.trim until the character is gone, and it would
+  # otherwise sit at the end of the text and defeat the check one
+  # space away from the fixed spelling.
+  defp stripped_heading_text(text) do
+    text
+    |> strip_format_chars()
+    |> String.trim()
   end
 
   defp strip_format_chars(text), do: String.replace(text, ~r/\p{Cf}+/u, "")
@@ -838,7 +849,7 @@ defmodule FluxVale.Compare.Lint do
   # already.
   defp alternatives_mirror_errors(headings) do
     for {_line, 2, text} <- headings,
-        stripped = strip_format_chars(String.trim(text)),
+        stripped = stripped_heading_text(text),
         alternatives_heading?(stripped) do
       "H2 heading \"#{stripped}\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
     end
