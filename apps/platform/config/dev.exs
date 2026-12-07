@@ -128,6 +128,11 @@ config :flux_vale, :docs_hot_reload, true
 # `mix content.sync`).
 config :flux_vale, :roadmap_hot_reload, true
 
+# Compare hot reload (ADR-0044 Am. 3): the same flag for the
+# comparison pages, same sync loop (edit docs/compare, run
+# `mix content.sync`).
+config :flux_vale, :compare_hot_reload, true
+
 # Turnstile (#967): Cloudflare's public testing keys — the visible
 # sitekey and the always-passes secret, zero secrets. Dev (and e2e)
 # call the real siteverify: the honest local path. Slice B wires the
