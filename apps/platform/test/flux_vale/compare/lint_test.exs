@@ -48,6 +48,14 @@ defmodule FluxVale.Compare.LintTest do
 
       assert :ok = Lint.check(dir)
     end
+
+    test "a right name carrying punctuation passes, both heading sides normalizing alike", %{
+      dir: dir
+    } do
+      write_page!(dir, "repo-cloud", "Repo-Cloud")
+
+      assert :ok = Lint.check(dir)
+    end
   end
 
   describe "check/1 — the FluxVale amount pin" do
@@ -969,6 +977,31 @@ defmodule FluxVale.Compare.LintTest do
       assert error =~ "unexpected H2 heading \"Surprise section\""
     end
 
+    test "an unexpected H2 in a fence-parity desync window fails the membership rule", %{
+      dir: dir
+    } do
+      base = page_source("pikapods", "PikaPods")
+
+      # The raw line scan reads the six-tilde fence, closes it at the
+      # shorter run, and re-opens — the heading between sits in a
+      # scanner fence. The parser closes only at the matching length,
+      # so the heading between renders and the membership rule, riding
+      # the parsed headings, fails it.
+      insertion =
+        "~~~~~~\n\n~~~\n\n~~~~~~\n\n## Surprise section\n\nElestio manages many tools.\n\n~~~~~~\n\n"
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~ "unexpected H2 heading \"Surprise section\""
+
+      refute error =~ "alternatives section"
+    end
+
     test "an alternatives H2 fails with its own message, not a generic unexpected H2", %{
       dir: dir
     } do
@@ -998,7 +1031,7 @@ defmodule FluxVale.Compare.LintTest do
       assert {:error, [error]} = Lint.check(dir)
 
       assert error =~
-               "H2 heading \"The  PikaPods  alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+               "H2 heading \"The PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
     end
 
     test "a bold-wrapped alternatives heading fails via the mirror", %{dir: dir} do
@@ -1012,7 +1045,7 @@ defmodule FluxVale.Compare.LintTest do
       assert {:error, [error]} = Lint.check(dir)
 
       assert error =~
-               "H2 heading \"Other PikaPods  alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
     end
 
     test "an invisible trailing character on a desynced alternatives heading fails the lint", %{
@@ -1067,6 +1100,40 @@ defmodule FluxVale.Compare.LintTest do
                "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
     end
 
+    test "an alternatives heading ending in a variation selector fails via the mirror", %{
+      dir: dir
+    } do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "## Other PikaPods alternatives\uFE0F\n\nwords\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+
+      refute error =~ "unexpected H2 heading"
+    end
+
+    test "an alternatives heading ending in a braille blank fails via the mirror", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "## Other PikaPods alternatives\u2800\n\nwords\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+
+      refute error =~ "unexpected H2 heading"
+    end
+
     test "a space sheltered by a zero-width space on a desynced alternatives heading fails the lint",
          %{dir: dir} do
       base = page_source("pikapods", "PikaPods")
@@ -1114,7 +1181,7 @@ defmodule FluxVale.Compare.LintTest do
       assert {:error, [error]} = Lint.check(dir)
 
       assert error =~
-               "H2 heading \"Other PikaPods  alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
     end
 
     test "a setext alternatives heading fails the lint", %{dir: dir} do
@@ -1188,9 +1255,10 @@ defmodule FluxVale.Compare.LintTest do
         "## Frequently asked questions\n\nGap section\n---"
       )
 
-      assert {:error, [error]} = Lint.check(dir)
+      assert {:error, [membership, guard]} = Lint.check(dir)
+      assert membership =~ "unexpected H2 heading \"Gap section\""
 
-      assert error =~
+      assert guard =~
                "heading at line 22 is not a \"### \" question — the FAQ carries ### questions only"
     end
 
@@ -1219,9 +1287,10 @@ defmodule FluxVale.Compare.LintTest do
         "> ## Quoted heading\n\n## Frequently asked questions"
       )
 
-      assert {:error, [error]} = Lint.check(dir)
+      assert {:error, [membership, guard]} = Lint.check(dir)
+      assert membership =~ "unexpected H2 heading \"Quoted heading\""
 
-      assert error =~
+      assert guard =~
                "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
     end
 
@@ -1236,7 +1305,7 @@ defmodule FluxVale.Compare.LintTest do
       assert {:error, [error]} = Lint.check(dir)
 
       assert error =~
-               "H2 heading \"#Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
     end
 
     test "a ##Text line with a setext underline fails the guard", %{dir: dir} do
@@ -1247,9 +1316,10 @@ defmodule FluxVale.Compare.LintTest do
         "##Text\n---\n\nElestio manages many tools.\n\n## Frequently asked questions"
       )
 
-      assert {:error, [error]} = Lint.check(dir)
+      assert {:error, [membership, guard]} = Lint.check(dir)
+      assert membership =~ "unexpected H2 heading \"##Text\""
 
-      assert error =~
+      assert guard =~
                "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
     end
 
@@ -1261,9 +1331,10 @@ defmodule FluxVale.Compare.LintTest do
         "####Text\n---\n\nElestio manages many tools.\n\n## Frequently asked questions"
       )
 
-      assert {:error, [error]} = Lint.check(dir)
+      assert {:error, [membership, guard]} = Lint.check(dir)
+      assert membership =~ "unexpected H2 heading \"####Text\""
 
-      assert error =~
+      assert guard =~
                "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
     end
 
