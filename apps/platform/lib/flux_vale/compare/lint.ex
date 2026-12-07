@@ -697,9 +697,16 @@ defmodule FluxVale.Compare.Lint do
       optional_h2_errors(h2s, right_name)
   end
 
+  # A trailing Unicode format character (category Cf: the zero-width
+  # space, the BOM, bidi controls) must not hide an alternatives
+  # heading from the ends-with check (#1029) — the reader still sees
+  # the heading's words, so the check strips them first.
   defp alternatives_heading?(text) do
-    String.ends_with?(text, "alternatives")
+    stripped = strip_format_chars(text)
+    String.ends_with?(stripped, "alternatives")
   end
+
+  defp strip_format_chars(text), do: String.replace(text, ~r/\p{Cf}+/u, "")
 
   # Headings ending in "alternatives" ride the parsed-document mirror
   # (alternatives_mirror_errors) — skipped here so one heading is one
@@ -831,9 +838,9 @@ defmodule FluxVale.Compare.Lint do
   # already.
   defp alternatives_mirror_errors(headings) do
     for {_line, 2, text} <- headings,
-        trimmed = String.trim(text),
-        alternatives_heading?(trimmed) do
-      "H2 heading \"#{trimmed}\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+        stripped = strip_format_chars(String.trim(text)),
+        alternatives_heading?(stripped) do
+      "H2 heading \"#{stripped}\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
     end
   end
 
