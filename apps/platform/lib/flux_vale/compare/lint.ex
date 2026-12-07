@@ -956,13 +956,16 @@ defmodule FluxVale.Compare.Lint do
   # more backticks whose info string carries no backtick (CommonMark
   # never opens a backtick fence whose info string contains one, so a
   # triple-backtick wrapper with a backticked info string renders as
-  # text and the heading after it is real), or a bare three-or-more
-  # tilde line; either indented at most three spaces, since a deeper
-  # indent is indented-code content, not a fence. Trimming any leading
-  # whitespace here would toggle the scanners' fence flag on rendered
-  # content and hide real headings from the line rules.
+  # text and the heading after it is real), or three or more tildes
+  # with any info string (the spec lets tilde info strings carry
+  # backticks and tildes); either indented at most three spaces, since
+  # a deeper indent is indented-code content, not a fence. A tighter
+  # tilde arm loses both ways: an opener the scanner cannot see (a
+  # tilde-info fence, which the parser still renders as code) toggles
+  # nothing, and a bare closer later in the page then hides every live
+  # heading after it from the line rules.
   defp fence_line?(line) do
-    String.match?(line, ~r/^ {0,3}(`{3,}[^`]*|~{3,})$/)
+    String.match?(line, ~r/^ {0,3}(`{3,}[^`]*|~{3,}.*)$/)
   end
 
   defp h3_errors(body) do
@@ -1121,9 +1124,11 @@ defmodule FluxVale.Compare.Lint do
   # elest.io even though URI.parse hands back an empty host and the
   # raw parse would skip the check. Collapsing the run to exactly two
   # slashes before parsing puts the host where the check looks; a
-  # well-formed two-slash url is unchanged.
+  # well-formed two-slash url is unchanged. Case-insensitive because
+  # URI.parse downcases the scheme - an uppercase scheme must
+  # normalize exactly like its lowercase spelling.
   defp normalize_slashed_scheme(url) do
-    String.replace(url, ~r/^(https?):\/+/, "\\1://")
+    String.replace(url, ~r/^(https?):\/+/i, "\\1://")
   end
 
   # A parsed host whose scheme is http(s) or absent: among schemeless

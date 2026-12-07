@@ -191,6 +191,38 @@ defmodule FluxVale.Compare.LintTest do
       assert :ok = Lint.check(dir)
     end
 
+    test "a tilde-info opener does not blind the scanner mid-document", %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+
+      insertion =
+        "~~~ruby\n\n~~~\n\n## Other PikaPods alternatives\n\nElestio manages many tools.\n\n~~~\n\n"
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, errors} = Lint.check(dir)
+
+      assert Enum.any?(
+               errors,
+               &(&1 =~
+                   "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product")
+             )
+    end
+
+    test "a tilde fence with an info string hides its content", %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+      insertion = "~~~ruby\n## Other PikaPods alternatives\n~~~\n\n"
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert :ok = Lint.check(dir)
+    end
+
     test "a fenced FAQ heading does not split the page", %{dir: dir} do
       source =
         break(
@@ -700,6 +732,31 @@ defmodule FluxVale.Compare.LintTest do
         "pikapods",
         "Both run a curated catalog of open-source apps.",
         "Both run a curated catalog of open-source apps. [Their site](https:///www.example.com/) works."
+      )
+
+      assert :ok = Lint.check(dir)
+    end
+
+    test "an uppercase slashed-scheme link to a third product fails", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps. [Elestio](HTTPS:///elest.io/) manages tools."
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "the link to HTTPS:///elest.io/ must be on fluxvale.com or example.com"
+    end
+
+    test "an uppercase slashed-scheme link to the competitor passes", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps. [Their site](HTTPS:///www.example.com/) works."
       )
 
       assert :ok = Lint.check(dir)
