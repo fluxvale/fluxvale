@@ -18,11 +18,12 @@ defmodule FluxVale.Compare.Lint do
     disagree), no markdown table in the body (the feature table is
     frontmatter data), the first question worded for the alternatives
     intent, and the one-competitor rejections (#1024): an H2 ending in
-    "alternatives" fails (read on the parsed document, so no fence
-    spelling can hide it), every heading the page renders is a plain
-    ATX `## ` section or a `### ` question (setext, wrong-level and
-    quoted spellings fail), and every outbound link and `sources` url
-    must sit on FluxVale's domain or the competitor's, subdomains
+    "alternatives" fails and every unexpected H2 fails, both read on
+    the parsed document's headings through one normalized text (no
+    fence spelling hides either), every heading the page renders is a
+    plain ATX `## ` section or a `### ` question (setext, wrong-level
+    and quoted spellings fail), and every outbound link and `sources`
+    url must sit on FluxVale's domain or the competitor's, subdomains
     included.
   - **Copy**: no em dashes and no semicolons in page copy — every
     frontmatter string, and body prose (code spans excluded — the rule
@@ -663,10 +664,13 @@ defmodule FluxVale.Compare.Lint do
   defp body_errors(attrs, body) do
     {_prose, faq_markdown} = faq_split(body)
     h2s = h2_headings(body)
+    document = Markdown.document(body)
+    headings = heading_nodes(document.nodes)
     right_name = right_name(attrs)
 
-    h2_errors(h2s, right_name) ++
-      heading_guard_errors(body) ++
+    membership_errors(headings, right_name) ++
+      h2_errors(h2s, right_name) ++
+      heading_guard_errors(headings, body) ++
       h3_errors(body) ++
       faq_errors(faq_markdown, right_name) ++
       table_errors(body) ++
@@ -690,42 +694,45 @@ defmodule FluxVale.Compare.Lint do
 
   defp h2_errors(h2s, right_name) do
     required = required_h2s(right_name)
-    allowed = required ++ optional_h2s(right_name)
 
-    membership_errors(h2s, allowed) ++
-      required_h2_errors(h2s, required) ++
+    required_h2_errors(h2s, required) ++
       optional_h2_errors(h2s, right_name)
   end
 
-  # A trailing Unicode format character (category Cf: the zero-width
-  # space, the BOM, bidi controls) must not hide an alternatives
-  # heading from the ends-with check (#1029) — the reader still sees
-  # the heading's words, so the check strips them first.
+  # A trailing invisible character — a variation selector, a braille
+  # blank, a Unicode format character — must not hide an alternatives
+  # heading from the ends-with check (#1029): the reader still sees
+  # the heading's words, so the check reads the normalized text.
   defp alternatives_heading?(text) do
-    stripped = stripped_heading_text(text)
-    String.ends_with?(stripped, "alternatives")
+    normalized = normalized_heading_text(text)
+    String.ends_with?(normalized, "alternatives")
   end
 
-  # The strip runs before the trim, and both call sites share it: a
-  # space sheltered by a trailing format character is not whitespace
-  # to String.trim until the character is gone, and it would
-  # otherwise sit at the end of the text and defeat the check one
-  # space away from the fixed spelling.
-  defp stripped_heading_text(text) do
-    text
-    |> strip_format_chars()
-    |> String.trim()
+  # A heading's normalized text is its letters, digits and spaces,
+  # every other codepoint dropped, space runs collapsed to one space,
+  # trimmed at both ends. Both heading checks — the alternatives
+  # ends-with and the allowed-section membership — judge this text, so
+  # a heading is judged once, by what a reader sees.
+  defp normalized_heading_text(text) do
+    kept = String.replace(text, ~r/[^\p{L}\p{Nd} ]+/u, "")
+    collapsed = String.replace(kept, ~r/ +/, " ")
+    String.trim(collapsed)
   end
 
-  defp strip_format_chars(text), do: String.replace(text, ~r/\p{Cf}+/u, "")
+  # The allowed-section list rides the parsed headings (#1032): a
+  # level-2 heading a fence-parity desync hides from the raw line scan
+  # still renders, and fails here on its normalized text. Headings
+  # ending in "alternatives" ride the mirror
+  # (alternatives_mirror_errors) — skipped so one heading is one error.
+  defp membership_errors(headings, right_name) do
+    required = required_h2s(right_name)
+    allowed = required ++ optional_h2s(right_name)
+    normalized_allowed = Enum.map(allowed, &normalized_heading_text/1)
 
-  # Headings ending in "alternatives" ride the parsed-document mirror
-  # (alternatives_mirror_errors) — skipped here so one heading is one
-  # error.
-  defp membership_errors(h2s, allowed) do
-    for {text, _index} <- h2s,
-        text not in allowed,
-        not alternatives_heading?(text) do
+    for {_line, 2, text} <- headings,
+        normalized = normalized_heading_text(text),
+        normalized not in normalized_allowed,
+        not alternatives_heading?(normalized) do
       "unexpected H2 heading \"#{text}\""
     end
   end
@@ -750,20 +757,42 @@ defmodule FluxVale.Compare.Lint do
   end
 
   defp optional_h2_errors(h2s, right_name) do
-    fit = indexes_of(h2s, "Which one fits")
-    faq = indexes_of(h2s, @faq_heading)
+    fit = indexes_of_normalized(h2s, "Which one fits")
+    faq = indexes_of_normalized(h2s, @faq_heading)
+
+    anchor_errors =
+      anchor_duplication_errors(fit, "Which one fits") ++
+        anchor_duplication_errors(faq, @faq_heading)
 
     optionals = optional_h2s(right_name)
 
-    Enum.flat_map(optionals, fn text ->
-      indexes = indexes_of(h2s, text)
-      optional_position_errors(text, indexes, fit, faq)
-    end)
+    anchor_errors ++
+      Enum.flat_map(optionals, fn text ->
+        indexes = indexes_of_normalized(h2s, text)
+        optional_position_errors(text, indexes, fit, faq)
+      end)
+  end
+
+  # Under normalized matching, a stray-character variant of an anchor
+  # is a second match the exact required scan does not see (it counts
+  # the anchor once and stays quiet), so a multi-match anchor must
+  # fail the page HERE: the quiet clause below would otherwise read it
+  # as a duplicated anchor the required rule already failed and go
+  # silent, disarming the position check. The exact-duplicate shape
+  # earns both this error and the required rule's own, which is
+  # cosmetic.
+  defp anchor_duplication_errors(indexes, text) do
+    if length(indexes) > 1 do
+      ["H2 heading \"#{text}\" appears more than once"]
+    else
+      []
+    end
   end
 
   # An optional section is legal only between "Which one fits" and the
-  # FAQ heading. With an anchor missing or duplicated, the required-H2
-  # rules already fail the page, so this stays quiet.
+  # FAQ heading. With an anchor missing, exactly duplicated, or
+  # normalized-duplicated, the required rules or the anchor's own
+  # duplication error already fail the page, so this stays quiet.
   defp optional_position_errors(_text, [], _fit, _faq), do: []
 
   defp optional_position_errors(text, indexes, [fit], [faq]) do
@@ -782,6 +811,23 @@ defmodule FluxVale.Compare.Lint do
 
   defp indexes_of(h2s, text) do
     for {heading, index} <- h2s, heading == text, do: index
+  end
+
+  # The optional headings and the two anchors all match the raw scan on
+  # their normalized text, consistently with the membership rule: a
+  # heading carrying a stray character is accepted there, and the
+  # position check must find it too — an exact-match scan would skip
+  # it and an out-of-slot optional would pass. A single stray
+  # character on an anchor still fails the page through the required
+  # rules (its exact scan reports the heading missing), and a stray
+  # DUPLICATE fails it through the anchor's own duplication error
+  # above — both doors closed, whichever spelling the anchor carries.
+  defp indexes_of_normalized(h2s, text) do
+    normalized = normalized_heading_text(text)
+
+    for {heading, index} <- h2s,
+        normalized_heading_text(heading) == normalized,
+        do: index
   end
 
   defp h2_headings(body) do
@@ -822,13 +868,12 @@ defmodule FluxVale.Compare.Lint do
   # spelling ("> ## x" parses to a Heading whose raw line carries no
   # #) — renders a real heading while staying invisible to them, and
   # an alternatives section could ride the escape back onto the page.
-  # The guard walks the parsed document's Heading nodes and checks
+  # The guard walks the parsed document's Heading nodes (walked once
+  # in body_errors/2, shared with the membership rule) and checks
   # level against the raw source line. A heading-looking line inside a
   # fenced block is a CodeBlock node, not a Heading, and a thematic
   # break (---) is a ThematicBreak, so neither reaches here.
-  defp heading_guard_errors(body) do
-    document = Markdown.document(body)
-    headings = heading_nodes(document.nodes)
+  defp heading_guard_errors(headings, body) do
     lines = String.split(body, "\n")
     faq_index = faq_heading_index(lines)
 
@@ -849,9 +894,9 @@ defmodule FluxVale.Compare.Lint do
   # already.
   defp alternatives_mirror_errors(headings) do
     for {_line, 2, text} <- headings,
-        stripped = stripped_heading_text(text),
-        alternatives_heading?(stripped) do
-      "H2 heading \"#{stripped}\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+        normalized = normalized_heading_text(text),
+        alternatives_heading?(normalized) do
+      "H2 heading \"#{normalized}\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
     end
   end
 
@@ -866,8 +911,10 @@ defmodule FluxVale.Compare.Lint do
   end
 
   # The mirror owns level-2 alternatives headings whatever their
-  # spelling - the guard stays out so one heading is one error.
-  defp mirror_owned?(2, text), do: alternatives_heading?(String.trim(text))
+  # spelling - the guard stays out so one heading is one error. The
+  # question is the normalized ends-with check, the same one the
+  # membership rule skips on.
+  defp mirror_owned?(2, text), do: alternatives_heading?(text)
   defp mirror_owned?(_level, _text), do: false
 
   # sourcepos lines are 1-based into the body, and the FAQ heading's
