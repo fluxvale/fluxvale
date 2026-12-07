@@ -1427,6 +1427,31 @@ defmodule FluxVale.Compare.LintTest do
              )
     end
 
+    test "a stray-character duplicate of an anchor fails the page", %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+
+      # The real anchor, a punctuated duplicate beside it, and an
+      # optional before them both: the exact required scan sees one
+      # anchor and stays quiet, so only the normalized lookup can
+      # catch the duplicate - and it must fail the page rather than
+      # disarm the position check.
+      source =
+        break(
+          base,
+          "## Which one fits",
+          "## Moving from PikaPods\n\nVolumes copy out.\n\n## Which one fits!\n\nMore words.\n\n## Which one fits"
+        )
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, errors} = Lint.check(dir)
+
+      assert Enum.any?(
+               errors,
+               &(&1 =~ "H2 heading \"Which one fits\" appears more than once")
+             )
+    end
+
     test "an optional H2 after the FAQ fails the same slot rule", %{dir: dir} do
       source =
         break(

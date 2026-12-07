@@ -760,17 +760,39 @@ defmodule FluxVale.Compare.Lint do
     fit = indexes_of_normalized(h2s, "Which one fits")
     faq = indexes_of_normalized(h2s, @faq_heading)
 
+    anchor_errors =
+      anchor_duplication_errors(fit, "Which one fits") ++
+        anchor_duplication_errors(faq, @faq_heading)
+
     optionals = optional_h2s(right_name)
 
-    Enum.flat_map(optionals, fn text ->
-      indexes = indexes_of_normalized(h2s, text)
-      optional_position_errors(text, indexes, fit, faq)
-    end)
+    anchor_errors ++
+      Enum.flat_map(optionals, fn text ->
+        indexes = indexes_of_normalized(h2s, text)
+        optional_position_errors(text, indexes, fit, faq)
+      end)
+  end
+
+  # Under normalized matching, a stray-character variant of an anchor
+  # is a second match the exact required scan does not see (it counts
+  # the anchor once and stays quiet), so a multi-match anchor must
+  # fail the page HERE: the quiet clause below would otherwise read it
+  # as a duplicated anchor the required rule already failed and go
+  # silent, disarming the position check. The exact-duplicate shape
+  # earns both this error and the required rule's own, which is
+  # cosmetic.
+  defp anchor_duplication_errors(indexes, text) do
+    if length(indexes) > 1 do
+      ["H2 heading \"#{text}\" appears more than once"]
+    else
+      []
+    end
   end
 
   # An optional section is legal only between "Which one fits" and the
-  # FAQ heading. With an anchor missing or duplicated, the required-H2
-  # rules already fail the page, so this stays quiet.
+  # FAQ heading. With an anchor missing, exactly duplicated, or
+  # normalized-duplicated, the required rules or the anchor's own
+  # duplication error already fail the page, so this stays quiet.
   defp optional_position_errors(_text, [], _fit, _faq), do: []
 
   defp optional_position_errors(text, indexes, [fit], [faq]) do
@@ -795,10 +817,11 @@ defmodule FluxVale.Compare.Lint do
   # their normalized text, consistently with the membership rule: a
   # heading carrying a stray character is accepted there, and the
   # position check must find it too — an exact-match scan would skip
-  # it and an out-of-slot optional would pass. A stray character on an
-  # anchor still fails the page through the required rules (its exact
-  # scan reports the heading missing), so the normalized anchor match
-  # changes which errors name the problem, not whether the page fails.
+  # it and an out-of-slot optional would pass. A single stray
+  # character on an anchor still fails the page through the required
+  # rules (its exact scan reports the heading missing), and a stray
+  # DUPLICATE fails it through the anchor's own duplication error
+  # above — both doors closed, whichever spelling the anchor carries.
   defp indexes_of_normalized(h2s, text) do
     normalized = normalized_heading_text(text)
 
