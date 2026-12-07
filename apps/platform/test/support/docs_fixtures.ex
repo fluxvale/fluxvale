@@ -25,6 +25,13 @@ defmodule TestSupport.DocsFixtures do
         "docs-#{tag}-#{System.system_time(:millisecond)}-#{System.unique_integer([:positive])}"
       ])
 
+    # The milliseconds narrow the collision without closing it, so the
+    # directory is removed before creation: stale content (a broken
+    # page, an extra page) would fail the setup's own load! before the
+    # test body runs, or pass it with pages the test never wrote. The
+    # name is ours under the gitignored tmp/, so clearing it first
+    # keeps every run's start state clean.
+    File.rm_rf!(dir)
     File.mkdir_p!(dir)
     dir
   end
