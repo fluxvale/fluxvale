@@ -219,4 +219,35 @@ defmodule FluxVale.Pricing.SizeTest do
       assert Pricing.from_price_cents() == nil
     end
   end
+
+  # #1027: the pricing page's AggregateOffer — the ladder read once:
+  # floor, ceiling, class count.
+  describe "offer_ladder/0" do
+    test "the floor, the ceiling and the class count" do
+      PricingFixtures.size!(monthly_cents: 701)
+      PricingFixtures.size!(monthly_cents: 233)
+
+      assert Pricing.offer_ladder() == %{
+               floor_cents: 233,
+               ceiling_cents: 701,
+               class_count: 2
+             }
+    end
+
+    # One rung is its own floor and ceiling — highPrice equals
+    # lowPrice and offerCount is 1, still a legal offer.
+    test "one class is its own floor and ceiling" do
+      PricingFixtures.size!(monthly_cents: 233)
+
+      assert Pricing.offer_ladder() == %{
+               floor_cents: 233,
+               ceiling_cents: 233,
+               class_count: 1
+             }
+    end
+
+    test "nil on an unseeded table — the page ships no JSON-LD" do
+      assert Pricing.offer_ladder() == nil
+    end
+  end
 end
