@@ -987,6 +987,34 @@ defmodule FluxVale.Compare.LintTest do
       refute error =~ "unexpected H2 heading"
     end
 
+    test "an alternatives heading with an inline code span fails via the mirror", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "## The `PikaPods` alternatives\n\nwords\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"The  PikaPods  alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+
+    test "a bold-wrapped alternatives heading fails via the mirror", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "## **Other PikaPods** alternatives\n\nwords\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"Other PikaPods  alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+
     test "a setext alternatives heading fails the lint", %{dir: dir} do
       broken(
         dir,
