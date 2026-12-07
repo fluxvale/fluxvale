@@ -12,11 +12,18 @@ defmodule FluxVale.Compare.Lint do
     exactly two internal further-reading entries. Unknown fields
     rejected — the blog and docs rule.
   - **Body**: the required H2 sections in order, the optional H2s only
-    in their slot, `###` only under the FAQ, 3 to 6 FAQ questions in
-    the docs FAQ grammar (via `FluxVale.Docs.Faq`, so the text reducer
-    and the lint cannot disagree), no markdown table in the body (the
-    feature table is frontmatter data), and the first question worded
-    for the alternatives intent.
+    between "Which one fits" and the FAQ heading, `###` only under the
+    FAQ, 3 to 6 FAQ questions in the docs FAQ grammar (via
+    `FluxVale.Docs.Faq`, so the text reducer and the lint cannot
+    disagree), no markdown table in the body (the feature table is
+    frontmatter data), the first question worded for the alternatives
+    intent, and the one-competitor rejections (#1024): an H2 ending in
+    "alternatives" fails (read on the parsed document, so no fence
+    spelling can hide it), every heading the page renders is a plain
+    ATX `## ` section or a `### ` question (setext, wrong-level and
+    quoted spellings fail), and every outbound link and `sources` url
+    must sit on FluxVale's domain or the competitor's, subdomains
+    included.
   - **Copy**: no em dashes and no semicolons in page copy — every
     frontmatter string, and body prose (code spans excluded — the rule
     is grep-able on the words a reader sees).
@@ -454,7 +461,9 @@ defmodule FluxVale.Compare.Lint do
   defp sources_errors(attrs) do
     case attrs["sources"] do
       sources when is_list(sources) ->
-        empty_sources_errors(sources) ++ Enum.flat_map(sources, &source_errors/1)
+        empty_sources_errors(sources) ++
+          Enum.flat_map(sources, &source_errors/1) ++
+          source_domain_errors(sources, attrs)
 
       _other ->
         ["\"sources\" must be a non-empty list of label and url entries"]
@@ -657,10 +666,12 @@ defmodule FluxVale.Compare.Lint do
     right_name = right_name(attrs)
 
     h2_errors(h2s, right_name) ++
+      heading_guard_errors(body) ++
       h3_errors(body) ++
       faq_errors(faq_markdown, right_name) ++
       table_errors(body) ++
-      body_copy_errors(body)
+      body_copy_errors(body) ++
+      link_domain_errors(attrs, body)
   end
 
   defp required_h2s(right_name) do
@@ -669,7 +680,6 @@ defmodule FluxVale.Compare.Lint do
       "Where FluxVale differs",
       "Where #{right_name} goes further",
       "Which one fits",
-      "Other #{right_name} alternatives",
       @faq_heading
     ]
   end
@@ -687,8 +697,17 @@ defmodule FluxVale.Compare.Lint do
       optional_h2_errors(h2s, right_name)
   end
 
+  defp alternatives_heading?(text) do
+    String.ends_with?(text, "alternatives")
+  end
+
+  # Headings ending in "alternatives" ride the parsed-document mirror
+  # (alternatives_mirror_errors) — skipped here so one heading is one
+  # error.
   defp membership_errors(h2s, allowed) do
-    for {text, _index} <- h2s, text not in allowed do
+    for {text, _index} <- h2s,
+        text not in allowed,
+        not alternatives_heading?(text) do
       "unexpected H2 heading \"#{text}\""
     end
   end
@@ -714,34 +733,34 @@ defmodule FluxVale.Compare.Lint do
 
   defp optional_h2_errors(h2s, right_name) do
     fit = indexes_of(h2s, "Which one fits")
-    other = indexes_of(h2s, "Other #{right_name} alternatives")
+    faq = indexes_of(h2s, @faq_heading)
 
     optionals = optional_h2s(right_name)
 
     Enum.flat_map(optionals, fn text ->
       indexes = indexes_of(h2s, text)
-      optional_position_errors(text, indexes, fit, other)
+      optional_position_errors(text, indexes, fit, faq)
     end)
   end
 
   # An optional section is legal only between "Which one fits" and the
-  # alternatives section. With an anchor missing or duplicated, the
-  # required-H2 rules already fail the page, so this stays quiet.
-  defp optional_position_errors(_text, [], _fit, _other), do: []
+  # FAQ heading. With an anchor missing or duplicated, the required-H2
+  # rules already fail the page, so this stays quiet.
+  defp optional_position_errors(_text, [], _fit, _faq), do: []
 
-  defp optional_position_errors(text, indexes, [fit], [other]) do
-    outside = Enum.any?(indexes, fn index -> index < fit or index > other end)
+  defp optional_position_errors(text, indexes, [fit], [faq]) do
+    outside = Enum.any?(indexes, fn index -> index < fit or index > faq end)
 
     if outside do
       [
-        "optional H2 heading \"#{text}\" is only allowed between \"Which one fits\" and the alternatives section"
+        "optional H2 heading \"#{text}\" is only allowed between \"Which one fits\" and \"#{@faq_heading}\""
       ]
     else
       []
     end
   end
 
-  defp optional_position_errors(_text, _indexes, _fit, _other), do: []
+  defp optional_position_errors(_text, _indexes, _fit, _faq), do: []
 
   defp indexes_of(h2s, text) do
     for {heading, index} <- h2s, heading == text, do: index
@@ -776,6 +795,197 @@ defmodule FluxVale.Compare.Lint do
     |> String.trim_leading()
     |> String.trim_leading("## ")
     |> String.trim()
+  end
+
+  # The heading guard: every heading the page renders is a plain ATX
+  # "## " section or a "### " question. The ATX line rules read "## "
+  # and "### " lines only, so a heading written any other way — setext
+  # (text underlined with = or -), an ATX h1 or h4-h6, or a quoted
+  # spelling ("> ## x" parses to a Heading whose raw line carries no
+  # #) — renders a real heading while staying invisible to them, and
+  # an alternatives section could ride the escape back onto the page.
+  # The guard walks the parsed document's Heading nodes and checks
+  # level against the raw source line. A heading-looking line inside a
+  # fenced block is a CodeBlock node, not a Heading, and a thematic
+  # break (---) is a ThematicBreak, so neither reaches here.
+  defp heading_guard_errors(body) do
+    document = Markdown.document(body)
+    headings = heading_nodes(document.nodes)
+    lines = String.split(body, "\n")
+    faq_index = faq_heading_index(lines)
+
+    alternatives_mirror_errors(headings) ++
+      spelling_guard_errors(headings, lines, faq_index)
+  end
+
+  # The alternatives rejection rides the parsed document - the render
+  # truth. The raw-line rules read "## " spellings only, and every
+  # fence spelling that desyncs the scanner from the parser (indented
+  # markers, info strings, marker runs inside longer or foreign
+  # fences) hides a rendered alternatives heading from them. A
+  # level-2 Heading node whose text ends in "alternatives" is the
+  # promotion itself, whatever it is spelled as, and fails anywhere on
+  # the page - the FAQ half included, the .md arm serves the whole
+  # body verbatim. Level 1, 3 and deeper keep their owners (the
+  # guard's spelling and level rules, h3_errors) - they fail the page
+  # already.
+  defp alternatives_mirror_errors(headings) do
+    for {_line, 2, text} <- headings,
+        trimmed = String.trim(text),
+        alternatives_heading?(trimmed) do
+      "H2 heading \"#{trimmed}\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+  end
+
+  defp spelling_guard_errors(headings, lines, faq_index) do
+    Enum.flat_map(headings, fn {line, level, text} ->
+      if mirror_owned?(level, text) do
+        []
+      else
+        heading_guard_error(line, level, lines, faq_index)
+      end
+    end)
+  end
+
+  # The mirror owns level-2 alternatives headings whatever their
+  # spelling - the guard stays out so one heading is one error.
+  defp mirror_owned?(2, text), do: alternatives_heading?(String.trim(text))
+  defp mirror_owned?(_level, _text), do: false
+
+  # sourcepos lines are 1-based into the body, and the FAQ heading's
+  # 0-based index doubles as its own 1-based line number, so the prose
+  # half is the lines at or before it (the whole body when the FAQ
+  # heading is absent), the FAQ heading's own line is the boundary,
+  # and the FAQ half is everything after it — where gap content
+  # renders nowhere in the HTML but still rides the verbatim .md
+  # alternate.
+  defp heading_guard_error(line, level, lines, faq_index) do
+    cond do
+      is_nil(faq_index) or line <= faq_index ->
+        prose_heading_error(line, level, Enum.at(lines, line - 1))
+
+      line == faq_index + 1 ->
+        # The FAQ heading itself — the line faq_heading_index matched
+        # as an ATX "## " line, owned by the required-H2 rules.
+        []
+
+      true ->
+        faq_heading_error(line, level, Enum.at(lines, line - 1))
+    end
+  end
+
+  # A prose-half heading must be spelled exactly the way the line
+  # rules read it: a trimmed "## " line paired with level 2, or a
+  # trimmed "### " line paired with level 3 (a "## " line always
+  # parses level 2 and a "### " line always level 3, so prefix and
+  # level pair exactly). A hash run with no space is not an ATX
+  # spelling: "#Other x" followed by a setext --- underline parses to
+  # a level-2 Heading whose source line opens with #, invisible to
+  # every line rule, so an opening # alone passes nothing here. List
+  # items and blockquotes keep failing: their trimmed lines open with
+  # - or >. The h2 rules own level 2 and h3_errors owns level 3 — an
+  # ATX h3 in prose keeps its single h3_errors error, so the guard
+  # passes it. Everything else fails here.
+  defp prose_heading_error(line, level, source_line) do
+    trimmed = String.trim_leading(source_line)
+
+    if (String.starts_with?(trimmed, "## ") and level == 2) or
+         (String.starts_with?(trimmed, "### ") and level == 3) do
+      []
+    else
+      [
+        "heading at line #{line} is not a plain \"## \" ATX heading — comparison pages carry ## sections"
+      ]
+    end
+  end
+
+  # A FAQ-half heading must be spelled exactly as a question line: a
+  # trimmed "### " line paired with level 3. A setext or wrong-level
+  # heading between questions parses to no FAQ item and renders
+  # nowhere in the HTML, but the body is served verbatim on the .md
+  # alternate. A heading inside an open answer keeps the answer
+  # grammar's error alongside this one.
+  defp faq_heading_error(line, level, source_line) do
+    trimmed = String.trim_leading(source_line)
+
+    if String.starts_with?(trimmed, "### ") and level == 3 do
+      []
+    else
+      ["heading at line #{line} is not a \"### \" question — the FAQ carries ### questions only"]
+    end
+  end
+
+  # Every Heading node's level, 1-based source line and rendered
+  # text, one walk over the document tree — the same walk shape
+  # has_table?/1 uses. The walk descends through containers (a quoted
+  # heading is a Heading inside a BlockQuote); headings never nest, so
+  # their inline content is not walked for headings.
+  defp heading_nodes(nodes) when is_list(nodes) do
+    Enum.flat_map(nodes, fn
+      %MDEx.Heading{level: level, nodes: inline, sourcepos: %MDEx.Sourcepos{start: {line, _col}}} ->
+        [{line, level, inline_text(inline)}]
+
+      %{nodes: nested} ->
+        heading_nodes(nested)
+
+      _other ->
+        []
+    end)
+  end
+
+  # coveralls-ignore-start
+  # Same leaf-arm stance as has_table?/1: document.nodes is always a
+  # list and the walk only recurses into %{nodes: nested}; a non-list
+  # reaches this arm only if a future mdex node ships with :nodes nil,
+  # where the walk must stop quietly instead of crashing the lint.
+  defp heading_nodes(_other), do: []
+  # coveralls-ignore-stop
+
+  # The rendered text of a heading's inline nodes, the same flatten
+  # FluxVale.Docs.Faq's inline_text does for question headings: Text
+  # and Code literals joined, container nodes recursed, breaks and
+  # non-text inline nodes to nothing, so the FAQ reducer and this
+  # guard cannot disagree about a heading's words.
+  defp inline_text(nodes) do
+    Enum.map_join(nodes, " ", fn
+      %MDEx.Text{literal: literal} ->
+        literal
+
+      %MDEx.Code{literal: literal} ->
+        literal
+
+      # coveralls-ignore-start
+      # ATX and setext headings are single-line blocks, so no break or
+      # inline-markup node reaches this walk (comrak renders no text
+      # for inline HTML and images in a heading). The arms exist so a
+      # future mdex inline node degrades to empty text instead of
+      # crashing the lint - the FAQ reducer's leaf-arm stance.
+      %MDEx.SoftBreak{} ->
+        " "
+
+      %MDEx.LineBreak{} ->
+        " "
+
+      %MDEx.HtmlInline{} ->
+        ""
+
+      %MDEx.Image{} ->
+        ""
+
+      # coveralls-ignore-stop
+
+      %{nodes: nested} ->
+        inline_text(nested)
+
+      # coveralls-ignore-start
+      # The leaf arm: every inline node the enabled grammar produces
+      # inside a heading is enumerated above or carries :nodes, so
+      # nothing reaches it. It exists so a future mdex node type
+      # degrades to empty text instead of crashing the lint.
+      _leaf ->
+        ""
+        # coveralls-ignore-stop
+    end)
   end
 
   defp faq_heading_line?(line) do
@@ -813,9 +1023,20 @@ defmodule FluxVale.Compare.Lint do
     end
   end
 
+  # The fence shape the scanner reads, matched to the parser: three or
+  # more backticks whose info string carries no backtick (CommonMark
+  # never opens a backtick fence whose info string contains one, so a
+  # triple-backtick wrapper with a backticked info string renders as
+  # text and the heading after it is real), or three or more tildes
+  # with any info string (the spec lets tilde info strings carry
+  # backticks and tildes); either indented at most three spaces, since
+  # a deeper indent is indented-code content, not a fence. A tighter
+  # tilde arm loses both ways: an opener the scanner cannot see (a
+  # tilde-info fence, which the parser still renders as code) toggles
+  # nothing, and a bare closer later in the page then hides every live
+  # heading after it from the line rules.
   defp fence_line?(line) do
-    trimmed = String.trim_leading(line)
-    String.starts_with?(trimmed, "```")
+    String.match?(line, ~r/^ {0,3}(`{3,}[^`]*|~{3,}.*)$/)
   end
 
   defp h3_errors(body) do
@@ -918,6 +1139,182 @@ defmodule FluxVale.Compare.Lint do
       _other -> []
     end)
   end
+
+  # ---- The one-competitor domain rules (#1024) ----
+
+  # Every outbound link in the body — the FAQ answers included, one
+  # walk over the whole document — and every sources url must land on
+  # FluxVale's own domain or the competitor's, subdomains included.
+  # Links and images both ride the same check: an image renders a live
+  # third-party asset on the page exactly as a link renders a live
+  # third-party target. Outbound means an http(s) url with a host, or
+  # the protocol-relative //host form: it parses a host with no scheme
+  # of its own and the browser resolves the scheme against the page,
+  # so it is outbound too. mailto:, fragments and relative paths carry
+  # no third-party host and pass. With the pair's right url missing or
+  # hostless the pair rules already fail the page, so both domain
+  # rules stay quiet.
+  defp link_domain_errors(attrs, body) do
+    document = Markdown.document(body)
+    urls = outbound_urls(document.nodes)
+    anchors = allowed_anchors(attrs)
+    url_domain_errors(urls, anchors, &link_domain_message/2)
+  end
+
+  defp source_domain_errors(sources, attrs) do
+    anchors = allowed_anchors(attrs)
+    urls = source_urls(sources)
+    url_domain_errors(urls, anchors, &source_domain_message/2)
+  end
+
+  # Sources whose url does not parse ride the existing url_errors —
+  # only well-formed strings reach the domain check here.
+  defp source_urls(sources) do
+    for %{"url" => url} <- sources, is_binary(url), do: url
+  end
+
+  defp url_domain_errors(_urls, nil, _message), do: []
+
+  defp url_domain_errors(urls, anchors, message) do
+    Enum.flat_map(urls, fn url -> off_domain_errors(url, anchors, message) end)
+  end
+
+  defp off_domain_errors(url, anchors, message) do
+    normalized = normalize_slashed_scheme(url)
+    uri = URI.parse(normalized)
+
+    if outbound_host?(uri) and not host_allowed?(uri.host, anchors) do
+      [message.(url, anchors)]
+    else
+      []
+    end
+  end
+
+  # WHATWG parsing for special schemes skips extra slashes after the
+  # authority opener, so a browser resolves https:///elest.io/ to
+  # elest.io even though URI.parse hands back an empty host and the
+  # raw parse would skip the check. Collapsing the run to exactly two
+  # slashes before parsing puts the host where the check looks; a
+  # well-formed two-slash url is unchanged. Case-insensitive because
+  # URI.parse downcases the scheme - an uppercase scheme must
+  # normalize exactly like its lowercase spelling.
+  defp normalize_slashed_scheme(url) do
+    String.replace(url, ~r/^(https?):\/+/i, "\\1://")
+  end
+
+  # A parsed host whose scheme is http(s) or absent: among schemeless
+  # urls only the protocol-relative //host form parses a host, so this
+  # admits exactly that alongside http(s). The pair's own base keeps
+  # its http(s)-only test — url_errors already fails non-http(s) pair
+  # urls.
+  defp outbound_host?(uri) do
+    host = uri.host
+    is_binary(host) and host != "" and (uri.scheme in ["http", "https"] or is_nil(uri.scheme))
+  end
+
+  # The anchor domains a page's links may land on: FluxVale's own and
+  # the competitor's, or nil when the pair's right url is missing or
+  # hostless (the pair errors already fail the page, so the domain
+  # rules stay quiet — the derived-rules-stay-quiet pattern).
+  defp allowed_anchors(attrs) do
+    right_anchor = pair_right_anchor(attrs)
+
+    if right_anchor do
+      [left_anchor(), right_anchor]
+    else
+      nil
+    end
+  end
+
+  defp left_anchor do
+    uri = URI.parse(@left_url)
+    anchor_domain(uri.host)
+  end
+
+  defp pair_right_anchor(attrs) do
+    case attrs["pair"] do
+      %{"right" => %{"url" => url}} when is_binary(url) ->
+        uri = URI.parse(url)
+
+        if http_with_host?(uri) do
+          anchor_domain(uri.host)
+        else
+          nil
+        end
+
+      _other ->
+        nil
+    end
+  end
+
+  defp http_with_host?(uri) do
+    uri.scheme in ["http", "https"] and is_binary(uri.host) and uri.host != ""
+  end
+
+  # The anchor a side's links must stay on: the side's own host with a
+  # leading "www." label stripped ("www.pikapods.com" ->
+  # "pikapods.com", "repocloud.io" -> "repocloud.io"). No label
+  # arithmetic on purpose: deriving a base from the last labels of a
+  # host on a multi-label suffix (co.uk out of www.something.co.uk)
+  # would let every host under the suffix through, so the rule anchors
+  # on the side's own host and fails closed — other.co.uk under a
+  # www.something.co.uk pair fails. Hosts are case-insensitive
+  # (RFC 3986), so the anchor is downcased. A host passes when it
+  # equals the anchor or is one of its subdomains, so
+  # help.pikapods.com passes and pikapods.com.evil.io fails.
+  defp anchor_domain(host) do
+    downcased = String.downcase(host)
+    String.replace_prefix(downcased, "www.", "")
+  end
+
+  defp host_allowed?(host, anchors) do
+    Enum.any?(anchors, fn anchor -> host_on_domain?(host, anchor) end)
+  end
+
+  defp host_on_domain?(host, anchor) do
+    host = String.downcase(host)
+    host == anchor or String.ends_with?(host, "." <> anchor)
+  end
+
+  defp link_domain_message(url, anchors) do
+    "the link to #{url} #{allowed_domains_clause(anchors)}"
+  end
+
+  defp source_domain_message(url, anchors) do
+    "the source url #{url} #{allowed_domains_clause(anchors)}"
+  end
+
+  defp allowed_domains_clause([left, right]) do
+    "must be on #{left} or #{right} — a comparison page compares FluxVale with one competitor and links no other product"
+  end
+
+  # Every MDEx.Link and MDEx.Image url in the parsed document, the
+  # same walk shape has_table?/1 and text_copy_errors/1 use. Links
+  # inside code spans or fenced blocks are not Link nodes and pass
+  # naturally.
+  defp outbound_urls(nodes) when is_list(nodes) do
+    Enum.flat_map(nodes, fn
+      %MDEx.Link{url: url, nodes: nested} ->
+        [url | outbound_urls(nested)]
+
+      %MDEx.Image{url: url} ->
+        [url]
+
+      %{nodes: nested} ->
+        outbound_urls(nested)
+
+      _other ->
+        []
+    end)
+  end
+
+  # coveralls-ignore-start
+  # Same leaf-arm stance as has_table?/1: document.nodes is always a
+  # list and the walk only recurses into %{nodes: nested}; a non-list
+  # reaches this arm only if a future mdex node ships with :nodes nil,
+  # where the walk must stop quietly instead of crashing the lint.
+  defp outbound_urls(_other), do: []
+  # coveralls-ignore-stop
 
   defp count_errors(count, low, high, label) do
     if count in low..high do

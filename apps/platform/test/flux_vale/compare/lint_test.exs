@@ -28,16 +28,14 @@ defmodule FluxVale.Compare.LintTest do
       assert :ok = Lint.check(dir)
     end
 
-    test "an optional H2 in its slot between Which one fits and the alternatives passes", %{
-      dir: dir
-    } do
+    test "an optional H2 in its slot between Which one fits and the FAQ passes", %{dir: dir} do
       base = page_source("pikapods", "PikaPods")
 
       source =
         break(
           base,
-          "## Other PikaPods alternatives",
-          "## Moving from PikaPods\n\nVolumes copy out.\n\n## Running your apps on FluxVale\n\nIt is plain.\n\n## Other PikaPods alternatives"
+          "## Frequently asked questions",
+          "## Moving from PikaPods\n\nVolumes copy out.\n\n## Running your apps on FluxVale\n\nIt is plain.\n\n## Frequently asked questions"
         )
 
       write_source!(dir, "pikapods.md", source)
@@ -135,6 +133,148 @@ defmodule FluxVale.Compare.LintTest do
                errors,
                &(&1 =~ "missing required H2 heading \"Where they overlap\"")
              )
+    end
+
+    test "an indented fence marker does not hide a rendered heading", %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+      indented = "    ```\n"
+      insertion = indented <> "## Other PikaPods alternatives\n\nwords\n\n" <> indented
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+
+    test "a tilde-fenced block hides its heading-looking content", %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+      insertion = "~~~\n## Other PikaPods alternatives\n~~~\n\n"
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert :ok = Lint.check(dir)
+    end
+
+    test "a backticked info string does not open a fence in the scanner", %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+      wrapper = "``` `x`\n"
+      insertion = wrapper <> "## Other PikaPods alternatives\n\nOther options.\n\n" <> wrapper
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+
+    test "a fence with a plain info string still hides its content", %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+      insertion = "```ruby\n## Other PikaPods alternatives\n```\n\n"
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert :ok = Lint.check(dir)
+    end
+
+    test "a tilde-info opener does not blind the scanner mid-document", %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+
+      insertion =
+        "~~~ruby\n\n~~~\n\n## Other PikaPods alternatives\n\nElestio manages many tools.\n\n~~~\n\n"
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, errors} = Lint.check(dir)
+
+      assert Enum.any?(
+               errors,
+               &(&1 =~
+                   "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product")
+             )
+    end
+
+    test "a tilde fence with an info string hides its content", %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+      insertion = "~~~ruby\n## Other PikaPods alternatives\n~~~\n\n"
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert :ok = Lint.check(dir)
+    end
+
+    test "a tilde-info content line inside a fence does not hide a rendered alternatives heading",
+         %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+
+      insertion =
+        "~~~\n\n~~~ ruby\n\n~~~\n\n## Other PikaPods alternatives\n\nElestio manages many tools.\n\n~~~ ruby\n\n"
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+
+    test "a content line shorter than its fence does not hide a rendered alternatives heading",
+         %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+
+      insertion =
+        "~~~~~~\n\n~~~\n\n~~~~~~\n\n## Other PikaPods alternatives\n\nElestio manages many tools.\n\n~~~~~~\n\n"
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+
+    test "a tilde line inside a backtick fence does not hide a rendered alternatives heading",
+         %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+
+      insertion =
+        "```\n\n~~~\n\n```\n\n## Other PikaPods alternatives\n\nElestio manages many tools.\n\n~~~\n\n"
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
     end
 
     test "a fenced FAQ heading does not split the page", %{dir: dir} do
@@ -516,6 +656,268 @@ defmodule FluxVale.Compare.LintTest do
     end
   end
 
+  describe "check/1 — the one-competitor domain rules" do
+    test "a body link to a third product fails", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps. [Elestio](https://elest.io/) manages tools."
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "the link to https://elest.io/ must be on fluxvale.com or example.com — a comparison page compares FluxVale with one competitor and links no other product"
+    end
+
+    test "a FAQ answer link to a third product fails", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "FluxVale is the alternative compared on this page.",
+        "FluxVale is the alternative compared on this page. [Elestio](https://elest.io/) manages tools."
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+      assert error =~ "the link to https://elest.io/ must be on fluxvale.com or example.com"
+    end
+
+    test "a protocol-relative body link to a third product fails", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps. [Elestio](//elest.io/) manages tools."
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+      assert error =~ "the link to //elest.io/ must be on fluxvale.com or example.com"
+    end
+
+    test "a sources entry to a third product fails", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        ~s(- {label: Pricing, url: "https://www.example.com/"}),
+        ~s(- {label: Elestio, url: "https://elest.io/"})
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+      assert error =~ "the source url https://elest.io/ must be on fluxvale.com or example.com"
+    end
+
+    test "a source on the competitor's subdomain passes", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        ~s(- {label: Pricing, url: "https://www.example.com/"}),
+        ~s(- {label: Help, url: "https://help.example.com/faq"})
+      )
+
+      assert :ok = Lint.check(dir)
+    end
+
+    test "a mailto or relative link passes the domain rule", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog. [Mail](mailto:hi@example.com), [Pricing](/pricing) and [Site](https://example.com/) pass."
+      )
+
+      assert :ok = Lint.check(dir)
+    end
+
+    test "an uppercase host link to the competitor passes", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps. [Site](https://EXAMPLE.com/) and [Help](https://HELP.example.com/faq) pass."
+      )
+
+      assert :ok = Lint.check(dir)
+    end
+
+    test "an uppercase host link to a third product fails", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps. [Elestio](https://ELEST.io/) manages tools."
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+      assert error =~ "the link to https://ELEST.io/ must be on fluxvale.com or example.com"
+    end
+
+    test "a slashed-scheme link to a third product fails", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps. [Elestio](https:///elest.io/) manages tools."
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "the link to https:///elest.io/ must be on fluxvale.com or example.com"
+    end
+
+    test "a four-slash slashed-scheme link to a third product fails", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps. [Elestio](https:////elest.io/) manages tools."
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "the link to https:////elest.io/ must be on fluxvale.com or example.com"
+    end
+
+    test "a slashed-scheme link to the competitor passes", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps. [Their site](https:///www.example.com/) works."
+      )
+
+      assert :ok = Lint.check(dir)
+    end
+
+    test "an uppercase slashed-scheme link to a third product fails", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps. [Elestio](HTTPS:///elest.io/) manages tools."
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "the link to HTTPS:///elest.io/ must be on fluxvale.com or example.com"
+    end
+
+    test "an uppercase slashed-scheme link to the competitor passes", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps. [Their site](HTTPS:///www.example.com/) works."
+      )
+
+      assert :ok = Lint.check(dir)
+    end
+
+    test "an image of a third product fails the domain rule", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps.\n\n![Elestio](https://elest.io/logo.png)\n"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "the link to https://elest.io/logo.png must be on fluxvale.com or example.com"
+    end
+
+    test "an image on the competitor's own host passes", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps.\n\n![Their logo](https://www.example.com/logo.png)\n"
+      )
+
+      assert :ok = Lint.check(dir)
+    end
+
+    test "a hostless pair url keeps the domain rules quiet", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        ~s(right: {name: PikaPods, url: "https://www.example.com/"}),
+        ~s(right: {name: PikaPods, url: "example.com"})
+      )
+
+      assert {:error, errors} = Lint.check(dir)
+      assert Enum.any?(errors, &(&1 =~ "pair.right.url must be an http(s) url"))
+      refute Enum.any?(errors, &(&1 =~ "must be on fluxvale.com"))
+    end
+
+    test "a single-label host is its own registrable domain", %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+
+      with_pair =
+        break(
+          base,
+          ~s(right: {name: PikaPods, url: "https://www.example.com/"}),
+          ~s(right: {name: PikaPods, url: "http://localhost/"})
+        )
+
+      with_source =
+        break(
+          with_pair,
+          ~s(- {label: Pricing, url: "https://www.example.com/"}),
+          ~s(- {label: Pricing, url: "http://localhost/pricing"})
+        )
+
+      source =
+        break(
+          with_source,
+          "Both run a curated catalog of open-source apps.",
+          "Both run a curated catalog of open-source apps. [Local](http://localhost/docs) too."
+        )
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert :ok = Lint.check(dir)
+    end
+
+    test "a pair on a multi-label suffix fails closed", %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+
+      with_pair =
+        break(
+          base,
+          ~s(right: {name: PikaPods, url: "https://www.example.com/"}),
+          ~s(right: {name: PikaPods, url: "https://www.example.co.uk/"})
+        )
+
+      source =
+        break(
+          with_pair,
+          "Both run a curated catalog of open-source apps.",
+          "Both run a curated catalog of open-source apps. [Other](https://other.co.uk/) manages tools."
+        )
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, errors} = Lint.check(dir)
+
+      assert Enum.any?(
+               errors,
+               &(&1 =~
+                   "the link to https://other.co.uk/ must be on fluxvale.com or example.co.uk")
+             )
+
+      assert Enum.any?(
+               errors,
+               &(&1 =~
+                   "the source url https://www.example.com/ must be on fluxvale.com or example.co.uk")
+             )
+    end
+  end
+
   describe "check/1 — body grammar" do
     test "a missing required H2 is named", %{dir: dir} do
       broken(dir, "pikapods", "## Which one fits\n", "")
@@ -559,12 +961,230 @@ defmodule FluxVale.Compare.LintTest do
       broken(
         dir,
         "pikapods",
-        "## Other PikaPods alternatives",
-        "## Surprise section\n\nWords.\n\n## Other PikaPods alternatives"
+        "## Frequently asked questions",
+        "## Surprise section\n\nWords.\n\n## Frequently asked questions"
       )
 
       assert {:error, [error]} = Lint.check(dir)
       assert error =~ "unexpected H2 heading \"Surprise section\""
+    end
+
+    test "an alternatives H2 fails with its own message, not a generic unexpected H2", %{
+      dir: dir
+    } do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "## Other PikaPods alternatives\n\nElestio manages many tools.\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+
+      refute error =~ "unexpected H2 heading"
+    end
+
+    test "an alternatives heading with an inline code span fails via the mirror", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "## The `PikaPods` alternatives\n\nwords\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"The  PikaPods  alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+
+    test "a bold-wrapped alternatives heading fails via the mirror", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "## **Other PikaPods** alternatives\n\nwords\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"Other PikaPods  alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+
+    test "a setext alternatives heading fails the lint", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "Other PikaPods alternatives\n---\n\nElestio manages many tools.\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+
+    test "a setext h1 fails the same guard", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Where they overlap",
+        "Where they overlap\n===\n\nBoth run a curated catalog of open-source apps."
+      )
+
+      assert {:error, errors} = Lint.check(dir)
+
+      assert Enum.any?(
+               errors,
+               &(&1 =~
+                   "heading at line 2 is not a plain \"## \" ATX heading — comparison pages carry ## sections")
+             )
+    end
+
+    test "an ATX h1 alternatives heading fails the guard", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "# Other PikaPods alternatives\n\nElestio manages many tools.\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
+
+      refute error =~ "unexpected H2 heading"
+    end
+
+    test "an ATX h4 in prose fails the guard", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "#### Other PikaPods alternatives\n\nElestio manages many tools.\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
+
+      refute error =~ "unexpected H2 heading"
+    end
+
+    test "a setext heading in the FAQ gap fails the guard", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "## Frequently asked questions\n\nGap section\n---"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "heading at line 22 is not a \"### \" question — the FAQ carries ### questions only"
+    end
+
+    test "an ATX h2 in the FAQ gap fails the guard", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "## Frequently asked questions\n\n## Gap section"
+      )
+
+      assert {:error, errors} = Lint.check(dir)
+
+      assert Enum.any?(
+               errors,
+               &(&1 =~
+                   "heading at line 22 is not a \"### \" question — the FAQ carries ### questions only")
+             )
+    end
+
+    test "a blockquoted heading fails with the accurate message", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "> ## Quoted heading\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
+    end
+
+    test "a hash-run text line with a setext underline fails the lint", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "#Other PikaPods alternatives\n---\n\nElestio manages many tools.\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"#Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+
+    test "a ##Text line with a setext underline fails the guard", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "##Text\n---\n\nElestio manages many tools.\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
+    end
+
+    test "a ####Text line with a setext underline fails the guard", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "####Text\n---\n\nElestio manages many tools.\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
+    end
+
+    test "an ATX heading with leading spaces stays governed and passes", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Where they overlap",
+        " ## Where they overlap"
+      )
+
+      assert :ok = Lint.check(dir)
+    end
+
+    test "a thematic break is not a setext heading", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "Both run a curated catalog of open-source apps.",
+        "Both run a curated catalog of open-source apps.\n\n---\n\nBroken only visually."
+      )
+
+      assert :ok = Lint.check(dir)
     end
 
     test "an optional H2 outside its slot fails", %{dir: dir} do
@@ -580,7 +1200,26 @@ defmodule FluxVale.Compare.LintTest do
       assert Enum.any?(
                errors,
                &(&1 =~
-                   "optional H2 heading \"Moving from PikaPods\" is only allowed between \"Which one fits\" and the alternatives section")
+                   "optional H2 heading \"Moving from PikaPods\" is only allowed between \"Which one fits\" and \"Frequently asked questions\"")
+             )
+    end
+
+    test "an optional H2 after the FAQ fails the same slot rule", %{dir: dir} do
+      source =
+        break(
+          page_source("pikapods", "PikaPods"),
+          "The data is yours on both services.",
+          "The data is yours on both services.\n\n## Moving from PikaPods\n\nVolumes copy out."
+        )
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, errors} = Lint.check(dir)
+
+      assert Enum.any?(
+               errors,
+               &(&1 =~
+                   "optional H2 heading \"Moving from PikaPods\" is only allowed between \"Which one fits\" and \"Frequently asked questions\"")
              )
     end
 
@@ -847,7 +1486,8 @@ defmodule FluxVale.Compare.LintTest do
       {prose, faq} = Lint.faq_split(body)
 
       assert prose =~ "## Where they overlap"
-      assert prose =~ "## Other PikaPods alternatives"
+      assert prose =~ "## Which one fits"
+      refute prose =~ "## Other PikaPods alternatives"
       refute prose =~ "Frequently asked questions"
 
       assert faq =~ "### What are the alternatives to PikaPods?"

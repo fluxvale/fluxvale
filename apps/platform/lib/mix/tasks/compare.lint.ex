@@ -4,8 +4,10 @@ defmodule Mix.Tasks.Compare.Lint do
   @moduledoc """
   Validates the comparison SOURCE tree (`docs/compare`, ADR-0044
   Am. 3's third servable subtree): the frontmatter fields, the body's
-  section grammar, the FAQ shape, and the no-em-dash/no-semicolon copy
-  rule. Runs in `mix ci` beside `mix blog.lint` and `mix docs.lint`;
+  section grammar, the FAQ shape, the no-em-dash/no-semicolon copy
+  rule, and the one-competitor link rule (outbound links and sources
+  stay on FluxVale's domain or the competitor's own, #1024). Runs in
+  `mix ci` beside `mix blog.lint` and `mix docs.lint`;
   `FluxVale.Compare.Loader.load!/1` re-checks the synced priv copy at
   boot.
 

@@ -17,6 +17,13 @@ defmodule TestSupport.CompareFixtures do
         "compare-#{tag}-#{System.unique_integer([:positive])}"
       ])
 
+    # unique_integer restarts with each BEAM, so a new suite run can
+    # land on a directory a previous run left behind - and stale
+    # content (a broken.md, an extra page) would fail the setup's own
+    # load! before the test body runs, or pass it with pages the test
+    # never wrote. The name is ours under the gitignored tmp/, so
+    # clearing it first keeps every run's start state clean.
+    File.rm_rf!(dir)
     File.mkdir_p!(dir)
     dir
   end
@@ -76,15 +83,11 @@ defmodule TestSupport.CompareFixtures do
 
     **Choose #{right_name}.** Choose it for the catalog.
 
-    ## Other #{right_name} alternatives
-
-    [Elestio](https://elest.io/) manages more than 400 open-source tools.
-
     ## Frequently asked questions
 
     ### What are the alternatives to #{right_name}?
 
-    FluxVale is the alternative compared on this page. [Elestio](https://elest.io/) manages many tools.
+    FluxVale is the alternative compared on this page.
 
     ### Does #{right_name} have SSH access?
 
