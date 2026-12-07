@@ -952,14 +952,17 @@ defmodule FluxVale.Compare.Lint do
     end
   end
 
-  # The fence shape the parser itself reads (CommonMark, the docs FAQ
-  # grammar's fence pattern): three or more backticks OR tildes,
-  # indented at most three spaces. A four-space-indented marker is
-  # indented-code content, not a fence — trimming any leading
+  # The fence shape the scanner reads, matched to the parser: three or
+  # more backticks whose info string carries no backtick (CommonMark
+  # never opens a backtick fence whose info string contains one, so a
+  # triple-backtick wrapper with a backticked info string renders as
+  # text and the heading after it is real), or a bare three-or-more
+  # tilde line; either indented at most three spaces, since a deeper
+  # indent is indented-code content, not a fence. Trimming any leading
   # whitespace here would toggle the scanners' fence flag on rendered
   # content and hide real headings from the line rules.
   defp fence_line?(line) do
-    String.match?(line, ~r/^ {0,3}(`{3,}|~{3,})/)
+    String.match?(line, ~r/^ {0,3}(`{3,}[^`]*|~{3,})$/)
   end
 
   defp h3_errors(body) do

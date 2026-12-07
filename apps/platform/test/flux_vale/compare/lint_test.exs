@@ -163,6 +163,34 @@ defmodule FluxVale.Compare.LintTest do
       assert :ok = Lint.check(dir)
     end
 
+    test "a backticked info string does not open a fence in the scanner", %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+      wrapper = "``` `x`\n"
+      insertion = wrapper <> "## Other PikaPods alternatives\n\nOther options.\n\n" <> wrapper
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+
+    test "a fence with a plain info string still hides its content", %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+      insertion = "```ruby\n## Other PikaPods alternatives\n```\n\n"
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert :ok = Lint.check(dir)
+    end
+
     test "a fenced FAQ heading does not split the page", %{dir: dir} do
       source =
         break(
