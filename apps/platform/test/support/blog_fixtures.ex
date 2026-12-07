@@ -16,15 +16,19 @@ defmodule TestSupport.BlogFixtures do
       Path.join([
         File.cwd!(),
         "tmp",
-        "blog-#{tag}-#{System.unique_integer([:positive])}"
+        "blog-#{tag}-#{System.pid()}-#{System.unique_integer([:positive])}"
       ])
 
     # unique_integer restarts with each BEAM, so a new suite run can
     # land on a directory a previous run left behind - and stale
     # content (a broken post, an extra post) would fail the setup's
     # own load! before the test body runs, or pass it with posts the
-    # test never wrote. The name is ours under the gitignored tmp/, so
-    # clearing it first keeps every run's start state clean.
+    # test never wrote. The OS pid in the name separates concurrent
+    # runs in one checkout: each mixes from its own counter, and the
+    # pid separates the roots before the counters can collide (the
+    # counter still separates the tests of one run). The name is ours
+    # under the gitignored tmp/, so clearing it first keeps every
+    # run's start state clean.
     File.rm_rf!(dir)
     File.mkdir_p!(dir)
     dir
