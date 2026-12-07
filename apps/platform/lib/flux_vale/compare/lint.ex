@@ -850,12 +850,23 @@ defmodule FluxVale.Compare.Lint do
     end
   end
 
-  # A prose-half heading must be a plain ATX "## " or "### " line:
-  # the h2 rules own level 2 and h3_errors owns level 3 — an ATX h3 in
-  # prose keeps its single h3_errors error, so the guard passes it.
-  # Everything else fails here.
+  # A prose-half heading must be spelled exactly the way the line
+  # rules read it: a trimmed "## " line paired with level 2, or a
+  # trimmed "### " line paired with level 3 (a "## " line always
+  # parses level 2 and a "### " line always level 3, so prefix and
+  # level pair exactly). A hash run with no space is not an ATX
+  # spelling: "#Other x" followed by a setext --- underline parses to
+  # a level-2 Heading whose source line opens with #, invisible to
+  # every line rule, so an opening # alone passes nothing here. List
+  # items and blockquotes keep failing: their trimmed lines open with
+  # - or >. The h2 rules own level 2 and h3_errors owns level 3 — an
+  # ATX h3 in prose keeps its single h3_errors error, so the guard
+  # passes it. Everything else fails here.
   defp prose_heading_error(line, level, source_line) do
-    if atx_opening?(source_line) and level in 2..3 do
+    trimmed = String.trim_leading(source_line)
+
+    if (String.starts_with?(trimmed, "## ") and level == 2) or
+         (String.starts_with?(trimmed, "### ") and level == 3) do
       []
     else
       [
@@ -864,22 +875,20 @@ defmodule FluxVale.Compare.Lint do
     end
   end
 
-  # A FAQ-half heading must be a plain ATX "### " question line: a
-  # setext or wrong-level heading between questions parses to no FAQ
-  # item and renders nowhere in the HTML, but the body is served
-  # verbatim on the .md alternate. A heading inside an open answer
-  # keeps the answer grammar's error alongside this one.
+  # A FAQ-half heading must be spelled exactly as a question line: a
+  # trimmed "### " line paired with level 3. A setext or wrong-level
+  # heading between questions parses to no FAQ item and renders
+  # nowhere in the HTML, but the body is served verbatim on the .md
+  # alternate. A heading inside an open answer keeps the answer
+  # grammar's error alongside this one.
   defp faq_heading_error(line, level, source_line) do
-    if atx_opening?(source_line) and level == 3 do
+    trimmed = String.trim_leading(source_line)
+
+    if String.starts_with?(trimmed, "### ") and level == 3 do
       []
     else
       ["heading at line #{line} is not a \"### \" question — the FAQ carries ### questions only"]
     end
-  end
-
-  defp atx_opening?(line) do
-    trimmed = String.trim_leading(line)
-    String.starts_with?(trimmed, "#")
   end
 
   # Every Heading node's level and 1-based source line, one walk over

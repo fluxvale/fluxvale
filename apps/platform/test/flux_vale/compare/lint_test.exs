@@ -889,6 +889,59 @@ defmodule FluxVale.Compare.LintTest do
                "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
     end
 
+    test "a hash-run text line with a setext underline fails the guard", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "#Other PikaPods alternatives\n---\n\nElestio manages many tools.\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
+    end
+
+    test "a ##Text line with a setext underline fails the guard", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "##Text\n---\n\nElestio manages many tools.\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
+    end
+
+    test "a ####Text line with a setext underline fails the guard", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Frequently asked questions",
+        "####Text\n---\n\nElestio manages many tools.\n\n## Frequently asked questions"
+      )
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
+    end
+
+    test "an ATX heading with leading spaces stays governed and passes", %{dir: dir} do
+      broken(
+        dir,
+        "pikapods",
+        "## Where they overlap",
+        " ## Where they overlap"
+      )
+
+      assert :ok = Lint.check(dir)
+    end
+
     test "a thematic break is not a setext heading", %{dir: dir} do
       broken(
         dir,
