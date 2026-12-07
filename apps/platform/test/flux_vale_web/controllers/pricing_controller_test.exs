@@ -181,9 +181,9 @@ defmodule FluxValeWeb.PricingControllerTest do
   end
 
   # The launch SEO audit lean: the Product JSON-LD carries only real
-  # numbers — the ladder floor, the same "from" price the landing band
-  # shows. Parsed as JSON, not substring-plausible.
-  test "GET /pricing carries the Product JSON-LD with the real floor", %{conn: conn} do
+  # numbers — the ladder's floor, ceiling and class count. Parsed as
+  # JSON, not substring-plausible.
+  test "GET /pricing carries the Product JSON-LD with the real ladder", %{conn: conn} do
     PricingFixtures.size!(monthly_cents: 401)
     PricingFixtures.size!(monthly_cents: 177)
 
@@ -205,11 +205,14 @@ defmodule FluxValeWeb.PricingControllerTest do
     assert ld["url"] == "https://fluxvale.com/pricing"
     assert ld["brand"] == %{"@type" => "Brand", "name" => "FluxVale"}
 
-    # The seeded floor is 177 cents — the lowPrice is its bare decimal,
-    # not the display "$1.77" and never the higher seeded size.
+    # The seeded floor is 177 cents and the dearest class 401 — the
+    # lowPrice and highPrice are their bare decimals, not the display
+    # "$1.77", and offerCount is the two seeded classes.
     assert ld["offers"] == %{
              "@type" => "AggregateOffer",
              "lowPrice" => "1.77",
+             "highPrice" => "4.01",
+             "offerCount" => 2,
              "priceCurrency" => "USD"
            }
   end

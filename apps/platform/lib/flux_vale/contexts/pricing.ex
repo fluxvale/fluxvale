@@ -167,6 +167,44 @@ defmodule FluxVale.Pricing do
   end
 
   @doc """
+  The offer ladder (#1027): the published compute classes' floor,
+  ceiling and class count — the three numbers the pricing page's
+  AggregateOffer states (lowPrice, highPrice, offerCount), on the
+  same compute-only basis as `from_price_cents/0` (the storage axis
+  prices per GB on top, #558). Computed over the public Size read on
+  every call (never a literal), so admin reprices move the structured
+  data with the catalog cards; nil on an empty table — the page ships
+  no JSON-LD at all, never a guessed offer.
+  """
+  @spec offer_ladder() ::
+          %{
+            floor_cents: non_neg_integer(),
+            ceiling_cents: non_neg_integer(),
+            class_count: pos_integer()
+          }
+          | nil
+  def offer_ladder do
+    sizes =
+      FluxVale.Pricing.Size
+      |> Ash.Query.for_read(:read, %{}, actor: nil)
+      |> Ash.read!()
+
+    case sizes do
+      [] ->
+        nil
+
+      _seeded ->
+        rates = Enum.map(sizes, & &1.monthly_cents)
+
+        %{
+          floor_cents: Enum.min(rates),
+          ceiling_cents: Enum.max(rates),
+          class_count: length(rates)
+        }
+    end
+  end
+
+  @doc """
   The rates an instance settles at — the one resolver (#153: settle's
   `perform_settle` and the runway projection price through it, so the
   warning fires on the rate the wallet actually bleeds at): the

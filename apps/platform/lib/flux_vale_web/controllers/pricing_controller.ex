@@ -44,18 +44,21 @@ defmodule FluxValeWeb.PricingController do
 
   # The pricing page's Product block (the launch SEO audit lean):
   # shaped like Google's product rich result, carrying only numbers the
-  # page itself shows — the compute-class floor is the same "from"
-  # price the landing band and catalog cards render
-  # (Pricing.from_price_cents/0, compute only since #558; the
-  # description points at resources, so nothing claims storage is
-  # included). No seeded floor, no honest price claim: the assign is
+  # page itself shows — the compute-class floor, ceiling and class
+  # count (Pricing.offer_ladder/0, the floor the same "from" price the
+  # landing band and catalog cards render, compute only since #558;
+  # the description points at resources, so nothing claims storage is
+  # included). aggregateRating and review stay out (#1027): no
+  # customer reviews exist yet, and Google's spam policies forbid the
+  # business writing its own — an unmet recommendation, never a fake
+  # rating. No seeded floor, no honest price claim: the assign is
   # nil and the template skips the script, never a guessed price.
   defp json_ld do
-    case Pricing.from_price_cents() do
+    case Pricing.offer_ladder() do
       nil ->
         nil
 
-      floor_cents ->
+      %{floor_cents: floor, ceiling_cents: ceiling, class_count: count} ->
         Jason.encode!(
           %{
             "@context" => "https://schema.org",
@@ -67,7 +70,9 @@ defmodule FluxValeWeb.PricingController do
             "brand" => %{"@type" => "Brand", "name" => "FluxVale"},
             "offers" => %{
               "@type" => "AggregateOffer",
-              "lowPrice" => usd_amount(floor_cents),
+              "lowPrice" => usd_amount(floor),
+              "highPrice" => usd_amount(ceiling),
+              "offerCount" => count,
               "priceCurrency" => "USD"
             }
           },
