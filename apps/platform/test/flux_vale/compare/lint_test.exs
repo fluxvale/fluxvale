@@ -223,6 +223,60 @@ defmodule FluxVale.Compare.LintTest do
       assert :ok = Lint.check(dir)
     end
 
+    test "a tilde-info content line inside a fence does not hide a rendered alternatives heading",
+         %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+
+      insertion =
+        "~~~\n\n~~~ ruby\n\n~~~\n\n## Other PikaPods alternatives\n\nElestio manages many tools.\n\n~~~ ruby\n\n"
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+
+    test "a content line shorter than its fence does not hide a rendered alternatives heading",
+         %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+
+      insertion =
+        "~~~~~~\n\n~~~\n\n~~~~~~\n\n## Other PikaPods alternatives\n\nElestio manages many tools.\n\n~~~~~~\n\n"
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+
+    test "a tilde line inside a backtick fence does not hide a rendered alternatives heading",
+         %{dir: dir} do
+      base = page_source("pikapods", "PikaPods")
+
+      insertion =
+        "```\n\n~~~\n\n```\n\n## Other PikaPods alternatives\n\nElestio manages many tools.\n\n~~~\n\n"
+
+      source =
+        break(base, "## Frequently asked questions", insertion <> "## Frequently asked questions")
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, [error]} = Lint.check(dir)
+
+      assert error =~
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+
     test "a fenced FAQ heading does not split the page", %{dir: dir} do
       source =
         break(
@@ -944,7 +998,7 @@ defmodule FluxVale.Compare.LintTest do
       assert {:error, [error]} = Lint.check(dir)
 
       assert error =~
-               "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
+               "H2 heading \"Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
     end
 
     test "a setext h1 fails the same guard", %{dir: dir} do
@@ -1041,7 +1095,7 @@ defmodule FluxVale.Compare.LintTest do
                "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
     end
 
-    test "a hash-run text line with a setext underline fails the guard", %{dir: dir} do
+    test "a hash-run text line with a setext underline fails the lint", %{dir: dir} do
       broken(
         dir,
         "pikapods",
@@ -1052,7 +1106,7 @@ defmodule FluxVale.Compare.LintTest do
       assert {:error, [error]} = Lint.check(dir)
 
       assert error =~
-               "heading at line 20 is not a plain \"## \" ATX heading — comparison pages carry ## sections"
+               "H2 heading \"#Other PikaPods alternatives\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
     end
 
     test "a ##Text line with a setext underline fails the guard", %{dir: dir} do

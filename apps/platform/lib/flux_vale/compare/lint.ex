@@ -18,7 +18,8 @@ defmodule FluxVale.Compare.Lint do
     disagree), no markdown table in the body (the feature table is
     frontmatter data), the first question worded for the alternatives
     intent, and the one-competitor rejections (#1024): an H2 ending in
-    "alternatives" fails, every heading the page renders is a plain
+    "alternatives" fails (read on the parsed document, so no fence
+    spelling can hide it), every heading the page renders is a plain
     ATX `## ` section or a `### ` question (setext, wrong-level and
     quoted spellings fail), and every outbound link and `sources` url
     must sit on FluxVale's domain or the competitor's, subdomains
@@ -691,28 +692,18 @@ defmodule FluxVale.Compare.Lint do
     required = required_h2s(right_name)
     allowed = required ++ optional_h2s(right_name)
 
-    alternatives_h2_errors(h2s) ++
-      membership_errors(h2s, allowed) ++
+    membership_errors(h2s, allowed) ++
       required_h2_errors(h2s, required) ++
       optional_h2_errors(h2s, right_name)
-  end
-
-  # #1024: a comparison page compares FluxVale with one competitor and
-  # names no other product — an alternatives section is exactly the
-  # third-product promotion the pages dropped, so its heading fails
-  # with its own message.
-  defp alternatives_h2_errors(h2s) do
-    for {text, _index} <- h2s, alternatives_heading?(text) do
-      "H2 heading \"#{text}\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
-    end
   end
 
   defp alternatives_heading?(text) do
     String.ends_with?(text, "alternatives")
   end
 
-  # Headings ending in "alternatives" ride the dedicated rejection
-  # above — skipped here so one heading is one error.
+  # Headings ending in "alternatives" ride the parsed-document mirror
+  # (alternatives_mirror_errors) — skipped here so one heading is one
+  # error.
   defp membership_errors(h2s, allowed) do
     for {text, _index} <- h2s,
         text not in allowed,
@@ -823,10 +814,43 @@ defmodule FluxVale.Compare.Lint do
     lines = String.split(body, "\n")
     faq_index = faq_heading_index(lines)
 
-    Enum.flat_map(headings, fn {line, level} ->
-      heading_guard_error(line, level, lines, faq_index)
+    alternatives_mirror_errors(headings) ++
+      spelling_guard_errors(headings, lines, faq_index)
+  end
+
+  # The alternatives rejection rides the parsed document - the render
+  # truth. The raw-line rules read "## " spellings only, and every
+  # fence spelling that desyncs the scanner from the parser (indented
+  # markers, info strings, marker runs inside longer or foreign
+  # fences) hides a rendered alternatives heading from them. A
+  # level-2 Heading node whose text ends in "alternatives" is the
+  # promotion itself, whatever it is spelled as, and fails anywhere on
+  # the page - the FAQ half included, the .md arm serves the whole
+  # body verbatim. Level 1, 3 and deeper keep their owners (the
+  # guard's spelling and level rules, h3_errors) - they fail the page
+  # already.
+  defp alternatives_mirror_errors(headings) do
+    for {_line, 2, text} <- headings,
+        trimmed = String.trim(text),
+        alternatives_heading?(trimmed) do
+      "H2 heading \"#{trimmed}\" is an alternatives section — a comparison page compares FluxVale with one competitor and names no other product"
+    end
+  end
+
+  defp spelling_guard_errors(headings, lines, faq_index) do
+    Enum.flat_map(headings, fn {line, level, text} ->
+      if mirror_owned?(level, text) do
+        []
+      else
+        heading_guard_error(line, level, lines, faq_index)
+      end
     end)
   end
+
+  # The mirror owns level-2 alternatives headings whatever their
+  # spelling - the guard stays out so one heading is one error.
+  defp mirror_owned?(2, text), do: alternatives_heading?(String.trim(text))
+  defp mirror_owned?(_level, _text), do: false
 
   # sourcepos lines are 1-based into the body, and the FAQ heading's
   # 0-based index doubles as its own 1-based line number, so the prose
@@ -891,15 +915,15 @@ defmodule FluxVale.Compare.Lint do
     end
   end
 
-  # Every Heading node's level and 1-based source line, one walk over
-  # the document tree — the same walk shape has_table?/1 uses. The
-  # walk descends through containers (a quoted heading is a Heading
-  # inside a BlockQuote); headings never nest, so their inline content
-  # is not walked.
+  # Every Heading node's level, 1-based source line and rendered
+  # text, one walk over the document tree — the same walk shape
+  # has_table?/1 uses. The walk descends through containers (a quoted
+  # heading is a Heading inside a BlockQuote); headings never nest, so
+  # their inline content is not walked for headings.
   defp heading_nodes(nodes) when is_list(nodes) do
     Enum.flat_map(nodes, fn
-      %MDEx.Heading{level: level, sourcepos: %MDEx.Sourcepos{start: {line, _col}}} ->
-        [{line, level}]
+      %MDEx.Heading{level: level, nodes: inline, sourcepos: %MDEx.Sourcepos{start: {line, _col}}} ->
+        [{line, level, inline_text(inline)}]
 
       %{nodes: nested} ->
         heading_nodes(nested)
@@ -916,6 +940,53 @@ defmodule FluxVale.Compare.Lint do
   # where the walk must stop quietly instead of crashing the lint.
   defp heading_nodes(_other), do: []
   # coveralls-ignore-stop
+
+  # The rendered text of a heading's inline nodes, the same flatten
+  # FluxVale.Docs.Faq's inline_text does for question headings: Text
+  # and Code literals joined, container nodes recursed, breaks and
+  # non-text inline nodes to nothing, so the FAQ reducer and this
+  # guard cannot disagree about a heading's words.
+  defp inline_text(nodes) do
+    Enum.map_join(nodes, " ", fn
+      %MDEx.Text{literal: literal} ->
+        literal
+
+      %MDEx.Code{literal: literal} ->
+        literal
+
+      # coveralls-ignore-start
+      # ATX and setext headings are single-line blocks, so no break or
+      # inline-markup node reaches this walk (comrak renders no text
+      # for inline HTML and images in a heading). The arms exist so a
+      # future mdex inline node degrades to empty text instead of
+      # crashing the lint - the FAQ reducer's leaf-arm stance.
+      %MDEx.SoftBreak{} ->
+        " "
+
+      %MDEx.LineBreak{} ->
+        " "
+
+      %MDEx.HtmlInline{} ->
+        ""
+
+      %MDEx.Image{} ->
+        ""
+
+      # coveralls-ignore-stop
+
+      %{nodes: nested} ->
+        inline_text(nested)
+
+      # coveralls-ignore-start
+      # The leaf arm: every inline node the enabled grammar produces
+      # inside a heading is enumerated above or carries :nodes, so
+      # nothing reaches it. It exists so a future mdex node type
+      # degrades to empty text instead of crashing the lint.
+      _leaf ->
+        ""
+        # coveralls-ignore-stop
+    end)
+  end
 
   defp faq_heading_line?(line) do
     trimmed = String.trim_leading(line)
