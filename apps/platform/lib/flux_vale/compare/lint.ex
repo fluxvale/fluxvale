@@ -757,8 +757,8 @@ defmodule FluxVale.Compare.Lint do
   end
 
   defp optional_h2_errors(h2s, right_name) do
-    fit = indexes_of(h2s, "Which one fits")
-    faq = indexes_of(h2s, @faq_heading)
+    fit = indexes_of_normalized(h2s, "Which one fits")
+    faq = indexes_of_normalized(h2s, @faq_heading)
 
     optionals = optional_h2s(right_name)
 
@@ -791,13 +791,14 @@ defmodule FluxVale.Compare.Lint do
     for {heading, index} <- h2s, heading == text, do: index
   end
 
-  # The optional headings match the raw scan on their normalized text:
-  # membership normalizes both sides, so an optional heading carrying
-  # a stray character is accepted there, and the position check must
-  # find it too — an exact-match scan would skip it and an out-of-slot
-  # optional would pass. The anchors ("Which one fits", the FAQ
-  # heading) keep their exact match: a stray character on either fails
-  # the page through the required rules, which close that door.
+  # The optional headings and the two anchors all match the raw scan on
+  # their normalized text, consistently with the membership rule: a
+  # heading carrying a stray character is accepted there, and the
+  # position check must find it too — an exact-match scan would skip
+  # it and an out-of-slot optional would pass. A stray character on an
+  # anchor still fails the page through the required rules (its exact
+  # scan reports the heading missing), so the normalized anchor match
+  # changes which errors name the problem, not whether the page fails.
   defp indexes_of_normalized(h2s, text) do
     normalized = normalized_heading_text(text)
 

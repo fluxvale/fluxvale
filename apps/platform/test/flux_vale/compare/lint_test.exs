@@ -1396,6 +1396,37 @@ defmodule FluxVale.Compare.LintTest do
              )
     end
 
+    test "an anchor with a stray character still finds the slot for the position check", %{
+      dir: dir
+    } do
+      base = page_source("pikapods", "PikaPods")
+
+      source =
+        break(
+          base,
+          "## Which one fits",
+          "## Moving from PikaPods\n\nVolumes copy out.\n\n## Which one fits!"
+        )
+
+      write_source!(dir, "pikapods.md", source)
+
+      assert {:error, errors} = Lint.check(dir)
+
+      # The punctuated anchor matches its slot through the normalized
+      # lookup, so the position rule fires beside the required rule's
+      # own missing-heading error.
+      assert Enum.any?(
+               errors,
+               &(&1 =~
+                   "optional H2 heading \"Moving from PikaPods\" is only allowed between \"Which one fits\" and \"Frequently asked questions\"")
+             )
+
+      assert Enum.any?(
+               errors,
+               &(&1 =~ "missing required H2 heading \"Which one fits\"")
+             )
+    end
+
     test "an optional H2 after the FAQ fails the same slot rule", %{dir: dir} do
       source =
         break(
