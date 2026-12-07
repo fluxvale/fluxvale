@@ -1377,6 +1377,25 @@ defmodule FluxVale.Compare.LintTest do
              )
     end
 
+    test "an optional H2 with a stray character outside its slot fails the position check", %{
+      dir: dir
+    } do
+      broken(
+        dir,
+        "pikapods",
+        "## Which one fits",
+        "## Moving from PikaPods!\n\nVolumes copy out.\n\n## Which one fits"
+      )
+
+      assert {:error, errors} = Lint.check(dir)
+
+      assert Enum.any?(
+               errors,
+               &(&1 =~
+                   "optional H2 heading \"Moving from PikaPods\" is only allowed between \"Which one fits\" and \"Frequently asked questions\"")
+             )
+    end
+
     test "an optional H2 after the FAQ fails the same slot rule", %{dir: dir} do
       source =
         break(

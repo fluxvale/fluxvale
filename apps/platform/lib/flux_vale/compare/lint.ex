@@ -763,7 +763,7 @@ defmodule FluxVale.Compare.Lint do
     optionals = optional_h2s(right_name)
 
     Enum.flat_map(optionals, fn text ->
-      indexes = indexes_of(h2s, text)
+      indexes = indexes_of_normalized(h2s, text)
       optional_position_errors(text, indexes, fit, faq)
     end)
   end
@@ -789,6 +789,21 @@ defmodule FluxVale.Compare.Lint do
 
   defp indexes_of(h2s, text) do
     for {heading, index} <- h2s, heading == text, do: index
+  end
+
+  # The optional headings match the raw scan on their normalized text:
+  # membership normalizes both sides, so an optional heading carrying
+  # a stray character is accepted there, and the position check must
+  # find it too — an exact-match scan would skip it and an out-of-slot
+  # optional would pass. The anchors ("Which one fits", the FAQ
+  # heading) keep their exact match: a stray character on either fails
+  # the page through the required rules, which close that door.
+  defp indexes_of_normalized(h2s, text) do
+    normalized = normalized_heading_text(text)
+
+    for {heading, index} <- h2s,
+        normalized_heading_text(heading) == normalized,
+        do: index
   end
 
   defp h2_headings(body) do
