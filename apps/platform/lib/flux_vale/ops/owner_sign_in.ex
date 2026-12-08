@@ -131,7 +131,7 @@ defmodule FluxVale.Ops.OwnerSignIn do
         raise "owner sign-in code rejected by AccessRule — allow the address or set OWNER_EMAIL"
 
       {:error, reason} ->
-        raise "owner sign-in code request failed: #{inspect(reason)}"
+        raise "owner sign-in code request failed: #{inspect(LogBound.bound(reason))}"
     end
   end
 
@@ -143,8 +143,11 @@ defmodule FluxVale.Ops.OwnerSignIn do
     if team_address?(email) do
       code_arm(email, deliver)
     else
+      # Crash reasons reach the PostHog handler (ADR-0049) — the
+      # operator knows the address they asked for; it never rides the
+      # message.
       raise(
-        "no account exists for #{email} and it is outside the team domain " <>
+        "no account exists for that address and it is outside the team domain " <>
           "(#{@team_domain}). Invite it first via FluxVale.Identity.invite_user/2, " <>
           "then re-run"
       )

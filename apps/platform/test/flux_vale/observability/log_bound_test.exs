@@ -53,18 +53,49 @@ defmodule FluxVale.Observability.LogBoundTest do
     assert LogBound.bound(:api_error) == :api_error
   end
 
-  test "an exception struct keeps its shape — module and field names, stubbed payloads" do
-    bounded = LogBound.bound(%RuntimeError{message: "failed for owner@example.com"})
+  test "an exception struct becomes a plain map — module and field names survive" do
+    message = "failed for owner@example.com"
+    bounded = LogBound.bound(%RuntimeError{message: message})
 
-    assert %RuntimeError{} = bounded
-    assert bounded.message == "<binary:#{byte_size("failed for owner@example.com")}>"
+    assert bounded == %{
+             module: RuntimeError,
+             __exception__: true,
+             message: "<binary:#{byte_size(message)}>"
+           }
+
     assert inspect(bounded) =~ "RuntimeError"
     refute inspect(bounded) =~ "owner@example.com"
   end
 
+  test "bound/1 stubs binary map keys — data-facing" do
+    bounded = LogBound.bound(%{"a@b.com" => 1})
+
+    assert bounded == ["<binary:7>"]
+    refute inspect(bounded) =~ "@"
+  end
+
+  test "body_summary keeps schema keys verbatim — provider-schema-facing" do
+    assert LogBound.body_summary(%{"a@b.com" => 1}) == "keys=[a@b.com]"
+  end
+
+  test "a MapSet struct bounds to a plain map that inspects clean" do
+    # The reviewer's crash: MapSet's own inspect (map_size on a
+    # replaced field) must never fire — the bounded form is a plain
+    # map carrying :module, and its inspect is plain-map text.
+    source = MapSet.new(["a@b.com"])
+    bounded = LogBound.bound(source)
+    text = inspect(bounded)
+
+    assert text =~ "MapSet"
+    refute text =~ "a@b.com"
+    refute text =~ "Inspect.Error"
+  end
+
   test "maps collapse to sorted key names, lists recurse" do
+    # Keys follow the data-facing contract: binary keys stub, atom
+    # keys render as names.
     assert LogBound.bound(%{"customer_portal_url" => "https://portal/x?token=secret"}) == [
-             "customer_portal_url"
+             "<binary:19>"
            ]
 
     assert LogBound.bound(%{status: "paid", amount: 5}) == ["amount", "status"]

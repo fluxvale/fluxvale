@@ -8,8 +8,9 @@ defmodule FluxVale.Observability.LogBound do
   module names pass through; binaries collapse to a length stub
   (`"<binary:212>"`), charlists too (all-integer lists — Elixir prints
   them as text, `"<charlist:18>"`); map values collapse to their
-  sorted key names. Exception structs keep their shape — module and
-  field names survive, so a clean Ash/DB error still diagnoses.
+  sorted key names. Exception structs become a plain map carrying the
+  module and field names — bounding payloads is enough for the Ash/DB
+  stacks to stay diagnostic.
 
   - `body_summary/1` — provider response bodies at `:error` sites
     (`keys=[data, meta]`, or type + size for a non-map body).
@@ -55,31 +56,49 @@ defmodule FluxVale.Observability.LogBound do
     |> List.to_tuple()
   end
 
-  # Exception structs keep their shape (module name, field names) —
-  # bounding payloads is enough for the Ash/DB stacks to stay
-  # diagnostic; nothing is flattened to one atom.
+  # Exception structs become a PLAIN map carrying the module name and
+  # bounded field values — never the struct itself. A struct's fields
+  # can hold protocol-backed invariants (a MapSet's internal map, for
+  # one), and replacing a field with a differently-shaped value makes
+  # the struct's own inspect crash the log site this module protects.
+  # The module name rides :module, NOT :__struct__ — a map whose
+  # :__struct__ is an atom still dispatches to that struct module's
+  # own Inspect implementation (struct patterns match on the
+  # :__struct__ value alone), which is the exact fault this clause
+  # exists to prevent. A plain map without :__struct__ inspects
+  # unconditionally.
   def bound(term) when is_struct(term) do
     term
     |> Map.to_list()
-    |> Enum.reduce(term, fn
-      {:__struct__, _name}, acc -> acc
-      {key, value}, acc -> Map.replace!(acc, key, bound(value))
+    |> Map.new(fn
+      {:__struct__, name} -> {:module, name}
+      {key, value} -> {key, bound(value)}
     end)
   end
 
   def bound(term) when is_map(term) do
     term
     |> Map.keys()
-    |> Enum.map(&key_name/1)
+    |> Enum.map(&bound_key_name/1)
     |> Enum.sort()
   end
 
   # pids, refs, functions — the inspect text carries no payload.
   def bound(term), do: inspect(term)
 
+  # body_summary/1 is provider-schema-facing: JSON object keys are the
+  # API's schema names and `keys=[customer_email]` IS the diagnostic,
+  # so keys pass verbatim (a provider that ever keys PII is a new site
+  # to fix). bound/1 is data-facing — a mailer reason can hold
+  # anything — so its map clause stubs binary keys through
+  # bound_key_name/1 instead.
   defp key_name(key) when is_atom(key), do: Atom.to_string(key)
   defp key_name(key) when is_binary(key), do: key
   defp key_name(key), do: inspect(key)
+
+  defp bound_key_name(key) when is_atom(key), do: Atom.to_string(key)
+  defp bound_key_name(key) when is_binary(key), do: "<binary:#{byte_size(key)}>"
+  defp bound_key_name(key), do: inspect(key)
 
   defp type_name(nil), do: "null"
   defp type_name(term) when is_boolean(term), do: "boolean"
