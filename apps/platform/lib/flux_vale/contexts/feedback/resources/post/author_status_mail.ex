@@ -35,6 +35,7 @@ defmodule FluxVale.Feedback.Post.AuthorStatusMail do
   alias FluxVale.Feedback.Post
   alias FluxVale.Identity.UserEmail
   alias FluxVale.Mailer
+  alias FluxVale.Observability.LogBound
 
   require Logger
 
@@ -114,9 +115,9 @@ defmodule FluxVale.Feedback.Post.AuthorStatusMail do
   end
 
   defp log_failure(post, reason) do
-    Logger.error(
-      "Feedback post #{post.id} (#{post.status}) author mail failed: #{inspect(reason)}"
-    )
+    bounded = inspect(LogBound.bound(reason))
+
+    Logger.error("Feedback post #{post.id} (#{post.status}) author mail failed: #{bounded}")
 
     :ok
   end

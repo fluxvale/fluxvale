@@ -69,6 +69,7 @@ defmodule FluxVale.Billing.Operations.SweepAutoRecharge do
   alias FluxVale.Billing.WalletLock
   alias FluxVale.Identity.UserEmail
   alias FluxVale.Mailer
+  alias FluxVale.Observability.LogBound
 
   require Ash.Query
   require Logger
@@ -196,8 +197,10 @@ defmodule FluxVale.Billing.Operations.SweepAutoRecharge do
   defp sweep(setting, :charge), do: charge_pass(setting)
 
   defp log_failure(setting, arm, reason) do
+    bounded = inspect(LogBound.bound(reason))
+
     Logger.error(
-      "Auto-recharge #{arm} sweep failed for org #{setting.organization_id}: #{inspect(reason)}"
+      "Auto-recharge #{arm} sweep failed for org #{setting.organization_id}: #{bounded}"
     )
   end
 

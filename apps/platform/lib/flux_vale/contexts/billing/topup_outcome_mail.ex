@@ -23,6 +23,7 @@ defmodule FluxVale.Billing.TopupOutcomeMail do
   alias FluxVale.Billing.Topup
   alias FluxVale.Billing.Wallet
   alias FluxVale.Mailer
+  alias FluxVale.Observability.LogBound
 
   require Logger
 
@@ -86,9 +87,9 @@ defmodule FluxVale.Billing.TopupOutcomeMail do
   end
 
   defp log_failure(topup, reason) do
-    Logger.error(
-      "Top-up outcome mail failed for #{topup.id} (#{topup.status}): #{inspect(reason)}"
-    )
+    bounded = inspect(LogBound.bound(reason))
+
+    Logger.error("Top-up outcome mail failed for #{topup.id} (#{topup.status}): #{bounded}")
 
     :ok
   end

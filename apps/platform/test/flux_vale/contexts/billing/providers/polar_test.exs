@@ -223,6 +223,30 @@ defmodule FluxVale.Billing.Providers.PolarTest do
 
       assert {:error, :invalid_response} = Polar.create_checkout(@request, [])
     end
+
+    test "the missing-id/url log carries key names only — never body values" do
+      # A realistic 2xx body: the buyer fields ride inside, and before
+      # the bounding (ADR-0049) the raw inspect shipped them onward.
+      body = %{
+        "id" => "co_1",
+        "customer_email" => "buyer.personal@example.com",
+        "customer_name" => "Buyer Person"
+      }
+
+      expect(Req, :post, fn _req, _opts ->
+        {:ok, %Req.Response{status: 200, body: body}}
+      end)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert {:error, :invalid_response} = Polar.create_checkout(@request, [])
+        end)
+
+      assert log =~ "keys=[customer_email, customer_name, id]"
+      refute log =~ "buyer.personal@example.com"
+      refute log =~ "Buyer Person"
+      refute log =~ "co_1"
+    end
   end
 
   describe "verify_webhook/2" do

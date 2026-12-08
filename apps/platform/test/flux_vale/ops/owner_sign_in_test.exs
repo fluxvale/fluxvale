@@ -10,6 +10,9 @@ defmodule FluxVale.Ops.OwnerSignInTest do
   # Not async: the gate reads OWNER_EMAIL from the process environment,
   # which is global — async cases would race it.
   use FluxVale.DataCase, async: false
+  use Mimic
+
+  setup :verify_on_exit!
 
   import ExUnit.CaptureIO
   import FluxVale.TestSupport.UserInviteHelpers
@@ -190,9 +193,47 @@ defmodule FluxVale.Ops.OwnerSignInTest do
       System.put_env("OWNER_EMAIL", email)
       User.create!(email, %{}, authorize?: false)
 
-      assert_raise RuntimeError, ~r/AccessRule/, fn ->
-        OwnerSignIn.issue_code(fn _recipient, _code -> {:ok, :printed} end)
-      end
+      raised =
+        assert_raise RuntimeError, ~r/AccessRule/, fn ->
+          OwnerSignIn.issue_code(fn _recipient, _code -> {:ok, :printed} end)
+        end
+
+      # Crash reasons reach the PostHog handler (ADR-0049): the raise
+      # names the rule, never the address.
+      refute raised.message =~ email
+    end
+
+    test "a userless address outside the team domain raises without the address", %{email: email} do
+      # No row anywhere for the address: the occupant lookup comes back
+      # :none and the address is outside the team domain — the
+      # actionable raise. The team-domain hint stays; the address does
+      # not ride the message (ADR-0049).
+      System.put_env("OWNER_EMAIL", email)
+
+      raised =
+        assert_raise RuntimeError, ~r/team domain/, fn ->
+          OwnerSignIn.issue_code(fn _recipient, _code -> {:ok, :printed} end)
+        end
+
+      refute raised.message =~ email
+      assert raised.message =~ "fluxvale.com"
+    end
+
+    test "a code-request failure raises with the reason bounded", %{email: email} do
+      System.put_env("OWNER_EMAIL", email)
+      User.create!(email, %{}, authorize?: false)
+
+      stub(Identity, :request_auth_code, fn _email, _deliver ->
+        {:error, {:rejected, "postmark says 'recipient@example.com'"}}
+      end)
+
+      raised =
+        assert_raise RuntimeError, ~r/request failed/, fn ->
+          OwnerSignIn.issue_code(fn _recipient, _code -> {:ok, :printed} end)
+        end
+
+      assert raised.message =~ "<binary:"
+      refute raised.message =~ "recipient@example.com"
     end
 
     test "a delivery failure raises — the code exists only on stdout", %{email: email} do
@@ -281,7 +322,10 @@ defmodule FluxVale.Ops.OwnerSignInTest do
         end).message
 
       assert message =~ "Invite it first via FluxVale.Identity.invite_user"
-      assert message =~ stranger
+
+      # Crash reasons reach the PostHog handler (ADR-0049): the raise
+      # names the lever, never the address.
+      refute message =~ stranger
     end
   end
 
