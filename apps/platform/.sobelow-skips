@@ -57,8 +57,9 @@
 # code-built JSON-LD class as :43
 # XSS.Raw feedback_html/show.html.heex:79 - raw(@description_html) is the
 # sanitized UGC markdown renderer (template comment)
-# XSS.Raw pricing_html/show.html.heex:85 - raw(@json_ld) is Jason :html_safe
-# encoded, nil on unseeded tables
+# XSS.Raw pricing_html/show.html.heex:86 - raw(@json_ld) is Jason :html_safe
+# encoded, nil on unseeded tables (was :85 before the #1030 offer
+# fields grew the comment above the script)
 # XSS.Raw feedback_live/comments_island.ex:158 - raw(comment.body_html) rides
 # the same sanitized renderer (#488)
 # XSS.Raw admin_live/moderation.ex:1428 - raw(@detail.description_html): the
@@ -103,7 +104,7 @@ Traversal.FileModule: Directory Traversal in `File.read!`,lib/flux_vale/seeds/ta
 XSS.Raw: XSS,lib/flux_vale_web/controllers/blog_html/show.html.heex:23,3236334
 XSS.Raw: XSS,lib/flux_vale_web/controllers/blog_html/show.html.heex:31,44CAFEB
 XSS.Raw: XSS,lib/flux_vale_web/controllers/feedback_html/show.html.heex:79,4E21CC6
-XSS.Raw: XSS,lib/flux_vale_web/controllers/pricing_html/show.html.heex:85,1744370
+XSS.Raw: XSS,lib/flux_vale_web/controllers/pricing_html/show.html.heex:86,305E1E3
 XSS.Raw: XSS,lib/flux_vale_web/live/feedback_live/comments_island.ex:158,7CDABB1
 XSS.SendResp: XSS in `send_resp`,lib/flux_vale_web/controllers/feed_controller.ex:20,3BA012B
 XSS.SendResp: XSS in `send_resp`,lib/flux_vale_web/wake.ex:81,2A94C5B
