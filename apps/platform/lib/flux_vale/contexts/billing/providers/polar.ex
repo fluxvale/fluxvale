@@ -88,6 +88,7 @@ defmodule FluxVale.Billing.Providers.Polar do
   use FluxVale.Billing.PaymentProvider
 
   alias FluxVale.Billing.PaymentProvider
+  alias FluxVale.Observability.LogBound
 
   require Logger
 
@@ -409,7 +410,7 @@ defmodule FluxVale.Billing.Providers.Polar do
         checkout_from_body(body)
 
       {:ok, %Req.Response{status: status, body: body}} ->
-        Logger.warning("Polar checkout API returned #{status}: #{inspect(body)}")
+        Logger.warning("Polar checkout API returned #{status}: #{LogBound.body_summary(body)}")
         {:error, :api_error}
 
       {:error, exception} ->
@@ -423,7 +424,7 @@ defmodule FluxVale.Billing.Providers.Polar do
   end
 
   defp checkout_from_body(body) do
-    Logger.error("Polar checkout response missing id/url: #{inspect(body)}")
+    Logger.error("Polar checkout response missing id/url: #{LogBound.body_summary(body)}")
     {:error, :invalid_response}
   end
 
@@ -433,7 +434,7 @@ defmodule FluxVale.Billing.Providers.Polar do
         payment_from_body(body)
 
       {:ok, %Req.Response{status: status, body: body}} ->
-        Logger.warning("Polar payment API returned #{status}: #{inspect(body)}")
+        Logger.warning("Polar payment API returned #{status}: #{LogBound.body_summary(body)}")
         {:error, :api_error}
 
       {:error, exception} ->
@@ -457,7 +458,7 @@ defmodule FluxVale.Billing.Providers.Polar do
   end
 
   defp payment_from_body(body) do
-    Logger.error("Polar payment response missing id: #{inspect(body)}")
+    Logger.error("Polar payment response missing id: #{LogBound.body_summary(body)}")
     {:error, :invalid_response}
   end
 
@@ -531,12 +532,12 @@ defmodule FluxVale.Billing.Providers.Polar do
   # cannot, and a lookup retry on a 429 would double the request rate.
   defp upsert_outcome({:ok, %Req.Response{status: status, body: body}}, req, request)
        when status in [404, 422] do
-    Logger.warning("Polar customer upsert returned #{status}: #{inspect(body)}")
+    Logger.warning("Polar customer upsert returned #{status}: #{LogBound.body_summary(body)}")
     adopt_existing_customer(req, request)
   end
 
   defp upsert_outcome({:ok, %Req.Response{status: status, body: body}}, _req, _request) do
-    Logger.warning("Polar customer upsert returned #{status}: #{inspect(body)}")
+    Logger.warning("Polar customer upsert returned #{status}: #{LogBound.body_summary(body)}")
     {:error, :api_error}
   end
 
@@ -562,7 +563,7 @@ defmodule FluxVale.Billing.Providers.Polar do
   # 404 is the honest "absent"; 422 and every other non-2xx is a
   # gateway fault on the lookup leg — both answer :api_error.
   defp existing_outcome({:ok, %Req.Response{status: status, body: body}}, _req, _request) do
-    Logger.warning("Polar customer lookup returned #{status}: #{inspect(body)}")
+    Logger.warning("Polar customer lookup returned #{status}: #{LogBound.body_summary(body)}")
     {:error, :api_error}
   end
 
@@ -617,7 +618,7 @@ defmodule FluxVale.Billing.Providers.Polar do
   end
 
   defp patch_outcome({:ok, %Req.Response{status: status, body: body}}, _id) do
-    Logger.warning("Polar customer patch returned #{status}: #{inspect(body)}")
+    Logger.warning("Polar customer patch returned #{status}: #{LogBound.body_summary(body)}")
     {:error, :api_error}
   end
 
@@ -629,7 +630,7 @@ defmodule FluxVale.Billing.Providers.Polar do
   defp customer_id(%{"id" => id}) when is_binary(id), do: {:ok, id}
 
   defp customer_id(body) do
-    Logger.error("Polar customer response missing id: #{inspect(body)}")
+    Logger.error("Polar customer response missing id: #{LogBound.body_summary(body)}")
     {:error, :invalid_response}
   end
 
@@ -639,7 +640,10 @@ defmodule FluxVale.Billing.Providers.Polar do
   end
 
   defp session_outcome({:ok, %Req.Response{status: status, body: body}}, _customer_id) do
-    Logger.warning("Polar customer-session API returned #{status}: #{inspect(body)}")
+    Logger.warning(
+      "Polar customer-session API returned #{status}: #{LogBound.body_summary(body)}"
+    )
+
     {:error, :api_error}
   end
 
@@ -653,7 +657,10 @@ defmodule FluxVale.Billing.Providers.Polar do
   end
 
   defp session_from_body(body, _customer_id) do
-    Logger.error("Polar customer-session response missing customer_portal_url: #{inspect(body)}")
+    Logger.error(
+      "Polar customer-session response missing customer_portal_url: #{LogBound.body_summary(body)}"
+    )
+
     {:error, :invalid_response}
   end
 
@@ -663,7 +670,7 @@ defmodule FluxVale.Billing.Providers.Polar do
   end
 
   defp handle_methods_response({:ok, %Req.Response{status: status, body: body}}) do
-    Logger.warning("Polar payment-methods API returned #{status}: #{inspect(body)}")
+    Logger.warning("Polar payment-methods API returned #{status}: #{LogBound.body_summary(body)}")
     {:error, :api_error}
   end
 
@@ -677,7 +684,7 @@ defmodule FluxVale.Billing.Providers.Polar do
 
   defp methods_from_body(body) do
     Logger.error(
-      "Polar payment-methods response is neither items-wrapped nor an array: #{inspect(body)}"
+      "Polar payment-methods response is neither items-wrapped nor an array: #{LogBound.body_summary(body)}"
     )
 
     {:error, :invalid_response}
@@ -717,7 +724,7 @@ defmodule FluxVale.Billing.Providers.Polar do
   end
 
   defp handle_draft_response({:ok, %Req.Response{status: status, body: body}}) do
-    Logger.warning("Polar draft-order API returned #{status}: #{inspect(body)}")
+    Logger.warning("Polar draft-order API returned #{status}: #{LogBound.body_summary(body)}")
     {:error, :api_error}
   end
 
@@ -736,7 +743,7 @@ defmodule FluxVale.Billing.Providers.Polar do
   end
 
   defp draft_from_body(body) do
-    Logger.error("Polar draft-order response missing id: #{inspect(body)}")
+    Logger.error("Polar draft-order response missing id: #{LogBound.body_summary(body)}")
     {:error, :invalid_response}
   end
 
@@ -762,7 +769,7 @@ defmodule FluxVale.Billing.Providers.Polar do
   end
 
   defp handle_finalize_response({:ok, %Req.Response{status: status, body: body}}, _order_id) do
-    Logger.warning("Polar finalize API returned #{status}: #{inspect(body)}")
+    Logger.warning("Polar finalize API returned #{status}: #{LogBound.body_summary(body)}")
     {:error, :api_error}
   end
 
@@ -782,7 +789,7 @@ defmodule FluxVale.Billing.Providers.Polar do
   end
 
   defp paid_outcome(body, _order_id) do
-    Logger.error("Polar finalize response is not paid: #{inspect(body)}")
+    Logger.error("Polar finalize response is not paid: #{LogBound.body_summary(body)}")
     {:error, :invalid_response}
   end
 
@@ -792,7 +799,7 @@ defmodule FluxVale.Billing.Providers.Polar do
   end
 
   defp handle_order_response({:ok, %Req.Response{status: status, body: body}}) do
-    Logger.warning("Polar order API returned #{status}: #{inspect(body)}")
+    Logger.warning("Polar order API returned #{status}: #{LogBound.body_summary(body)}")
     {:error, :api_error}
   end
 
@@ -811,7 +818,7 @@ defmodule FluxVale.Billing.Providers.Polar do
   end
 
   defp order_from_body(body) do
-    Logger.error("Polar order response missing id: #{inspect(body)}")
+    Logger.error("Polar order response missing id: #{LogBound.body_summary(body)}")
     {:error, :invalid_response}
   end
 

@@ -13,6 +13,7 @@ defmodule FluxVale.Accounts.InviteMail do
 
   alias FluxVale.Accounts.MembershipInvite
   alias FluxVale.Mailer
+  alias FluxVale.Observability.LogBound
 
   require Logger
 
@@ -49,7 +50,8 @@ defmodule FluxVale.Accounts.InviteMail do
   end
 
   defp log_failure(invite, reason) do
-    Logger.error("Invite mail failed for #{invite.id}: #{inspect(reason)}")
+    Logger.error("Invite mail failed for #{invite.id}: #{inspect(LogBound.bound(reason))}")
+
     :ok
   end
 

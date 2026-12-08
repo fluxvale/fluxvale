@@ -13,6 +13,7 @@ defmodule FluxVale.Workers.ZeroBalanceSweep do
 
   alias FluxVale.Billing
   alias FluxVale.Billing.Wallet
+  alias FluxVale.Observability.LogBound
 
   require Logger
 
@@ -29,7 +30,8 @@ defmodule FluxVale.Workers.ZeroBalanceSweep do
             []
 
           {:error, reason} ->
-            Logger.error("Zero-balance sweep failed for wallet #{wallet.id}: #{inspect(reason)}")
+            bounded = inspect(LogBound.bound(reason))
+            Logger.error("Zero-balance sweep failed for wallet #{wallet.id}: #{bounded}")
 
             [wallet.id]
         end

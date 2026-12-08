@@ -1,0 +1,80 @@
+defmodule FluxVale.Observability.LogBoundTest do
+  @moduledoc """
+  The ADR-0049 gate: whatever an `:error` site interpolates must come
+  out value-free. Each audit leak class gets a row — provider JSON
+  with buyer fields, Postmark bodies quoting the rejected recipient,
+  raw values riding error structs.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias FluxVale.Observability.LogBound
+
+  # ── body_summary/1 — the provider-body contract ──
+
+  test "a map body renders sorted key names, never a value" do
+    body = %{"meta" => %{"email" => "buyer@example.com"}, "id" => "co_1", "links" => nil}
+
+    assert LogBound.body_summary(body) == "keys=[id, links, meta]"
+  end
+
+  test "a binary body renders type and byte size" do
+    body = "Unexpected 'Buyer Person <buyer@example.com>'"
+
+    assert LogBound.body_summary(body) == "string (#{byte_size(body)} bytes)"
+    refute LogBound.body_summary(body) =~ "buyer@example.com"
+  end
+
+  test "a list body renders type and item count" do
+    assert LogBound.body_summary([%{"email" => "buyer@example.com"}]) == "array (1 items)"
+  end
+
+  test "scalar bodies render the type only" do
+    assert LogBound.body_summary(nil) == "null body"
+    assert LogBound.body_summary(true) == "boolean body"
+    assert LogBound.body_summary(402) == "number body"
+    assert LogBound.body_summary(:ok) == "atom body"
+    assert LogBound.body_summary(self()) == "term body"
+  end
+
+  # ── bound/1 — the mailer/crash-reason contract ──
+
+  test "a Swoosh/Postmark error tuple keeps the code, bounds the body" do
+    body = "Invalid recipient 'rejected.person@example.com'"
+    bounded = LogBound.bound({:error, {422, body}})
+
+    assert bounded == {:error, {422, "<binary:#{byte_size(body)}>"}}
+    refute inspect(bounded) =~ "rejected.person@example.com"
+  end
+
+  test "atoms, numbers, and clean tuples pass through untouched" do
+    assert LogBound.bound({:error, :already_active}) == {:error, :already_active}
+    assert LogBound.bound(422) == 422
+    assert LogBound.bound(:api_error) == :api_error
+  end
+
+  test "an exception struct keeps its shape — module and field names, stubbed payloads" do
+    bounded = LogBound.bound(%RuntimeError{message: "failed for owner@example.com"})
+
+    assert %RuntimeError{} = bounded
+    assert bounded.message == "<binary:#{byte_size("failed for owner@example.com")}>"
+    assert inspect(bounded) =~ "RuntimeError"
+    refute inspect(bounded) =~ "owner@example.com"
+  end
+
+  test "maps collapse to sorted key names, lists recurse" do
+    assert LogBound.bound(%{"customer_portal_url" => "https://portal/x?token=secret"}) == [
+             "customer_portal_url"
+           ]
+
+    assert LogBound.bound(%{status: "paid", amount: 5}) == ["amount", "status"]
+    assert LogBound.bound([1, "tw"]) == [1, "<binary:2>"]
+  end
+
+  test "terms with no payload inspect as themselves" do
+    ref = make_ref()
+
+    assert LogBound.bound(self()) == inspect(self())
+    assert LogBound.bound(ref) == inspect(ref)
+  end
+end

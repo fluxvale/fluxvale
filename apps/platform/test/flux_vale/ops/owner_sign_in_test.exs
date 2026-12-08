@@ -190,9 +190,14 @@ defmodule FluxVale.Ops.OwnerSignInTest do
       System.put_env("OWNER_EMAIL", email)
       User.create!(email, %{}, authorize?: false)
 
-      assert_raise RuntimeError, ~r/AccessRule/, fn ->
-        OwnerSignIn.issue_code(fn _recipient, _code -> {:ok, :printed} end)
-      end
+      raised =
+        assert_raise RuntimeError, ~r/AccessRule/, fn ->
+          OwnerSignIn.issue_code(fn _recipient, _code -> {:ok, :printed} end)
+        end
+
+      # Crash reasons reach the PostHog handler (ADR-0049): the raise
+      # names the rule, never the address.
+      refute raised.message =~ email
     end
 
     test "a delivery failure raises — the code exists only on stdout", %{email: email} do

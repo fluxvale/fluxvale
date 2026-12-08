@@ -20,6 +20,7 @@ defmodule FluxVale.Ops.OwnerSignIn do
   alias FluxVale.Identity
   alias FluxVale.Identity.User
   alias FluxVale.Identity.UserEmail
+  alias FluxVale.Observability.LogBound
 
   require Ash.Query
   require Logger
@@ -75,8 +76,9 @@ defmodule FluxVale.Ops.OwnerSignIn do
   # already carry).
   defp arm(email, deliver) do
     case resolve_occupant(email) do
-      {:ok, %User{invite_state: state}} when state in [:pending, :withdrawn, :expired] ->
-        reinvite_and_print(email)
+      {:ok, %User{id: user_id, invite_state: state}}
+      when state in [:pending, :withdrawn, :expired] ->
+        reinvite_and_print(email, user_id)
 
       {:ok, %User{}} ->
         code_arm(email, deliver)
@@ -86,7 +88,7 @@ defmodule FluxVale.Ops.OwnerSignIn do
     end
   end
 
-  defp reinvite_and_print(email) do
+  defp reinvite_and_print(email, user_id) do
     # authorize?: false is acceptable here: operator-trusted
     # break-glass (bin/owner-signin), never caller input. The deliver
     # is deliberately print_accept_url — the terminal is the delivery
@@ -105,7 +107,9 @@ defmodule FluxVale.Ops.OwnerSignIn do
       # retired between the occupant read and the write — true
       # concurrency; every sequential shape routes to an arm above
       {:error, reason} ->
-        raise "owner invite re-issue failed for #{email}: #{inspect(reason)}"
+        # Crash reasons reach the PostHog handler (ADR-0049) — the row
+        # id names the invite, the address never rides the message.
+        raise "owner invite re-issue failed for user #{user_id}: #{inspect(LogBound.bound(reason))}"
         # coveralls-ignore-stop
     end
   end
@@ -121,7 +125,10 @@ defmodule FluxVale.Ops.OwnerSignIn do
         raise "owner sign-in code throttled — one code per address per 60 seconds; wait a minute and re-run"
 
       {:error, :not_allowed} ->
-        raise "owner sign-in code rejected by AccessRule for #{email} — allow the address or set OWNER_EMAIL"
+        # Crash reasons reach the PostHog handler (ADR-0049) — the
+        # operator knows the OWNER_EMAIL they asked for; it never rides
+        # the message.
+        raise "owner sign-in code rejected by AccessRule — allow the address or set OWNER_EMAIL"
 
       {:error, reason} ->
         raise "owner sign-in code request failed: #{inspect(reason)}"
@@ -170,7 +177,9 @@ defmodule FluxVale.Ops.OwnerSignIn do
       # coveralls-ignore-start - DB read failure mid-lookup: the same
       # not-simulatable class as the other DB-down arms here
       {:error, _read_failed} ->
-        raise "owner address lookup failed for #{email}"
+        # Crash reasons reach the PostHog handler (ADR-0049) — the
+        # address never rides the message.
+        raise "owner address lookup failed"
         # coveralls-ignore-stop
     end
   end

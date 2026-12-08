@@ -35,6 +35,7 @@ defmodule FluxVale.Billing.Providers.HitPay do
   use FluxVale.Billing.PaymentProvider
 
   alias FluxVale.Billing.PaymentProvider
+  alias FluxVale.Observability.LogBound
 
   require Logger
 
@@ -201,7 +202,7 @@ defmodule FluxVale.Billing.Providers.HitPay do
         checkout_from_body(body)
 
       {:ok, %Req.Response{status: status, body: body}} ->
-        Logger.warning("HitPay checkout API returned #{status}: #{inspect(body)}")
+        Logger.warning("HitPay checkout API returned #{status}: #{LogBound.body_summary(body)}")
         {:error, :api_error}
 
       {:error, exception} ->
@@ -215,7 +216,7 @@ defmodule FluxVale.Billing.Providers.HitPay do
   end
 
   defp checkout_from_body(body) do
-    Logger.error("HitPay checkout response missing id/url: #{inspect(body)}")
+    Logger.error("HitPay checkout response missing id/url: #{LogBound.body_summary(body)}")
     {:error, :invalid_response}
   end
 
@@ -225,7 +226,7 @@ defmodule FluxVale.Billing.Providers.HitPay do
         payment_from_body(body)
 
       {:ok, %Req.Response{status: status, body: body}} ->
-        Logger.warning("HitPay payment API returned #{status}: #{inspect(body)}")
+        Logger.warning("HitPay payment API returned #{status}: #{LogBound.body_summary(body)}")
         {:error, :api_error}
 
       {:error, exception} ->
@@ -248,7 +249,7 @@ defmodule FluxVale.Billing.Providers.HitPay do
   end
 
   defp payment_from_body(body) do
-    Logger.error("HitPay payment response missing id: #{inspect(body)}")
+    Logger.error("HitPay payment response missing id: #{LogBound.body_summary(body)}")
     {:error, :invalid_response}
   end
 

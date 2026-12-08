@@ -153,6 +153,25 @@ defmodule FluxVale.Billing.TopupOutcomeMailTest do
       assert :ok = TopupOutcomeMail.deliver_not_completed(failed)
       refute_received {:email, _email}
     end
+
+    test "a Postmark-shaped failure logs the code, never the recipient" do
+      {:ok, failed} = failed_topup!()
+
+      # The adapter's failure shape: Postmark bodies quote the rejected
+      # recipient — exactly what must not ship (ADR-0049).
+      stub(Mailer, :deliver_topup_not_completed, fn _to, _outcome ->
+        {:error, {422, "Invalid recipient 'rejected.person@example.com'"}}
+      end)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert :ok = TopupOutcomeMail.deliver_not_completed(failed)
+        end)
+
+      assert log =~ "422"
+      assert log =~ "<binary:"
+      refute log =~ "rejected.person@example.com"
+    end
   end
 
   describe "the passthrough helpers" do
