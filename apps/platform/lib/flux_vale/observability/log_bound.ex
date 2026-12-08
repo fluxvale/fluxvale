@@ -6,9 +6,10 @@ defmodule FluxVale.Observability.LogBound do
 
   The contract is structure, never values: atoms, numbers, tuples and
   module names pass through; binaries collapse to a length stub
-  (`"<binary:212>"`); map values collapse to their sorted key names.
-  Exception structs keep their shape — module and field names survive,
-  so a clean Ash/DB error still diagnoses.
+  (`"<binary:212>"`), charlists too (all-integer lists — Elixir prints
+  them as text, `"<charlist:18>"`); map values collapse to their
+  sorted key names. Exception structs keep their shape — module and
+  field names survive, so a clean Ash/DB error still diagnoses.
 
   - `body_summary/1` — provider response bodies at `:error` sites
     (`keys=[data, meta]`, or type + size for a non-map body).
@@ -36,7 +37,16 @@ defmodule FluxVale.Observability.LogBound do
   def bound(term) when is_atom(term), do: term
   def bound(term) when is_number(term), do: term
 
-  def bound(term) when is_list(term), do: Enum.map(term, &bound/1)
+  def bound(charlist) when is_list(charlist) do
+    # A charlist (a list whose elements are all integers) is TEXT in
+    # Elixir's own printing — ~c"..." inspects as the string it is — so
+    # it collapses to a length stub like a binary, never its codepoints.
+    if charlist != [] and Enum.all?(charlist, &is_integer/1) do
+      "<charlist:#{length(charlist)}>"
+    else
+      Enum.map(charlist, &bound/1)
+    end
+  end
 
   def bound(term) when is_tuple(term) do
     term

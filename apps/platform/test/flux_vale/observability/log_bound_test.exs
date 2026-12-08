@@ -71,6 +71,25 @@ defmodule FluxVale.Observability.LogBoundTest do
     assert LogBound.bound([1, "tw"]) == [1, "<binary:2>"]
   end
 
+  test "a charlist collapses to a length stub — inspect never shows the text" do
+    bounded = LogBound.bound(~c"secret@example.com")
+
+    assert bounded == "<charlist:18>"
+    refute inspect(bounded) =~ "@"
+  end
+
+  test "any all-integer list stubs, content aside" do
+    assert LogBound.bound([104, 105]) == "<charlist:2>"
+  end
+
+  test "a mixed list stays structural" do
+    assert LogBound.bound([:a, 1]) == [:a, 1]
+  end
+
+  test "an empty list stays an empty list" do
+    assert LogBound.bound([]) == []
+  end
+
   test "terms with no payload inspect as themselves" do
     ref = make_ref()
 
