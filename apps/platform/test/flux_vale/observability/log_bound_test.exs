@@ -78,6 +78,18 @@ defmodule FluxVale.Observability.LogBoundTest do
     assert LogBound.body_summary(%{"a@b.com" => 1}) == "keys=[a@b.com]"
   end
 
+  test "atom keys render as names through body_summary" do
+    assert LogBound.body_summary(%{status: :paid}) == "keys=[status]"
+  end
+
+  test "a composite map key inspects in both key converters" do
+    # Benign on purpose: the fallback exists so the converters answer
+    # every term, and this pins the structure it emits — never a
+    # redacted value.
+    assert LogBound.bound(%{{:id, 1} => :x}) == ["{:id, 1}"]
+    assert LogBound.body_summary(%{{:id, 1} => :x}) == "keys=[{:id, 1}]"
+  end
+
   test "a MapSet struct bounds to a plain map that inspects clean" do
     # The reviewer's crash: MapSet's own inspect (map_size on a
     # replaced field) must never fire — the bounded form is a plain
