@@ -1174,6 +1174,227 @@ defmodule FluxVale.Billing.Providers.PolarTest do
     end
   end
 
+  # The API version pin (#1036, ADR-0029 Am. 8): the header is set
+  # once in the shared client builder, so the proof is one assert per
+  # stub across every endpoint's happy path (and the conflict-path
+  # upsert legs), plus the production base URL.
+  describe "Polar-Version pin" do
+    test "create_checkout/2 pins the version" do
+      expect(Req, :post, fn req, opts ->
+        assert req.options[:base_url] == "https://sandbox-api.polar.sh"
+        assert Req.Request.get_header(req, "polar-version") == ["2026-10"]
+        assert Req.Request.get_header(req, "authorization") == ["Bearer sbx_token"]
+        assert opts[:url] == "/v1/checkouts/"
+
+        assert opts[:json] == %{
+                 "products" => ["prod_1"],
+                 "amount" => 500,
+                 "currency" => "usd",
+                 "success_url" =>
+                   "https://app.example/billing/topup/return/topup_1?checkout_id={CHECKOUT_ID}",
+                 "return_url" => "https://app.example/billing/topup/return/topup_1",
+                 "metadata" => %{"topup_id" => "topup_1"},
+                 "allow_discount_codes" => false,
+                 "customer_email" => "buyer@example.com",
+                 "customer_name" => "Buyer One"
+               }
+
+        {:ok,
+         %Req.Response{status: 200, body: %{"id" => "co_1", "url" => "https://checkout/co_1"}}}
+      end)
+
+      assert {:ok, %{payment_request_id: "co_1", checkout_url: "https://checkout/co_1"}} =
+               Polar.create_checkout(@request, [])
+    end
+
+    test "fetch_payment/1 pins the version" do
+      body = %{"id" => "co_1", "status" => "succeeded", "amount" => 10_000}
+
+      expect(Req, :get, fn req, opts ->
+        assert req.options[:base_url] == "https://sandbox-api.polar.sh"
+        assert Req.Request.get_header(req, "polar-version") == ["2026-10"]
+        assert Req.Request.get_header(req, "authorization") == ["Bearer sbx_token"]
+        assert opts[:url] == "/v1/checkouts/co_1"
+        {:ok, %Req.Response{status: 200, body: body}}
+      end)
+
+      assert {:ok, %{payment_request_id: "co_1", status: :completed, amount_cents: 10_000}} =
+               Polar.fetch_payment("co_1")
+    end
+
+    test "create_billing_session/2 pins the version on every happy-path leg" do
+      expect(Req, :post, fn req, opts ->
+        assert req.options[:base_url] == "https://sandbox-api.polar.sh"
+        assert Req.Request.get_header(req, "polar-version") == ["2026-10"]
+        assert Req.Request.get_header(req, "authorization") == ["Bearer sbx_token"]
+        assert opts[:url] == "/v1/customers/"
+
+        assert opts[:json] == %{
+                 "external_id" => @org_id,
+                 "email" => "buyer@example.com",
+                 "name" => "Buyer One",
+                 "billing_address" => %{"country" => "US", "state" => "CA"}
+               }
+
+        {:ok, %Req.Response{status: 200, body: %{"id" => "cus_1"}}}
+      end)
+
+      expect(Req, :post, fn req, opts ->
+        assert Req.Request.get_header(req, "polar-version") == ["2026-10"]
+        assert Req.Request.get_header(req, "authorization") == ["Bearer sbx_token"]
+        assert opts[:url] == "/v1/customer-sessions/"
+        assert opts[:json] == %{"customer_id" => "cus_1"}
+
+        {:ok,
+         %Req.Response{status: 200, body: %{"customer_portal_url" => "https://polar/portal"}}}
+      end)
+
+      assert {:ok, %{customer_id: "cus_1", portal_url: "https://polar/portal"}} =
+               Polar.create_billing_session(@session_request, [])
+    end
+
+    test "the conflict-path upsert legs pin the version too" do
+      expect(Req, :post, fn req, opts ->
+        assert Req.Request.get_header(req, "polar-version") == ["2026-10"]
+        assert Req.Request.get_header(req, "authorization") == ["Bearer sbx_token"]
+        assert opts[:url] == "/v1/customers/"
+        {:ok, %Req.Response{status: 422, body: %{"detail" => "external_id already exists"}}}
+      end)
+
+      # The stored address DIFFERS from the request's evidence — the
+      # PATCH leg fires.
+      expect(Req, :get, fn req, opts ->
+        assert Req.Request.get_header(req, "polar-version") == ["2026-10"]
+        assert Req.Request.get_header(req, "authorization") == ["Bearer sbx_token"]
+        assert opts[:url] == "/v1/customers/external/#{@org_id}"
+
+        {:ok,
+         %Req.Response{
+           status: 200,
+           body: %{
+             "id" => "cus_9",
+             "external_id" => @org_id,
+             "billing_address" => %{"country" => "CA"}
+           }
+         }}
+      end)
+
+      expect(Req, :patch, fn req, opts ->
+        assert Req.Request.get_header(req, "polar-version") == ["2026-10"]
+        assert Req.Request.get_header(req, "authorization") == ["Bearer sbx_token"]
+        assert opts[:url] == "/v1/customers/cus_9"
+
+        assert opts[:json] == %{
+                 "external_id" => @org_id,
+                 "email" => "buyer@example.com",
+                 "name" => "Buyer One",
+                 "billing_address" => %{"country" => "US", "state" => "CA"}
+               }
+
+        {:ok, %Req.Response{status: 200, body: %{"id" => "cus_9"}}}
+      end)
+
+      expect(Req, :post, fn req, opts ->
+        assert Req.Request.get_header(req, "polar-version") == ["2026-10"]
+        assert Req.Request.get_header(req, "authorization") == ["Bearer sbx_token"]
+        assert opts[:url] == "/v1/customer-sessions/"
+        assert opts[:json] == %{"customer_id" => "cus_9"}
+
+        {:ok,
+         %Req.Response{status: 200, body: %{"customer_portal_url" => "https://polar/portal"}}}
+      end)
+
+      assert {:ok, %{customer_id: "cus_9", portal_url: "https://polar/portal"}} =
+               Polar.create_billing_session(@session_request, [])
+    end
+
+    test "list_payment_methods/1 pins the version" do
+      expect(Req, :get, fn req, opts ->
+        assert Req.Request.get_header(req, "polar-version") == ["2026-10"]
+        assert Req.Request.get_header(req, "authorization") == ["Bearer sbx_token"]
+        assert opts[:url] == "/v1/customers/cus_1/payment-methods"
+
+        {:ok,
+         %Req.Response{
+           status: 200,
+           body: %{
+             "items" => [
+               %{"id" => "pm_2", "is_default" => false},
+               %{"id" => "pm_1", "is_default" => true}
+             ]
+           }
+         }}
+      end)
+
+      assert {:ok, 2, "pm_1"} = Polar.list_payment_methods("cus_1")
+    end
+
+    test "create_draft_charge/2 pins the version" do
+      expect(Req, :post, fn req, opts ->
+        assert Req.Request.get_header(req, "polar-version") == ["2026-10"]
+        assert Req.Request.get_header(req, "authorization") == ["Bearer sbx_token"]
+        assert opts[:url] == "/v1/orders/"
+
+        assert opts[:json] == %{
+                 "customer_id" => "cus_1",
+                 "product_id" => "prod_1",
+                 "amount" => 2500,
+                 "metadata" => %{"topup_id" => "topup_9"}
+               }
+
+        {:ok, %Req.Response{status: 200, body: %{"id" => "ord_1", "subtotal_amount" => 500}}}
+      end)
+
+      assert {:ok, %{order_id: "ord_1", amount_cents: 500}} =
+               Polar.create_draft_charge(@draft_request, customer_id: "cus_1")
+    end
+
+    test "finalize_charge/2 pins the version" do
+      expect(Req, :post, fn req, opts ->
+        assert Req.Request.get_header(req, "polar-version") == ["2026-10"]
+        assert Req.Request.get_header(req, "authorization") == ["Bearer sbx_token"]
+        assert opts[:url] == "/v1/orders/ord_1/finalize"
+        assert opts[:json] == %{}
+
+        {:ok, %Req.Response{status: 200, body: %{"status" => "paid", "subtotal_amount" => 500}}}
+      end)
+
+      assert {:ok,
+              %{order_id: "ord_1", amount_cents: 500, status: :completed, failure_reason: nil}} =
+               Polar.finalize_charge("ord_1", [])
+    end
+
+    test "fetch_order/1 pins the version" do
+      expect(Req, :get, fn req, opts ->
+        assert Req.Request.get_header(req, "polar-version") == ["2026-10"]
+        assert Req.Request.get_header(req, "authorization") == ["Bearer sbx_token"]
+        assert opts[:url] == "/v1/orders/ord_1"
+
+        {:ok,
+         %Req.Response{
+           status: 200,
+           body: %{"id" => "ord_1", "status" => "paid", "subtotal_amount" => 2975}
+         }}
+      end)
+
+      assert {:ok, %{order_id: "ord_1", status: :paid, amount_cents: 2975}} =
+               Polar.fetch_order("ord_1")
+    end
+
+    test "the pin rides the production base URL too" do
+      expect(Req, :post, fn req, _opts ->
+        assert req.options[:base_url] == "https://api.polar.sh"
+        assert Req.Request.get_header(req, "polar-version") == ["2026-10"]
+        assert Req.Request.get_header(req, "authorization") == ["Bearer sbx_token"]
+
+        {:ok,
+         %Req.Response{status: 200, body: %{"id" => "co_1", "url" => "https://checkout/co_1"}}}
+      end)
+
+      assert {:ok, _handle} = Polar.create_checkout(@request, server: "production")
+    end
+  end
+
   describe "behaviour defaults (the use-injected off-session lane)" do
     test "an adopter that defines none of the five answers :unsupported" do
       assert {:error, :unsupported} = NoLaneAdopter.create_billing_session(%{}, [])

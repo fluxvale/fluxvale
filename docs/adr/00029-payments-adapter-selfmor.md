@@ -234,3 +234,25 @@ check (`GET /v1/organizations/{id}` →
 `feature_settings.off_session_charges_enabled: true`). Nothing here
 changes Am. 6's MoR split: Polar's saved methods are Polar's vault;
 we store provider-scoped references only.
+
+## Amendment 8 (2026-12-09): the API version pin (#1036)
+
+**Trigger**: Polar versions its API quarterly. Requests without a
+`Polar-Version` header ride the Current version, and each quarterly
+release makes a new version Current while removing the one two
+releases back — 2026-04 is removed at the January 2027 flip (Polar's
+changelog dates it January 1; their announcement says January 11 —
+plan to the earlier). The adapter sent no version header.
+
+**Decision**: every outgoing request pins `Polar-Version: 2026-10` —
+the version the integration already rides (Current since 2026-10-01),
+so the pin changes nothing today and only freezes the contract against
+the January flip. The webhook endpoints' dashboard `api_version`
+(2026-10 at provisioning) is the owner's to verify separately — it
+does not follow the API client.
+
+**Revisit trigger**: each Polar quarterly release. 2026-10 is removed
+at the April 2027 release, so the pin must move before that; the
+2027-01 diff is verified non-breaking for our surface in #1036's plan
+(checkout `products` list already sent, no events ingestion, fields we
+read survive).
