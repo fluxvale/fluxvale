@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# Sobelow gate (#1041): the ONE command both homes run — the nightly
-# pentest job (.github/workflows/pentest.yml) and the pull-request
-# lane (.github/workflows/ci.yml) — so the two cannot drift. Local
-# parity: `mise x -- ./scripts/sobelow-gate.sh` from the repo root is
-# the same gate CI runs.
+# Sobelow gate (#1041): the one command the gate's homes share — this
+# script. The nightly pentest job (.github/workflows/pentest.yml)
+# runs it today; the pull-request lane (.github/workflows/ci.yml)
+# joins it in #1041's lane PR, so the command and the sobelow pin
+# cannot fork between the homes (the BEAM pin, setup, and artifact
+# upload stay per-job either way). Local parity: `mise x --
+# ./scripts/sobelow-gate.sh` from the repo root is the same gate CI
+# runs.
 #
 # Gate shape (unchanged from the pre-#1041 nightly): any finding
 # outside apps/platform/.sobelow-skips reds the run (--exit low),
@@ -16,7 +19,8 @@
 # With --format json sobelow prints NOTHING to stdout, green or red;
 # the verdict lives in the report. A red run therefore names its
 # findings HERE (one ::error:: line each; GitHub renders them as
-# check annotations) — or nowhere in the log.
+# check annotations) — or, when the report itself is unusable, a
+# broken-run error instead, never a silent red.
 set -euo pipefail
 
 if [ ! -f apps/platform/mix.exs ]
@@ -26,23 +30,36 @@ then
 fi
 
 mix escript.install hex sobelow 0.18.1 --force
-export PATH="$HOME/.mix/escripts:$PATH"
+# MIX_HOME-aware: mix installs the escript into ${MIX_HOME:-$HOME/.mix}/escripts
+# (setup-beam leaves MIX_HOME unset, so CI lands in ~/.mix/escripts; mise x sets
+# MIX_HOME to the per-version .mix). Prepend the REAL install dir so a stale
+# $HOME/.mix/escripts escript can never shadow the pinned 0.18.1.
+export PATH="${MIX_HOME:-$HOME/.mix}/escripts:$PATH"
 
 cd apps/platform
+# Fail closed on stale reports: a scan that dies before writing must not
+# re-read the previous run's findings (the -s guards below depend on it).
+rm -f sobelow-report.json
 status=0
 sobelow --private --skip --exit low --strict --format json --out sobelow-report.json || status=$?
 
 if [ "$status" -ne 0 ]
 then
-  echo "sobelow exited ${status} — untriaged findings (full report: apps/platform/sobelow-report.json):" >&2
-  if command -v jq >/dev/null 2>&1 && [ -f sobelow-report.json ]
+  dump=""
+  if [ -s sobelow-report.json ] && command -v jq >/dev/null 2>&1
   then
-    jq -r '.findings | to_entries[] | .value[] | "::error::\(.type) at \(.file):\(.line) (variable \(.variable // "-")) — untriaged: fix at source or add a justified .sobelow-skips entry"' sobelow-report.json >&2
-  elif [ -f sobelow-report.json ]
+    dump="$(jq -r '.findings | to_entries[] | .value[] | "::error::\(.type) at \(.file):\(.line) (variable \(.variable // "-")) — untriaged: fix at source or add a justified .sobelow-skips entry"' sobelow-report.json 2>/dev/null || true)"
+  fi
+  if [ -n "$dump" ]
   then
+    echo "sobelow exited ${status} — untriaged findings (full report: apps/platform/sobelow-report.json):" >&2
+    printf '%s\n' "$dump" >&2
+  elif [ -s sobelow-report.json ]
+  then
+    echo "::error::sobelow exited ${status}; the report yielded no parseable findings — raw report follows. A red with no findings named is a broken run, not a finding verdict" >&2
     cat sobelow-report.json >&2
   else
-    echo "::error::sobelow exited ${status} without writing a report — the scan itself broke; this is not a finding verdict" >&2
+    echo "::error::sobelow exited ${status} without a usable report — the scan itself broke; this is not a finding verdict" >&2
   fi
   exit "$status"
 fi
