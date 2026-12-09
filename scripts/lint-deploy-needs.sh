@@ -33,7 +33,7 @@ workflow="${1:-.github/workflows/ci.yml}"
 # Jobs that never RUN on main (PR-only by their own if: — they
 # conclude there as "skipped") — the gate must not need them. Extend
 # only with a job that is skipped on EVERY main trigger.
-pr_only="linked-issues platform-image"
+pr_only="linked-issues platform-image sobelow"
 
 # The deploy chain downstream of (and including) the gate, plus the
 # umbrella — matrix lanes are what is left.
