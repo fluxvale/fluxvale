@@ -59,3 +59,7 @@ npm-debug.log
 /.prebuilt/*/*
 !/.prebuilt/*/.gitkeep
 /.prebuilt-glibc/*
+
+# Sobelow's JSON report (scripts/sobelow-gate.sh) — local-run noise,
+# never committed
+/sobelow-report.json
