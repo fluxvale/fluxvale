@@ -32,12 +32,14 @@ fi
 mix escript.install hex sobelow 0.18.1 --force
 # Mix is the source of truth for where the escript landed — the install
 # task itself writes to Mix.path_for(:escripts) (MIX_HOME first, then
-# MIX_XDG, then the ~/.mix default). Ask it and prepend that dir, so no
-# stale escript in any layout can shadow the pinned 0.18.1; if the eval
-# itself fails, fall back to the two layouts this repo's environments
-# actually use.
-escripts_dir="$(mix eval --no-mix-exs 'IO.puts(Mix.path_for(:escripts))' 2>/dev/null || true)"
-export PATH="${escripts_dir:-${MIX_HOME:-$HOME/.mix}/escripts}:$PATH"
+# MIX_XDG, then the ~/.mix default). Ask it, expand it absolute (a
+# relative MIX_HOME must anchor to the invocation dir, not the app dir
+# the cd below moves to), and prepend it so no stale escript in any
+# layout can shadow the pinned 0.18.1. A failed lookup fails the run
+# here, loudly — never run an unverified escript.
+escripts_dir="$(mix eval --no-mix-exs 'IO.puts(Path.expand(Mix.path_for(:escripts)))')"
+[ -n "$escripts_dir" ] || { echo "::error::mix eval returned no escripts dir — the toolchain lookup broke; this is not a finding verdict" >&2; exit 2; }
+export PATH="$escripts_dir:$PATH"
 
 cd apps/platform
 # Fail closed on stale reports: a scan that dies before writing must not
