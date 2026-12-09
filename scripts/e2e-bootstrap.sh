@@ -127,7 +127,7 @@ docker push "$REGISTRY_HOST/fluxvale/platform-dev:$tag"
 # silent burn comes with evidence: failure class, when, and the
 # apiserver's side of it.
 # One prefixed line per direct probe (path, exit status, first output
-# line) — the loadbalancer-bypass arms of the dump below.
+# line) — the dump's probe arms below, direct and through-path.
 dump_probe() {
   local label="$1"; shift
   local out st
@@ -145,12 +145,15 @@ dump_probe() {
 }
 echo "==> waiting for the API server openapi document"
 # Gate is v3 only: apply's validation fetch is v3-shaped (it never
-# requests /openapi/v2 — verified by a request-level transcript), so v2
-# stays a dump-time diagnostic, not a gate. Bound default is #956's
+# requests /openapi/v2 — verified by a request-level transcript, #1021),
+# so v2 stays a dump-time diagnostic, not a gate. Bound default is #956's
 # sizing; E2E_OPENAPI_WAIT_SECONDS is the knob for the local harness and dev.
 wait_start=$SECONDS
 deadline=$((SECONDS + ${E2E_OPENAPI_WAIT_SECONDS:-180}))
 until err="$(kubectl get --request-timeout=5s --raw /openapi/v3 2>&1 >/dev/null)"; do
+  # Token order matters: EOF and refused before timeout — kubectl error
+  # texts embed the request URL (which carries timeout=5s); reordered,
+  # every EOF and refused would misfile as timeout.
   if grep -qiE 'ServiceUnavailable|unable to handle the request' <<<"$err"; then
     token=503
   elif grep -q 'EOF' <<<"$err"; then
@@ -167,9 +170,11 @@ until err="$(kubectl get --request-timeout=5s --raw /openapi/v3 2>&1 >/dev/null)
     bootstrap_retry_log "openapi not servable after ${E2E_OPENAPI_WAIT_SECONDS:-180}s — first apply would fail its validation fetch"
     timeout 15 docker ps -a --filter name=k3d-fluxvale --format '{{.Names}}: {{.Status}}' 2>&1 |
       sed 's/^/bootstrap-openapi-dump: /' >&2 || true
-    timeout 15 docker logs --tail 100 k3d-fluxvale-server-0 2>&1 |
-      grep -iE 'openapi|handler|ready|fatal|panic' | tail -20 |
-      sed 's/^/bootstrap-openapi-dump: /' >&2 || true
+    log_tail="$(timeout 15 docker logs --tail 100 k3d-fluxvale-server-0 2>&1)" || \
+      printf 'bootstrap-openapi-dump: docker logs exit=%s %s\n' "$?" "${log_tail%%$'\n'*}" >&2
+    grep -iE 'openapi|handler|ready|fatal|panic' <<<"$log_tail" | tail -20 |
+      sed 's/^/bootstrap-openapi-dump: /' >&2 || \
+      echo 'bootstrap-openapi-dump: apiserver log tail: no openapi|handler|ready|fatal|panic lines in the last 100' >&2
     dump_probe "exec /readyz" docker exec k3d-fluxvale-server-0 k3s kubectl get --raw /readyz
     dump_probe "exec /openapi/v2" docker exec k3d-fluxvale-server-0 k3s kubectl get --raw /openapi/v2
     dump_probe "exec /openapi/v3" docker exec k3d-fluxvale-server-0 k3s kubectl get --raw /openapi/v3
