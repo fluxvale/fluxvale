@@ -322,6 +322,13 @@ boot — unset in dev/test, the adapter answers
 Both secrets are minted in the Polar dashboard, stored in 1Password by
 the owner, never printed.
 
+The Polar client pins `Polar-Version: 2026-10` on every request
+([ADR-0029](adr/00029-payments-adapter-selfmor.md) Am. 8). The webhook
+endpoints' `api_version` in the Polar dashboards must stay on the same
+version — Polar's quarterly releases remove the two-versions-back
+version, so the pin is revisited each quarter (2026-10 goes at the
+April 2027 release).
+
 ### Provisioning (API, needs the token)
 
 Collection endpoints take a trailing slash — `GET

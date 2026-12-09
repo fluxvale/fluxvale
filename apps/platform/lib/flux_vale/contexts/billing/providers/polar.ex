@@ -106,6 +106,14 @@ defmodule FluxVale.Billing.Providers.Polar do
     "production" => "https://api.polar.sh"
   }
 
+  # The API version pin (#1036, ADR-0029 Am. 8): Polar's quarterly
+  # release moves headerless requests to the new Current — pin the
+  # version the integration is tested against (2026-10, Current since
+  # 2026-10-01). Keep in sync with the webhook endpoints' api_version
+  # in the Polar dashboards; Polar removes a version two releases
+  # after it was Current, so this pin is revisited each quarter.
+  @polar_version "2026-10"
+
   # Checkout-session statuses ("open"/"confirmed"/…) normalized to
   # the behaviour's vocabulary; payment-row status is derived below.
   @status_map %{
@@ -388,7 +396,15 @@ defmodule FluxVale.Billing.Providers.Polar do
   defp client(config) do
     with {:ok, access_token} <- fetch_config(config, :access_token),
          {:ok, base_url} <- base_url(config) do
-      req = Req.new(base_url: base_url, headers: [{"authorization", "Bearer " <> access_token}])
+      req =
+        Req.new(
+          base_url: base_url,
+          headers: [
+            {"authorization", "Bearer " <> access_token},
+            {"polar-version", @polar_version}
+          ]
+        )
+
       {:ok, req}
     end
   end
