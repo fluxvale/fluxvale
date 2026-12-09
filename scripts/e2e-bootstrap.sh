@@ -75,6 +75,8 @@ apply_with_retry() {
 if ! k3d cluster list --no-headers 2>/dev/null | grep -q '^fluxvale '; then
   echo "==> creating k3d cluster + local registry"
   k3d cluster create --config deploy/local/k3d.yaml
+  # scopes the openapi timeout's delete: removes only what this run created
+  cluster_created=1
 else
   echo "==> k3d cluster exists"
 fi
@@ -184,14 +186,19 @@ until err="$(kubectl get --request-timeout=5s --raw /openapi/v3 2>&1 >/dev/null)
     dump_probe "through /healthz" kubectl get --request-timeout=5s --raw /healthz
     # The step's retry is idempotent-reuse by design (#578 congestion, time
     # heals); the openapi wedge is cluster-resident, every observed clear
-    # needed a fresh cluster — THIS exit alone deletes it, others exit intact.
-    # Local runs share the tilt dev cluster: this exit deletes the dev stack
-    # with its local-path data (CNPG volumes, MinIO objects) — k3d.yaml's
-    # documented lifecycle. E2E_OPENAPI_WAIT_SECONDS is the harness's knob,
-    # not dev's — a short bound fires this on a merely young apiserver.
-    bootstrap_retry_log "openapi timeout — deleting the cluster so the next attempt creates a fresh one"
-    timeout --kill-after=10s 60s k3d cluster delete fluxvale ||
-      bootstrap_retry_log "cluster delete failed — next attempt will reuse the wedged cluster"
+    # needed a fresh cluster. The delete is scoped to a cluster THIS run
+    # created (CI always qualifies: fresh runners, no workflow pre-creates);
+    # a pre-existing cluster keeps the header's idempotent-re-run promise —
+    # the tilt stack and its local-path data survive a mere timeout.
+    # E2E_OPENAPI_WAIT_SECONDS is the harness's knob, not dev's — a short
+    # bound fires this on a merely young apiserver.
+    if [ "${cluster_created:-}" = 1 ]; then
+      bootstrap_retry_log "openapi timeout — deleting the cluster so the next attempt creates a fresh one"
+      timeout --kill-after=10s 60s k3d cluster delete fluxvale ||
+        bootstrap_retry_log "cluster delete failed — next attempt will reuse the wedged cluster"
+    else
+      bootstrap_retry_log "openapi timeout — the cluster predates this run, left in place (if it stays wedged, delete it by hand: k3d cluster delete fluxvale)"
+    fi
     exit 1
   }
   sleep 5
