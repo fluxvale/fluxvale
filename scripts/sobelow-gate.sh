@@ -30,11 +30,14 @@ then
 fi
 
 mix escript.install hex sobelow 0.18.1 --force
-# MIX_HOME-aware: mix installs the escript into ${MIX_HOME:-$HOME/.mix}/escripts
-# (setup-beam leaves MIX_HOME unset, so CI lands in ~/.mix/escripts; mise x sets
-# MIX_HOME to the per-version .mix). Prepend the REAL install dir so a stale
-# $HOME/.mix/escripts escript can never shadow the pinned 0.18.1.
-export PATH="${MIX_HOME:-$HOME/.mix}/escripts:$PATH"
+# Mix is the source of truth for where the escript landed — the install
+# task itself writes to Mix.path_for(:escripts) (MIX_HOME first, then
+# MIX_XDG, then the ~/.mix default). Ask it and prepend that dir, so no
+# stale escript in any layout can shadow the pinned 0.18.1; if the eval
+# itself fails, fall back to the two layouts this repo's environments
+# actually use.
+escripts_dir="$(mix eval --no-mix-exs 'IO.puts(Mix.path_for(:escripts))' 2>/dev/null || true)"
+export PATH="${escripts_dir:-${MIX_HOME:-$HOME/.mix}/escripts}:$PATH"
 
 cd apps/platform
 # Fail closed on stale reports: a scan that dies before writing must not
