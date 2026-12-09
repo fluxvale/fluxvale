@@ -149,7 +149,7 @@ echo "==> waiting for the API server openapi document"
 # Gate is v3 only: apply's validation fetch is v3-shaped (it never
 # requests /openapi/v2 — verified by a request-level transcript, #1021),
 # so v2 stays a dump-time diagnostic, not a gate. Bound default is #956's
-# sizing; E2E_OPENAPI_WAIT_SECONDS is the knob for the local harness and dev.
+# sizing; E2E_OPENAPI_WAIT_SECONDS is the knob for the local harness.
 wait_start=$SECONDS
 deadline=$((SECONDS + ${E2E_OPENAPI_WAIT_SECONDS:-180}))
 until err="$(kubectl get --request-timeout=5s --raw /openapi/v3 2>&1 >/dev/null)"; do
