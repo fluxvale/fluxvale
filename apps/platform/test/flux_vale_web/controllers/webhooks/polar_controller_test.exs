@@ -18,8 +18,11 @@ defmodule FluxValeWeb.Webhooks.PolarControllerTest do
 
   alias FluxVale.Billing
   alias FluxVale.Billing.AutoRechargeSetting
+  alias FluxVale.Billing.LedgerEntry
   alias FluxVale.Billing.Topup
   alias FluxVale.TestSupport.BillingFixtures
+
+  require Ash.Query
 
   # Fixture signing material — never a real secret.
   @key "polar_test_signing_key"
@@ -147,6 +150,119 @@ defmodule FluxValeWeb.Webhooks.PolarControllerTest do
     Jason.encode!(%{type: "order.paid", data: data})
   end
 
+  # ── 2026-10 replay fixtures (#1036) ──
+  # The dashboard endpoint runs Polar's 2026-10 API version: real
+  # deliveries carry the full documented shapes below the same
+  # envelope (type, timestamp, api_version). Unknown extra fields
+  # must not move the credit, the idempotency or the acks.
+
+  # The full 2026-10 Order object — every documented field, the id
+  # and checkout_id parameterized (an off-session draft, #829, has no
+  # checkout session; its own id is the payment identity).
+  defp paid_order_2026_10(id, checkout_id, subtotal_cents, opts) do
+    base =
+      %{
+        id: id,
+        created_at: "2026-10-01T00:00:00Z",
+        modified_at: "2026-10-01T00:00:05Z",
+        status: "paid",
+        paid: true,
+        subtotal_amount: subtotal_cents,
+        discount_amount: 0,
+        net_amount: subtotal_cents,
+        tax_amount: 0,
+        # Deliberately diverges from the subtotal (the minimal fixture
+        # above does the same): the credit maps subtotal_amount, never
+        # the total.
+        total_amount: subtotal_cents - 50,
+        applied_balance_amount: 0,
+        due_amount: 0,
+        refunded_amount: 0,
+        refunded_tax_amount: 0,
+        currency: "usd",
+        billing_reason: "purchase",
+        billing_name: "Test Buyer",
+        billing_address: replay_billing_address(),
+        invoice_number: "INV-2026-0001",
+        is_invoice_generated: true,
+        receipt_number: "rcpt_1",
+        units: nil,
+        customer_id: "cus_1",
+        product_id: "prod_1",
+        discount_id: nil,
+        subscription_id: nil,
+        checkout_id: checkout_id,
+        metadata: %{},
+        platform_fee_amount: 0,
+        platform_fee_currency: "usd",
+        customer: %{id: "cus_1", email: "buyer@example.com", name: "Test Buyer"},
+        product: %{id: "prod_1", name: "Wallet credits"},
+        discount: nil,
+        subscription: nil,
+        items: [],
+        description: "Wallet credits",
+        refundable_amount: subtotal_cents - 50,
+        refundable_tax_amount: 0
+      }
+
+    case Keyword.fetch(opts, :topup_id) do
+      {:ok, topup_id} -> Map.put(base, :metadata, %{topup_id: topup_id})
+      :error -> base
+    end
+  end
+
+  defp order_paid_payload_2026_10(subtotal_cents, opts \\ []) do
+    data = paid_order_2026_10("ord_1", "co_1", subtotal_cents, opts)
+    replay_payload("order.paid", data)
+  end
+
+  defp draft_order_paid_payload_2026_10(subtotal_cents, order_id, opts \\ []) do
+    data = paid_order_2026_10(order_id, nil, subtotal_cents, opts)
+    replay_payload("order.paid", data)
+  end
+
+  # The full 2026-10 CustomerState (individual).
+  defp customer_state_changed_payload_2026_10 do
+    data =
+      %{
+        id: "cus_1",
+        created_at: "2026-10-01T00:00:00Z",
+        modified_at: "2026-10-01T00:00:05Z",
+        metadata: %{},
+        email: "buyer@example.com",
+        email_verified: true,
+        type: "individual",
+        name: "Test Buyer",
+        billing_name: "Test Buyer",
+        billing_address: replay_billing_address(),
+        tax_id: nil,
+        organization_id: nil,
+        deleted_at: nil,
+        first_user_event_at: nil,
+        avatar_url: nil,
+        active_subscriptions: [],
+        granted_benefits: [],
+        active_meters: []
+      }
+
+    replay_payload("customer.state_changed", data)
+  end
+
+  # The 2026-10 delivery envelope: every payload names the API version
+  # that shaped it and carries a delivery timestamp.
+  defp replay_payload(type, data) do
+    Jason.encode!(%{
+      type: type,
+      timestamp: "2026-10-01T00:00:05Z",
+      api_version: "2026-10",
+      data: data
+    })
+  end
+
+  defp replay_billing_address do
+    %{line1: "100 Test St", city: "Portland", state: "OR", postal_code: "97205", country: "US"}
+  end
+
   defp deliver(raw_body, opts \\ []) do
     id = "msg_polar_1"
     ts = Keyword.get_lazy(opts, :timestamp, &now_ts/0)
@@ -190,6 +306,14 @@ defmodule FluxValeWeb.Webhooks.PolarControllerTest do
   defp wallet_of_org(org) do
     {:ok, wallet} = Billing.ensure_wallet(org)
     wallet
+  end
+
+  # The credit's ledger rows by idempotency key — polar:<payment id>.
+  defp ledger_entries!(wallet_id, idempotency_key) do
+    LedgerEntry
+    |> Ash.Query.for_read(:read, %{})
+    |> Ash.Query.filter(wallet_id == ^wallet_id and idempotency_key == ^idempotency_key)
+    |> Ash.read!(authorize?: false)
   end
 
   test "a verified order.paid credits the wallet and acks" do
@@ -544,5 +668,59 @@ defmodule FluxValeWeb.Webhooks.PolarControllerTest do
       |> post("/webhooks/polar", "")
 
     assert %{"error" => "misconfigured"} = json_response(conn, 500)
+  end
+
+  # ── 2026-10 payload replay (#1036) ──
+  # The same controller under the full documented delivery shapes.
+
+  test "a full 2026-10 order.paid delivery credits the wallet" do
+    {topup, wallet} = attached_topup!(500)
+
+    conn = deliver(order_paid_payload_2026_10(500, topup_id: topup.id))
+    assert %{"received" => true} = json_response(conn, 200)
+
+    assert {:ok, 500} = Billing.balance(wallet, authorize?: false)
+    completed = Topup.get_by_id!(topup.id, authorize?: false)
+    assert completed.status == :completed
+    assert completed.payment_id == "co_1"
+
+    assert [entry] = ledger_entries!(wallet.id, "polar:co_1")
+    assert entry.amount == 500
+  end
+
+  test "a full 2026-10 off-session order.paid keys the order id space" do
+    {topup, wallet} = attached_auto_topup!("ord_9", 500)
+
+    conn = deliver(draft_order_paid_payload_2026_10(500, "ord_9", topup_id: topup.id))
+    assert %{"received" => true} = json_response(conn, 200)
+
+    assert {:ok, 500} = Billing.balance(wallet, authorize?: false)
+    completed = Topup.get_by_id!(topup.id, authorize?: false)
+    assert completed.status == :completed
+    assert completed.payment_id == "ord_9"
+
+    assert [entry] = ledger_entries!(wallet.id, "polar:ord_9")
+    assert entry.amount == 500
+  end
+
+  test "a full 2026-10 customer.state_changed acks without touching the credit path" do
+    {_topup, wallet} = attached_topup!(500)
+    reject(FluxVale.Billing, :complete_topup, 1)
+
+    conn = deliver(customer_state_changed_payload_2026_10())
+    assert %{"received" => true} = json_response(conn, 200)
+    assert {:ok, 0} = Billing.balance(wallet, authorize?: false)
+  end
+
+  test "a replayed 2026-10 order.paid never double-credits" do
+    {topup, wallet} = attached_topup!(500)
+
+    _first = deliver(order_paid_payload_2026_10(500, topup_id: topup.id))
+    replay = deliver(order_paid_payload_2026_10(500, topup_id: topup.id))
+
+    assert %{"received" => true} = json_response(replay, 200)
+    assert {:ok, 500} = Billing.balance(wallet, authorize?: false)
+    assert Topup.get_by_id!(topup.id, authorize?: false).status == :completed
+    assert [_entry] = ledger_entries!(wallet.id, "polar:co_1")
   end
 end
