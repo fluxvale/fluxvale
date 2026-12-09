@@ -151,9 +151,10 @@ echo "==> waiting for the API server openapi document"
 wait_start=$SECONDS
 deadline=$((SECONDS + ${E2E_OPENAPI_WAIT_SECONDS:-180}))
 until err="$(kubectl get --request-timeout=5s --raw /openapi/v3 2>&1 >/dev/null)"; do
-  # Token order matters: EOF and refused before timeout — kubectl error
-  # texts embed the request URL (which carries timeout=5s); reordered,
-  # every EOF and refused would misfile as timeout.
+  # Token order is defensive: EOF and refused before timeout — the
+  # observed kubectl 1.36.4 texts carry no URL, but url.Error variants
+  # from other paths embed the request URL (which carries timeout=5s)
+  # and would misfile as timeout if tested after it.
   if grep -qiE 'ServiceUnavailable|unable to handle the request' <<<"$err"; then
     token=503
   elif grep -q 'EOF' <<<"$err"; then
@@ -170,11 +171,13 @@ until err="$(kubectl get --request-timeout=5s --raw /openapi/v3 2>&1 >/dev/null)
     bootstrap_retry_log "openapi not servable after ${E2E_OPENAPI_WAIT_SECONDS:-180}s — first apply would fail its validation fetch"
     timeout 15 docker ps -a --filter name=k3d-fluxvale --format '{{.Names}}: {{.Status}}' 2>&1 |
       sed 's/^/bootstrap-openapi-dump: /' >&2 || true
-    log_tail="$(timeout 15 docker logs --tail 100 k3d-fluxvale-server-0 2>&1)" || \
+    if log_tail="$(timeout 15 docker logs --tail 500 k3d-fluxvale-server-0 2>&1)"; then
+      grep -iE 'openapi|handler|ready|fatal|panic' <<<"$log_tail" | tail -20 |
+        sed 's/^/bootstrap-openapi-dump: /' >&2 || \
+        echo 'bootstrap-openapi-dump: apiserver log tail: no openapi|handler|ready|fatal|panic lines in the last 500' >&2
+    else
       printf 'bootstrap-openapi-dump: docker logs exit=%s %s\n' "$?" "${log_tail%%$'\n'*}" >&2
-    grep -iE 'openapi|handler|ready|fatal|panic' <<<"$log_tail" | tail -20 |
-      sed 's/^/bootstrap-openapi-dump: /' >&2 || \
-      echo 'bootstrap-openapi-dump: apiserver log tail: no openapi|handler|ready|fatal|panic lines in the last 100' >&2
+    fi
     dump_probe "exec /readyz" docker exec k3d-fluxvale-server-0 k3s kubectl get --raw /readyz
     dump_probe "exec /openapi/v2" docker exec k3d-fluxvale-server-0 k3s kubectl get --raw /openapi/v2
     dump_probe "exec /openapi/v3" docker exec k3d-fluxvale-server-0 k3s kubectl get --raw /openapi/v3
