@@ -151,14 +151,17 @@ defmodule FluxValeWeb.Webhooks.PolarControllerTest do
   end
 
   # ── 2026-10 replay fixtures (#1036) ──
-  # The dashboard endpoint runs Polar's 2026-10 API version: real
-  # deliveries carry the full documented shapes below the same
-  # envelope (type, timestamp, api_version). Unknown extra fields
-  # must not move the credit, the idempotency or the acks.
+  # The dashboard endpoint runs Polar's 2026-10 API version. The
+  # fixtures carry the documented envelope (type, timestamp,
+  # api_version) and the full top-level Order/CustomerState shapes —
+  # every required field, nested objects trimmed to identity. The
+  # fields the controller never reads must not move the credit, the
+  # idempotency or the acks.
 
-  # The full 2026-10 Order object — every documented field, the id
-  # and checkout_id parameterized (an off-session draft, #829, has no
-  # checkout session; its own id is the payment identity).
+  # The 2026-10 Order object — every required field, the id and
+  # checkout_id parameterized (an off-session draft, #829, has no
+  # checkout session; its own id is the payment identity). Nested
+  # customer/product carry the identity fields only.
   defp paid_order_2026_10(id, checkout_id, subtotal_cents, opts) do
     base =
       %{
@@ -171,9 +174,10 @@ defmodule FluxValeWeb.Webhooks.PolarControllerTest do
         discount_amount: 0,
         net_amount: subtotal_cents,
         tax_amount: 0,
-        # Deliberately diverges from the subtotal (the minimal fixture
-        # above does the same): the credit maps subtotal_amount, never
-        # the total.
+        # Deliberately diverges from the subtotal with nothing in the
+        # sibling fields explaining it (the minimal fixture above does
+        # the same): the credit maps subtotal_amount, never the total,
+        # whatever explains the gap.
         total_amount: subtotal_cents - 50,
         applied_balance_amount: 0,
         due_amount: 0,
@@ -201,7 +205,8 @@ defmodule FluxValeWeb.Webhooks.PolarControllerTest do
         subscription: nil,
         items: [],
         description: "Wallet credits",
-        refundable_amount: subtotal_cents - 50,
+        # Refundable follows the net: net + applied balance - refunded.
+        refundable_amount: subtotal_cents,
         refundable_tax_amount: 0
       }
 
@@ -221,7 +226,7 @@ defmodule FluxValeWeb.Webhooks.PolarControllerTest do
     replay_payload("order.paid", data)
   end
 
-  # The full 2026-10 CustomerState (individual).
+  # The 2026-10 CustomerState (individual) — every required field.
   defp customer_state_changed_payload_2026_10 do
     data =
       %{
@@ -722,5 +727,20 @@ defmodule FluxValeWeb.Webhooks.PolarControllerTest do
     assert {:ok, 500} = Billing.balance(wallet, authorize?: false)
     assert Topup.get_by_id!(topup.id, authorize?: false).status == :completed
     assert [_entry] = ledger_entries!(wallet.id, "polar:co_1")
+  end
+
+  test "a full 2026-10 order.paid with empty metadata credits by payment_request_id alone" do
+    {topup, wallet} = attached_topup!(500)
+
+    conn = deliver(order_paid_payload_2026_10(500))
+    assert %{"received" => true} = json_response(conn, 200)
+
+    assert {:ok, 500} = Billing.balance(wallet, authorize?: false)
+    completed = Topup.get_by_id!(topup.id, authorize?: false)
+    assert completed.status == :completed
+    assert completed.payment_id == "co_1"
+
+    assert [entry] = ledger_entries!(wallet.id, "polar:co_1")
+    assert entry.amount == 500
   end
 end
