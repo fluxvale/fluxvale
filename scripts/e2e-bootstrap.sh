@@ -185,8 +185,12 @@ until err="$(kubectl get --request-timeout=5s --raw /openapi/v3 2>&1 >/dev/null)
     # The step's retry is idempotent-reuse by design (#578 congestion, time
     # heals); the openapi wedge is cluster-resident, every observed clear
     # needed a fresh cluster — THIS exit alone deletes it, others exit intact.
+    # Local runs share the tilt dev cluster: this exit deletes the dev stack
+    # with its local-path data (CNPG volumes, MinIO objects) — k3d.yaml's
+    # documented lifecycle. E2E_OPENAPI_WAIT_SECONDS is the harness's knob,
+    # not dev's — a short bound fires this on a merely young apiserver.
     bootstrap_retry_log "openapi timeout — deleting the cluster so the next attempt creates a fresh one"
-    timeout 60 k3d cluster delete fluxvale ||
+    timeout --kill-after=10s 60s k3d cluster delete fluxvale ||
       bootstrap_retry_log "cluster delete failed — next attempt will reuse the wedged cluster"
     exit 1
   }
