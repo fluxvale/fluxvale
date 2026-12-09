@@ -284,7 +284,7 @@ if ! kubectl -n "$NAMESPACE" rollout status deployment/minio --timeout=180s; the
   bootstrap_retry_log "minio rollout not ready after 180s — dumping the pod state"
   {
     timeout 15 kubectl -n "$NAMESPACE" get pods -l app=minio -o wide 2>&1
-    timeout 15 kubectl -n "$NAMESPACE" describe pods -l app=minio 2>&1 | sed -n '/^Events:/,$p'
+    timeout 15 kubectl -n "$NAMESPACE" describe pods -l app=minio 2>&1
     timeout 15 kubectl -n "$NAMESPACE" get events --sort-by=.lastTimestamp 2>&1 | tail -20
   } | sed 's/^/bootstrap-minio-dump: /' >&2 || true
   exit 1
