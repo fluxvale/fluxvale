@@ -1254,9 +1254,10 @@ defmodule FluxVale.Billing.Providers.PolarTest do
     end
 
     test "the conflict-path upsert legs pin the version too" do
-      expect(Req, :post, fn req, _opts ->
+      expect(Req, :post, fn req, opts ->
         assert Req.Request.get_header(req, "polar-version") == ["2026-10"]
         assert Req.Request.get_header(req, "authorization") == ["Bearer sbx_token"]
+        assert opts[:url] == "/v1/customers/"
         {:ok, %Req.Response{status: 422, body: %{"detail" => "external_id already exists"}}}
       end)
 
