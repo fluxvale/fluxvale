@@ -154,14 +154,13 @@ defmodule FluxValeWeb.Webhooks.PolarControllerTest do
   # The dashboard endpoint runs Polar's 2026-10 API version. The
   # fixtures carry the documented envelope (type, timestamp,
   # api_version) and the full top-level Order/CustomerState shapes —
-  # every required field, nested objects trimmed to identity. The
-  # fields the controller never reads must not move the credit, the
-  # idempotency or the acks.
+  # every required field, the nested customer and product objects
+  # complete. The fields the controller never reads must not move
+  # the credit, the idempotency or the acks.
 
   # The 2026-10 Order object — every required field, the id and
   # checkout_id parameterized (an off-session draft, #829, has no
-  # checkout session; its own id is the payment identity). Nested
-  # customer/product carry the identity fields only.
+  # checkout session; its own id is the payment identity).
   defp paid_order_2026_10(id, checkout_id, subtotal_cents, opts) do
     base =
       %{
@@ -199,8 +198,41 @@ defmodule FluxValeWeb.Webhooks.PolarControllerTest do
         metadata: %{},
         platform_fee_amount: 0,
         platform_fee_currency: "usd",
-        customer: %{id: "cus_1", email: "buyer@example.com", name: "Test Buyer"},
-        product: %{id: "prod_1", name: "Wallet credits"},
+        customer: %{
+          id: "cus_1",
+          created_at: "2026-10-01T00:00:00Z",
+          modified_at: "2026-10-01T00:00:05Z",
+          metadata: %{},
+          email: "buyer@example.com",
+          email_verified: true,
+          type: "individual",
+          name: "Test Buyer",
+          billing_name: "Test Buyer",
+          billing_address: replay_billing_address(),
+          tax_id: nil,
+          organization_id: "org_1",
+          deleted_at: nil,
+          first_user_event_at: nil,
+          avatar_url: nil
+        },
+        product: %{
+          id: "prod_1",
+          created_at: "2026-10-01T00:00:00Z",
+          modified_at: "2026-10-01T00:00:00Z",
+          name: "Wallet credits",
+          description: "Wallet credits",
+          is_archived: false,
+          is_recurring: false,
+          metadata: %{},
+          meter_interval: nil,
+          meter_interval_count: nil,
+          organization_id: "org_1",
+          recurring_interval: nil,
+          recurring_interval_count: nil,
+          trial_interval: nil,
+          trial_interval_count: nil,
+          visibility: "public"
+        },
         discount: nil,
         subscription: nil,
         items: [],
@@ -241,7 +273,7 @@ defmodule FluxValeWeb.Webhooks.PolarControllerTest do
         billing_name: "Test Buyer",
         billing_address: replay_billing_address(),
         tax_id: nil,
-        organization_id: nil,
+        organization_id: "org_1",
         deleted_at: nil,
         first_user_event_at: nil,
         avatar_url: nil,
@@ -706,6 +738,35 @@ defmodule FluxValeWeb.Webhooks.PolarControllerTest do
 
     assert [entry] = ledger_entries!(wallet.id, "polar:ord_9")
     assert entry.amount == 500
+  end
+
+  # The metadata-only resolution pin: the row rides the delivery's
+  # metadata.topup_id, the order id stays the ledger identity.
+  test "a full 2026-10 off-session order.paid resolves by metadata.topup_id, keying the order id space" do
+    {topup, _wallet} = attached_auto_topup!("ord_9", 500)
+    parent = self()
+
+    expect(FluxVale.Billing, :complete_topup, fn outcome ->
+      send(parent, {:outcome, outcome})
+      {:ok, :already_completed}
+    end)
+
+    conn = deliver(draft_order_paid_payload_2026_10(500, "ord_9", topup_id: topup.id))
+    assert %{"received" => true} = json_response(conn, 200)
+
+    assert_received {:outcome, outcome}
+
+    # No checkout session ever existed on this lane: the ORDER id is
+    # the payment identity — request id, payment id, and the ledger
+    # key, a different id space from a checkout delivery's
+    # `polar:co_…` (the two can never collide).
+    assert outcome == %{
+             payment_request_id: "ord_9",
+             payment_id: "ord_9",
+             amount_cents: 500,
+             idempotency_key: "polar:ord_9",
+             topup_id: topup.id
+           }
   end
 
   test "a full 2026-10 customer.state_changed acks without touching the credit path" do
