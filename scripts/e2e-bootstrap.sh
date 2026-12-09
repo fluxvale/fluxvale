@@ -182,6 +182,12 @@ until err="$(kubectl get --request-timeout=5s --raw /openapi/v3 2>&1 >/dev/null)
     dump_probe "exec /openapi/v2" docker exec k3d-fluxvale-server-0 k3s kubectl get --raw /openapi/v2
     dump_probe "exec /openapi/v3" docker exec k3d-fluxvale-server-0 k3s kubectl get --raw /openapi/v3
     dump_probe "through /healthz" kubectl get --request-timeout=5s --raw /healthz
+    # The step's retry is idempotent-reuse by design (#578 congestion, time
+    # heals); the openapi wedge is cluster-resident, every observed clear
+    # needed a fresh cluster — THIS exit alone deletes it, others exit intact.
+    bootstrap_retry_log "openapi timeout — deleting the cluster so the next attempt creates a fresh one"
+    timeout 60 k3d cluster delete fluxvale ||
+      bootstrap_retry_log "cluster delete failed — next attempt will reuse the wedged cluster"
     exit 1
   }
   sleep 5
