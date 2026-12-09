@@ -117,18 +117,63 @@ docker push "$REGISTRY_HOST/fluxvale/platform-dev:$tag"
 # ---- #956: a young k3d apiserver answers /health long before its
 # OpenAPI document is servable (Nov 30 nightly: the first apply failed
 # on `failed to download openapi` for >127s). Poll the document
-# directly before the first apply; on a warm cluster both probes
-# answer instantly. See the #226 block above for the subclasses.
+# directly before the first apply; on a warm cluster the probe answers
+# instantly. See the #226 block above for the subclasses.
 # --request-timeout=5s: kubectl's default is 0 (no request timeout), so
 # a stalled probe would hang the loop past the deadline check below
 # (a review finding on the first pass) — a finite probe timeout keeps
 # the 180s bound real across requests and sleeps.
+# The per-iteration probe line and the dump on exhaustion exist so a
+# silent burn comes with evidence: failure class, when, and the
+# apiserver's side of it.
+# One prefixed line per direct probe (path, exit status, first output
+# line) — the loadbalancer-bypass arms of the dump below.
+dump_probe() {
+  local label="$1"; shift
+  local out st
+  if out="$(timeout 15 "$@" 2>&1)"; then
+    st=0
+  else
+    st=$?
+  fi
+  local first="${out%%$'\n'*}"
+  if [ -n "$first" ]; then
+    printf 'bootstrap-openapi-dump: %s exit=%s %s\n' "$label" "$st" "$first" >&2
+  else
+    printf 'bootstrap-openapi-dump: %s exit=%s\n' "$label" "$st" >&2
+  fi
+}
 echo "==> waiting for the API server openapi document"
-deadline=$((SECONDS + 180))
-until kubectl get --request-timeout=5s --raw /openapi/v2 >/dev/null 2>&1 \
-  && kubectl get --request-timeout=5s --raw /openapi/v3 >/dev/null 2>&1; do
+# Gate is v3 only: apply's validation fetch is v3-shaped (it never
+# requests /openapi/v2 — verified by a request-level transcript), so v2
+# stays a dump-time diagnostic, not a gate. Bound default is #956's
+# sizing; E2E_OPENAPI_WAIT_SECONDS is the knob for the local harness and dev.
+wait_start=$SECONDS
+deadline=$((SECONDS + ${E2E_OPENAPI_WAIT_SECONDS:-180}))
+until err="$(kubectl get --request-timeout=5s --raw /openapi/v3 2>&1 >/dev/null)"; do
+  if grep -qiE 'ServiceUnavailable|unable to handle the request' <<<"$err"; then
+    token=503
+  elif grep -q 'EOF' <<<"$err"; then
+    token=EOF
+  elif grep -qi 'was refused' <<<"$err"; then
+    token=refused
+  elif grep -qiE 'deadline|timed out|timeout' <<<"$err"; then
+    token=timeout
+  else
+    token=other
+  fi
+  echo "openapi-probe: v3=$token (elapsed $((SECONDS - wait_start))s)" >&2
   test "$SECONDS" -lt "$deadline" || {
-    bootstrap_retry_log "openapi not servable after 180s — first apply would fail its validation fetch"
+    bootstrap_retry_log "openapi not servable after ${E2E_OPENAPI_WAIT_SECONDS:-180}s — first apply would fail its validation fetch"
+    timeout 15 docker ps -a --filter name=k3d-fluxvale --format '{{.Names}}: {{.Status}}' 2>&1 |
+      sed 's/^/bootstrap-openapi-dump: /' >&2 || true
+    timeout 15 docker logs --tail 100 k3d-fluxvale-server-0 2>&1 |
+      grep -iE 'openapi|handler|ready|fatal|panic' | tail -20 |
+      sed 's/^/bootstrap-openapi-dump: /' >&2 || true
+    dump_probe "exec /readyz" docker exec k3d-fluxvale-server-0 k3s kubectl get --raw /readyz
+    dump_probe "exec /openapi/v2" docker exec k3d-fluxvale-server-0 k3s kubectl get --raw /openapi/v2
+    dump_probe "exec /openapi/v3" docker exec k3d-fluxvale-server-0 k3s kubectl get --raw /openapi/v3
+    dump_probe "through /healthz" kubectl get --request-timeout=5s --raw /healthz
     exit 1
   }
   sleep 5
