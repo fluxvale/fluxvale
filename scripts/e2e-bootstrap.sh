@@ -293,7 +293,19 @@ echo "==> MinIO (e2e S3 proxy) + bucket"
 kubectl -n "$NAMESPACE" delete job minio-bucket --ignore-not-found
 apply_with_retry -f deploy/local/k8s/12-minio.yaml
 kubectl -n "$NAMESPACE" rollout restart deployment/minio
-kubectl -n "$NAMESPACE" rollout status deployment/minio --timeout=180s
+# On a rollout-timeout, dump the pod state before exiting: a container
+# waiting on its image points at the registry (the cold cgr.dev pulls
+# above), a restarting or probe-failing one points at us. Greppable:
+# bootstrap-minio-dump:.
+if ! kubectl -n "$NAMESPACE" rollout status deployment/minio --timeout=180s; then
+  bootstrap_retry_log "minio rollout not ready after 180s — dumping the pod state"
+  {
+    timeout 15 kubectl -n "$NAMESPACE" get pods -l app=minio -o wide 2>&1
+    timeout 15 kubectl -n "$NAMESPACE" describe pods -l app=minio 2>&1
+    timeout 15 kubectl -n "$NAMESPACE" get events --sort-by=.lastTimestamp 2>&1 | tail -20
+  } | sed 's/^/bootstrap-minio-dump: /' >&2 || true
+  exit 1
+fi
 kubectl -n "$NAMESPACE" delete job minio-bucket --ignore-not-found
 apply_with_retry -f deploy/local/k8s/12-minio.yaml
 kubectl -n "$NAMESPACE" wait --for=condition=complete job/minio-bucket --timeout=180s
