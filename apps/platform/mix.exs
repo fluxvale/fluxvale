@@ -212,13 +212,16 @@ defmodule FluxVale.MixProject do
       # html_escape/1 returns it unchanged, and a name with a space,
       # tab, slash or equals carries attributes (onerror) into the
       # rendered tag. NOT reachable here, like the
-      # ash_authentication advisory: nothing in this app or its deps
-      # calls dynamic_tag (zero occurrences outside
-      # phoenix_live_view's own definition), so the affected
+      # ash_authentication advisory: this app never calls
+      # dynamic_tag and never renders the portal component, and the
+      # only caller anywhere in the tree is that portal component
+      # itself, internal to phoenix_live_view, whose tag name is an
+      # app-set attribute that defaults to div, so the affected
       # configuration does not exist and this bump is hygiene, not
       # remediation. Bumped 1.2.15 to 1.2.16 (the fix release).
       # Revisit trigger: any first call of dynamic_tag with an
-      # untrusted tag name. The advisory's own workaround (a fixed
+      # untrusted tag name, or any first portal render with an
+      # untrusted container. The advisory's own workaround (a fixed
       # allowlist of tag names before any untrusted call) stays
       # available if one is ever needed.
       {:phoenix_live_view, "1.2.16"},
