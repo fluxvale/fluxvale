@@ -167,7 +167,20 @@ defmodule FluxVale.MixProject do
       # row per mutation, actor-attributed. Ops first, the plan's A2-S1.
       {:ash_paper_trail, "0.8.1"},
       {:igniter, "0.8.5", only: [:dev, :test]},
-      {:phoenix, "1.8.17"},
+      # EEF-CVE-2026-121807 (HIGH, evaluated Dec 11 2026): the socket
+      # transports decode a whole client message and the decoded JSON
+      # term is 8 to 11 times its wire size, so one message of about
+      # 8 MB allocates about 300 MB. REACHABLE here, unlike the
+      # ash_authentication advisory: the /live socket
+      # (flux_vale_web/endpoint.ex) mounts both the WebSocket and
+      # long-poll transports with no max_frame_size, and the transport
+      # decode runs before any authentication, so an unauthenticated
+      # client can exhaust memory. Bumped 1.8.17 to 1.8.18 (the fix
+      # release). Revisit trigger: any new socket transport advisory.
+      # The OSV workaround (disable long-poll and set a low
+      # max_frame_size on every socket) stays available if a future
+      # cone is bad.
+      {:phoenix, "1.8.18"},
       # Design-system workshop (#178) — mounted at /storybook, served at
       # storybook.fluxvale.com (fleet-routed, internal-only). Exact pin,
       # same rule as every Hex dep.
