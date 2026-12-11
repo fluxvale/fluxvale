@@ -41,7 +41,7 @@ fluxvale-api = { path = "../../crates/fluxvale-api" } # the /api/v1 client: wire
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 schemars = "1.0" # the tool schemas' derive (rmcp's own pin)
 anyhow = "1.0.104" # top-level error plumbing (matches the CLI's)
 tracing = "0.1"
