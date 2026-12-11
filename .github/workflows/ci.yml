@@ -48,6 +48,9 @@ jobs:
           - "docs/blog/**"
           - "docs/roadmap.md"
           - "scripts/sync-content.sh"
+          # The gate's command itself: an edit here must fire the lane
+          # that runs it, or the script ships untested to the nightly
+          - "scripts/sobelow-gate.sh"
           - "mise.toml"
           - ".github/workflows/ci.yml"
           # The image gate's parity assert reads the Tiltfile's
@@ -1447,6 +1450,69 @@ jobs:
           # red the suite (the e2e-bootstrap.sh precedent).
           cache-to: type=gha,mode=max,ignore-error=true
 
+  # The Sobelow pull-request lane (#1041): the nightly's untriaged-
+  # finding gate run on pull requests that touch the platform app, so
+  # a change that moves a skipped line fixes its own skip before the
+  # merge (three nightly reds in four days: #988, #1000, #1037). The
+  # command lives in scripts/sobelow-gate.sh, shared with the nightly
+  # — one command, no drift. PR-only, the platform-image shape: the
+  # NIGHTLY stays main's gate; this lane never runs on main, so
+  # matrix-green does not need it. The platform filter is also this
+  # lane's reachability: a pull request that skips it sees this check
+  # skipped, and the umbrella passes skips.
+  sobelow:
+    name: Sobelow static analysis (untriaged finding gate)
+    needs: [check-changes]
+    if: github.event_name == 'pull_request' && needs.check-changes.outputs.platform == 'true'
+    runs-on: ubuntu-24.04
+    # Same ceiling as the nightly's job: escript install (two Hex
+    # packages) plus one scan, measured ~30s end to end. 20 is a
+    # ceiling, not a target.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Same parse step as the platform job and the nightly: mise.toml
+      # is the single source of truth for BEAM versions, so the scan
+      # compiler cannot drift from local.
+      - name: Read BEAM versions from mise.toml
+        id: beam
+        run: |
+          otp="$(sed -n 's/^erlang *= *"\([^"]*\)".*/\1/p' mise.toml)"
+          elixir="$(sed -n 's/^elixir *= *"\([^"]*\)".*/\1/p' mise.toml | sed 's/-otp-.*//')"
+          echo "otp=$otp elixir=$elixir"
+          test -n "$otp" && test -n "$elixir"
+          echo "otp=$otp" >>"$GITHUB_OUTPUT"
+          echo "elixir=$elixir" >>"$GITHUB_OUTPUT"
+
+      # v1 — pinned to commit, same pin as the nightly's job (mutable
+      # tags execute unreviewed code). Hex installs by default, which
+      # the escript install inside the gate script needs.
+      - name: Setup BEAM
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124
+        with:
+          elixir-version: ${{ steps.beam.outputs.elixir }}
+          otp-version: ${{ steps.beam.outputs.otp }}
+
+      # The gate: install, scan, and the red-path finding dump all
+      # live in the shared script — a red names its findings in THIS
+      # job's log (#1041's "with the finding named").
+      - name: Sobelow scan (untriaged findings red the run)
+        run: ./scripts/sobelow-gate.sh
+
+      # Same always() stance as the nightly: the finding list is the
+      # triage evidence, it must survive a red exit.
+      - name: Upload sobelow report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: sobelow-report
+          path: apps/platform/sobelow-report.json
+
   # Deploy pipeline job 2 (docs/deployment.md): poll BOTH envs until
   # /health reports sha-<github.sha> — prod must not be readiness-gated
   # off the old image (Flux reconciles the envs at different times). The
@@ -1573,7 +1639,7 @@ jobs:
   # scripts/lint-deploy-needs.sh pins that mirror on every run.
   run-cancelled:
     name: Run-cancelled flag
-    needs: [check-changes, platform, cli-gates, cli-matrix, mcp-gates, mcp-image, docs-lint, skills-lint, linked-issues, e2e, platform-image, matrix-green, deploy-image, watch-deploy, readiness-gate]
+    needs: [check-changes, platform, cli-gates, cli-matrix, mcp-gates, mcp-image, docs-lint, skills-lint, linked-issues, e2e, platform-image, sobelow, matrix-green, deploy-image, watch-deploy, readiness-gate]
     if: cancelled()
     outputs:
       run_cancelled: ${{ steps.flag.outputs.run_cancelled }}
@@ -1605,7 +1671,7 @@ jobs:
   # reference).
   wait-for-ci:
     name: Wait for CI
-    needs: [check-changes, platform, cli-gates, cli-matrix, mcp-gates, mcp-image, docs-lint, skills-lint, linked-issues, e2e, platform-image, matrix-green, deploy-image, watch-deploy, readiness-gate, run-cancelled]
+    needs: [check-changes, platform, cli-gates, cli-matrix, mcp-gates, mcp-image, docs-lint, skills-lint, linked-issues, e2e, platform-image, sobelow, matrix-green, deploy-image, watch-deploy, readiness-gate, run-cancelled]
 
     if: always()
     runs-on: ubuntu-24.04

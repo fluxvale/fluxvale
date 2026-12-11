@@ -23,6 +23,9 @@ jobs:
   platform-image:
     needs: [check-changes, platform]
     if: github.event_name == 'pull_request' && needs.check-changes.outputs.platform == 'true'
+  sobelow:
+    needs: [check-changes]
+    if: github.event_name == 'pull_request' && needs.check-changes.outputs.platform == 'true'
   matrix-green:
     needs: [check-changes, platform, cli-gates]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
@@ -38,12 +41,12 @@ jobs:
     needs: [watch-deploy]
     if: ${{ !cancelled() && needs.watch-deploy.result == 'success' }}
   run-cancelled:
-    needs: [check-changes, platform, cli-gates, linked-issues, platform-image, matrix-green, deploy-image, watch-deploy, readiness-gate]
+    needs: [check-changes, platform, cli-gates, linked-issues, platform-image, sobelow, matrix-green, deploy-image, watch-deploy, readiness-gate]
     if: cancelled()
     steps:
       - run: echo flag
   wait-for-ci:
-    needs: [check-changes, platform, cli-gates, linked-issues, platform-image, matrix-green, deploy-image, watch-deploy, readiness-gate, run-cancelled]
+    needs: [check-changes, platform, cli-gates, linked-issues, platform-image, sobelow, matrix-green, deploy-image, watch-deploy, readiness-gate, run-cancelled]
     if: always()
 EOF
 
@@ -72,6 +75,14 @@ sed "/^  watch-deploy:\$/,/^  readiness-gate:\$/ s/needs: \[deploy-image\]/needs
 sed "/^  watch-deploy:\$/,/^  readiness-gate:\$/ { /^    needs: \[deploy-image\]\$/d; }" "$tmp/ok.yml" >"$tmp/watch-needs-gone.yml"
 sed "/^  readiness-gate:\$/,/^  run-cancelled:\$/ s/needs: \[watch-deploy\]/needs: [deploy-image]/" "$tmp/ok.yml" >"$tmp/readiness-needs-repointed.yml"
 sed "/^  readiness-gate:\$/,/^  run-cancelled:\$/ { /^    needs: \[watch-deploy\]\$/d; }" "$tmp/ok.yml" >"$tmp/readiness-needs-gone.yml"
+# A PR-only lane the lint's pr_only list does not know (the "workflow
+# gained a lane and nobody told the lint" shape): it falls out of
+# pr_only into the expected matrix, and matrix-green reds on it.
+cp "$tmp/ok.yml" "$tmp/stale-lane.yml"
+cat >>"$tmp/stale-lane.yml" <<'EOF'
+  stale-lane:
+    if: github.event_name == 'pull_request'
+EOF
 
 pass=0
 failed=0
@@ -106,6 +117,7 @@ expect_fail "deploy-image re-widened past the gate" "$tmp/deploy-rewidened.yml" 
 expect_fail "the gate's if lost its status function" "$tmp/weakened-if.yml" "!cancelled()"
 expect_fail "the umbrella forgot the gate" "$tmp/umbrella-miss.yml" "must list matrix-green"
 expect_fail "a pr_only member that runs on main" "$tmp/pr-only-unscoped.yml" "pr_only member 'linked-issues'"
+expect_fail "a PR-only lane the lint was not told about" "$tmp/stale-lane.yml" "matrix-green does not need 'stale-lane'"
 expect_fail "the umbrella forgot the flag job" "$tmp/umbrella-forgot-flag.yml" "must list run-cancelled"
 expect_fail "the flag job's needs diverged from the umbrella's" "$tmp/flag-needs-diverged.yml" "must need exactly"
 expect_fail "the flag job's if lost its cancelled()" "$tmp/flag-if-weakened.yml" "must be exactly 'cancelled()'"
