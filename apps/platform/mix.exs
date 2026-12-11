@@ -207,7 +207,21 @@ defmodule FluxVale.MixProject do
       {:ash_oban, "0.8.14"},
       {:phoenix_html, "4.4.0"},
       {:phoenix_live_reload, "1.7.0", only: :dev},
-      {:phoenix_live_view, "1.2.15"},
+      # EEF-CVE-2026-144442 (MEDIUM, evaluated Dec 11 2026):
+      # dynamic_tag/1 writes the tag name unescaped when
+      # html_escape/1 returns it unchanged, and a name with a space,
+      # tab, slash or equals carries attributes (onerror) into the
+      # rendered tag. NOT reachable here, like the
+      # ash_authentication advisory: nothing in this app or its deps
+      # calls dynamic_tag (zero occurrences outside
+      # phoenix_live_view's own definition), so the affected
+      # configuration does not exist and this bump is hygiene, not
+      # remediation. Bumped 1.2.15 to 1.2.16 (the fix release).
+      # Revisit trigger: any first call of dynamic_tag with an
+      # untrusted tag name. The advisory's own workaround (a fixed
+      # allowlist of tag names before any untrusted call) stays
+      # available if one is ever needed.
+      {:phoenix_live_view, "1.2.16"},
       {:lazy_html, "0.1.14", only: :test},
       {:phoenix_live_dashboard, "0.8.7"},
       {:esbuild, "0.10.0", runtime: Mix.env() == :dev},
