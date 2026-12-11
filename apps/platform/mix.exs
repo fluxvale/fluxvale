@@ -114,7 +114,22 @@ defmodule FluxVale.MixProject do
       # lock-only transitive; promoted to a direct pin so the security-bump
       # version is exact (the ash precedent).
       {:db_connection, "2.10.3"},
-      {:ash_authentication, "4.15.1"},
+      # EEF-CVE-2026-142372 (CRITICAL, evaluated Dec 9 2026): an
+      # OAuth2/OIDC sign-in falls back to matching an account by its
+      # upsert identity when the user lookup returns nothing. NOT
+      # reachable here: no resource declares any AshAuthentication
+      # strategy (User carries only tokens and the dormant
+      # log_out_everywhere add-on), Google sign-in calls Assent's
+      # OIDC directly and resolves through its own operation, there
+      # is no identity_resource (no identity row exists to outlive a
+      # user), the user resource has no destroy action, and its
+      # primary read carries no pagination. Bumped 4.15.1 to 4.15.3
+      # anyway (the fix release, requirements identical): the same
+      # bump closes EEF-CVE-2026-139967 (MEDIUM, audit-log secrets,
+      # no audit_log add-on here). Revisit trigger: any
+      # oauth2/oidc/apple strategy adoption, the only way the
+      # resolver path could go live.
+      {:ash_authentication, "4.15.3"},
       # security floor: joken's requirement (assent's is optional)
       {:jose, "1.11.13"},
       # security floor: opentelemetry_exporter and prom_ex trees (assent's is optional)
