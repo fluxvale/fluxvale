@@ -7,7 +7,9 @@ checks and review requirements in force.
 
 - Start with an issue and a unique sibling worktree from fresh `origin/main`.
   Leave other worktrees alone and stage intended paths explicitly.
-- Run `mise install` and `mise x just@1.59.0 -- just check` from the root. Use
+- From the root run `mise install`, then fetch the platform dependencies with
+  `(cd apps/platform && MIX_ENV=test mise x -- mix deps.get --check-locked)`.
+  With local PostgreSQL ready, run `mise x just@1.59.0 -- just check`. Use
   `mise x just@1.59.0 -- just` to list commands. Report failed or unavailable checks.
   Keep the runner pin here because changing mise.toml can trigger image publication.
 - Open a focused draft PR with a Conventional Commit title. Use `Closes #N`
@@ -19,7 +21,9 @@ checks and review requirements in force.
 - Squash merge through a PR when authorized. Verify the merge on main
   before cleaning up your worktree and branch.
 
-Prepare the platform test dependencies first. The root check wraps the platform gate. Run affected CLI and other workspace checks from CI separately. Preserve the one-review CodeRabbit budget and maintainer approval.
+The root check wraps the platform gate. Run affected CLI and other workspace
+checks from CI separately. Preserve the one-review CodeRabbit budget and
+maintainer approval.
 
 Working agreements for humans and AI agents in this repo. App conventions
 live in [`apps/platform/AGENTS.md`](apps/platform/AGENTS.md) — the nearest
