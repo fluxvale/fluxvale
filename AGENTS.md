@@ -2,9 +2,10 @@
 
 ## FluxVale workflow
 
-Follow the [application profile (workflow v0.2.0)](https://github.com/fluxvale/.github/blob/5ad4660b13f25fd2126b0311014275a8e6bbecdd/docs/workflow.md). Keep
-project-specific checks and review requirements in force. v0.2.0 makes the
-required-practices table normative — the repo locations:
+Follow the [application profile (workflow v0.3.0)](https://github.com/fluxvale/.github/blob/f3a87eac78e80aa01432ca887bdff4e389f891f0/docs/workflow.md). Keep
+project-specific checks and review requirements in force. v0.3.0 makes
+pr-check required and merge-blocking through one organization ruleset;
+the required-practices table stays normative — the repo locations:
 
 - **Decisions** — [docs/adr/](docs/adr/): the existing numbered records;
   never renumber.
@@ -15,13 +16,16 @@ required-practices table normative — the repo locations:
 - **Reviewer procedure** — the [pr-review
   skill](.agents/skills/pr-review/SKILL.md): one review per head, findings
   and gaps.
-- **pr-check** — [.github/workflows/pr-check.yml](.github/workflows/pr-check.yml):
-  validates PR title and issue reference with the shared script at the
-  pinned SHA. Advisory, non-required: making it blocking is a ruleset
-  decision, never a PR's. Its `PR metadata (advisory)` check may fail
-  without blocking review or merge: the script counts
-  `Closes/Fixes/Resolves/Refs #N` only, so a slice PR's `Part of #N`
-  fails it. Required checks must still pass.
+- **pr-check** — required and merge-blocking via the organization ruleset
+  "pr-check (shared standard)": the shared workflow in
+  [fluxvale/.github](https://github.com/fluxvale/.github/blob/f3a87eac78e80aa01432ca887bdff4e389f891f0/.github/workflows/pr-check.yml)
+  (v0.3.0, pinned at f3a87eac78e80aa01432ca887bdff4e389f891f0) runs on
+  every PR with check context `pr-check`; this repo keeps no copy, and
+  the [shared doc](https://github.com/fluxvale/.github/blob/f3a87eac78e80aa01432ca887bdff4e389f891f0/tools/pr-check/README.md)
+  owns the rules. Merging requires a Conventional Commit title and a
+  body issue reference: `Closes`, `Fixes`, `Resolves`, `Refs` or
+  `Part of #N`. Changing the shared rules or the pin is a ruleset
+  decision, never a PR's.
 - **Release history** — CLI entries under Unreleased in
   [apps/cli/CHANGELOG.md](apps/cli/CHANGELOG.md). Deviation from the
   recommended practice: the platform is continuously deployed with no
@@ -38,7 +42,8 @@ required-practices table normative — the repo locations:
   `mise x just@1.59.0 -- just` to list commands. Report failed or unavailable checks.
   Keep the runner pin here because changing mise.toml can trigger image publication.
 - Open a focused draft PR with a Conventional Commit title. Use `Closes #N`
-  for completed work or `Refs #N` for partial work. Include evidence and
+  for completed work, `Refs #N` for partial work or `Part of #N` for a
+  slice of an umbrella issue. Include evidence and
   update relevant decisions, journal, knowledge and release notes.
 - Get independent review of substantive changes. Resolve blockers and
   threads, track deferred findings and verify CI on the latest revision.
@@ -109,7 +114,7 @@ is only **how to work here**.
   that's where intent gets reviewed.
 - PRs that complete an issue open with `Closes #N` (CodeRabbit's
   linked-issues check verifies it); slice PRs of an umbrella issue
-  reference it without a closing keyword.
+  reference it without a closing keyword (`Part of #N`).
 
 ## Local stack (k3d + Tilt, [ADR-0020](docs/adr/00020-local-dev-parity.md))
 
@@ -174,10 +179,9 @@ to the k3d local registry — never docker.io.
    maintainer verifies. Branch protection on `main` requires CodeRabbit
    resolution anyway — the PR must be clean before it's worth a
    human's attention.
-3. All GitHub Actions checks green before asking for review — the
-   advisory pr-check (`PR metadata (advisory)`) may fail without
-   blocking review or merge (slice PRs: `Part of #N`); required checks
-   must still pass.
+3. All GitHub Actions checks green before asking for review — including
+   `pr-check`, which the organization ruleset makes required and
+   merge-blocking; required checks must still pass.
 4. **Pre-merge freshness**: before asking for the merge, compare the
    run that went green against what `main` looks like now. If any PR
    has merged since that run started, rebase onto `main` and re-run
@@ -222,12 +226,10 @@ skill](.agents/skills/fluxvale-review-budget/SKILL.md)
   with evidence (the commands you ran) if not.
 - Green is **states, not counts** — every `gh pr checks` row `pass`
   (required CodeRabbit check included; `grep -c pass` prints numbers,
-  not truth), except the advisory pr-check row `PR metadata
-  (advisory)`: it may fail (slice PRs: `Part of #N`) without blocking
-  review or merge, and every other row must still pass. The CodeRabbit
-  check also reads `pass` when
-  rate-limited — pass ≠ reviewed; the skill's agent-review fallback
-  plus green CI is the gate then, and the PR doesn't wait.
+  not truth), `pr-check` included: the organization ruleset makes it
+  required and merge-blocking. The CodeRabbit check also reads `pass`
+  when rate-limited — pass ≠ reviewed; the skill's agent-review
+  fallback plus green CI is the gate then, and the PR doesn't wait.
 - Then verify **quiescence**: analysis comments land asynchronously
   *after* the check flips green (#19) — re-probe threads/comments
   after a few minutes; only an unchanged state is ready.
