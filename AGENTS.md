@@ -18,7 +18,10 @@ required-practices table normative — the repo locations:
 - **pr-check** — [.github/workflows/pr-check.yml](.github/workflows/pr-check.yml):
   validates PR title and issue reference with the shared script at the
   pinned SHA. Advisory, non-required: making it blocking is a ruleset
-  decision, never a PR's.
+  decision, never a PR's. Its `PR metadata (advisory)` check may fail
+  without blocking review or merge: the script counts
+  `Closes/Fixes/Resolves/Refs #N` only, so a slice PR's `Part of #N`
+  fails it. Required checks must still pass.
 - **Release history** — CLI entries under Unreleased in
   [apps/cli/CHANGELOG.md](apps/cli/CHANGELOG.md). Deviation from the
   recommended practice: the platform is continuously deployed with no
@@ -171,7 +174,10 @@ to the k3d local registry — never docker.io.
    maintainer verifies. Branch protection on `main` requires CodeRabbit
    resolution anyway — the PR must be clean before it's worth a
    human's attention.
-3. All GitHub Actions checks green before asking for review.
+3. All GitHub Actions checks green before asking for review — the
+   advisory pr-check (`PR metadata (advisory)`) may fail without
+   blocking review or merge (slice PRs: `Part of #N`); required checks
+   must still pass.
 4. **Pre-merge freshness**: before asking for the merge, compare the
    run that went green against what `main` looks like now. If any PR
    has merged since that run started, rebase onto `main` and re-run
@@ -216,7 +222,10 @@ skill](.agents/skills/fluxvale-review-budget/SKILL.md)
   with evidence (the commands you ran) if not.
 - Green is **states, not counts** — every `gh pr checks` row `pass`
   (required CodeRabbit check included; `grep -c pass` prints numbers,
-  not truth). The CodeRabbit check also reads `pass` when
+  not truth), except the advisory pr-check row `PR metadata
+  (advisory)`: it may fail (slice PRs: `Part of #N`) without blocking
+  review or merge, and every other row must still pass. The CodeRabbit
+  check also reads `pass` when
   rate-limited — pass ≠ reviewed; the skill's agent-review fallback
   plus green CI is the gate then, and the PR doesn't wait.
 - Then verify **quiescence**: analysis comments land asynchronously

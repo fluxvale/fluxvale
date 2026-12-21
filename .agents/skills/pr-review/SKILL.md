@@ -21,9 +21,14 @@ rate-limited. Escalation: the maintainer.
    Read the linked issue and the [local guide](../../../AGENTS.md). Open the
    [review
    checklist](https://github.com/fluxvale/.github/blob/5ad4660b13f25fd2126b0311014275a8e6bbecdd/docs/review.md).
-   Read the whole diff from the merge base of `origin/main` — `git diff
-   origin/main...HEAD` and the full `gh pr diff`, never `--name-only`.
-   Keep review artifacts free of private data.
+   Fetch and check out that head first — `git fetch origin <sha> && git
+   checkout <sha>` — and verify local `HEAD` equals that SHA before any
+   diff or check: a stale checkout reviews the old commit while `gh pr
+   diff` shows the current PR. If the head moves, repeat the fetch,
+   checkout and verification. Read the whole diff from the merge base of
+   `origin/main` — `git diff origin/main...HEAD` and the full `gh pr
+   diff`, never `--name-only`. Keep review artifacts free of private
+   data.
 2. Run the checks the local guide names, where the change allows, from the
    worktree root (`mise install` first; platform checks need local
    PostgreSQL 18+):
@@ -31,8 +36,14 @@ rate-limited. Escalation: the maintainer.
    - Docs touched: `./scripts/lint-adr-index.sh`. Skills touched:
      `./scripts/lint-skill-frontmatter.sh`. Workflow YAML touched:
      `actionlint .github/workflows/<file>`.
-   - CLI or crates touched: `cd apps/cli && cargo fmt --check && cargo
-     clippy --all-targets -- -D warnings && cargo test`.
+   - CLI touched: `cd apps/cli && cargo fmt --check && cargo clippy
+     --all-targets -- -D warnings && cargo test`. MCP touched: `cd
+     apps/mcp && cargo fmt --all -- --check && cargo clippy --workspace
+     --all-targets -- -D warnings && cargo test --workspace`. Crates
+     touched: `cd crates && cargo fmt --all -- --check && cargo clippy
+     --workspace --all-targets -- -D warnings && cargo test --workspace`
+     — crates is its own workspace, gated in CI under both the cli and
+     mcp lanes, so run all three workspaces' gates on a crates change.
    Test one boundary or failure case. For workflow changes, trace what
    runs on a fresh checkout and on a pull request. Describe what was
    tested.
