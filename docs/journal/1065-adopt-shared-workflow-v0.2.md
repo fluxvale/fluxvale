@@ -2,8 +2,8 @@
 
 ## Links
 
-[#1065](https://github.com/fluxvale/fluxvale/issues/1065); the adoption PR
-(linked below once it opens).
+[#1065](https://github.com/fluxvale/fluxvale/issues/1065); pull request
+[#1066](https://github.com/fluxvale/fluxvale/pull/1066).
 
 ## Problem
 
